@@ -80,11 +80,11 @@ mod op_source;
 mod stock_axis_rows;
 // pub: M13.4's ColorVision layer - the viewport, the traced stock and
 // the overlay lines read the palette; `cvd` is its maths.
-pub mod colorvision;
+pub mod colorvision; mod colorvision_ground;
 pub mod ground_ink;
 pub mod window_chrome;
 pub(crate) mod post_dialog;
-mod post_dialog_tabs;
+pub(crate) mod post_dialog_tabs;
 pub(crate) mod post_process_window; // #6571: the Post process window.
 mod post_options;
 mod post_pick;
@@ -110,7 +110,7 @@ mod machine_edm;
 // #548: the sinker EDM section of the Machine window.
 mod machine_edm_editor;
 mod kit_rows;
-mod library_view; // #6570: what the library pages share.
+pub(crate) mod library_view; // #6570: what the library pages share.
 mod kit_table;
 mod machine_grid;
 mod machine_table;
@@ -121,7 +121,7 @@ pub(crate) mod import_failure;
 pub(crate) mod issues_card;
 pub(crate) mod error_text; // #867: the one copyable error widget.
 pub(crate) mod machines_pane; // pub(crate): `State::machines_pane` (#287).
-pub(crate) mod machines_window; // #6570: the Machines window (selection and setup of a machine).
+pub(crate) mod machines_window; mod unread_file; // #6570: the Machines window (selection and setup of a machine).
 // pub(crate) for `State::ai_chat` and its `WakeFn` (#1946).
 pub(crate) mod ai_chat;
 // pub(crate): `MachinesPane::editor` names its type (#383).
@@ -175,14 +175,12 @@ mod tool_hole_kind_row;
 // #898: the tool editor's catalog rows (part number, vendor, ...).
 mod tool_catalog_rows;
 mod tool_settings;
-mod guided_tool;
 // #3930: a saved tool's Properties summary and its "Edit in tool library" door.
 mod tool_summary;
 // #2014: the tool Properties' label-left property grid and its groups.
 mod tool_settings_grid;
 // #3892: the tool library window (U1 of #3663).
-mod tool_library_dialog;
-pub(crate) use tool_library_dialog::assembly_group::{clamp_result, clamp_text};
+pub(crate) mod tool_library_dialog;
 pub(crate) mod tool_preview;
 // #890: the tool editor's per-material cutting data.
 mod tool_cutting_rows;
@@ -196,8 +194,7 @@ mod tool_holder_picker;
 mod tool_cutter_page;
 mod tool_cutter_params;
 mod setup_wcs_pick;
-// #870: the WCS page's footer (Set origin beside Close) and origin line.
-mod wcs_footer;
+mod wcs_footer; mod wcs_lathe_zero;
 // #343: a setup's own node pages (settings, machine, post, fixtures, tools).
 mod agie_inspection;
 mod setup_pages;
@@ -224,6 +221,7 @@ mod model_align_row;
 mod tilt_pick_row; // #6918: the Tilted plane group's Pick a face row.
 mod setup_plane_pick;
 mod setup_axis_pick;
+mod setup_commit;
 mod setup_orient_pick;
 // #555: the Setups page's lay-on-three-points row.
 mod setup_points_pick;
@@ -319,7 +317,7 @@ mod setup_file_drop;
 mod view_notices;
 // #343: the browser tree, split from panes (rows / pane / operation menu).
 pub(crate) mod browser_tree;
-pub(crate) mod browser_kit; mod browser_live;
+pub(crate) mod browser_kit; mod browser_live; mod browser_state;
 mod browser_kit_fonts;
 pub(crate) mod tree_rows;
 // #155: Pause / Home entry rows and their menu.

@@ -4,6 +4,9 @@
 //! Provenance: our own design records `docs/decisions/7786-v2-pocket.md`
 //! and `docs/decisions/7798-v2-adaptive.md`.
 
+#[path = "v2_contact.rs"]
+pub(super) mod contact;
+
 use camcraft_pathkernel::ToolShape;
 use camcraft_pathkernel::entry::{Area, Entry, EntryChoice, EntryKind, Exit, Heights, Proof};
 use camcraft_pathkernel::finish::{Finish, FinishLap};

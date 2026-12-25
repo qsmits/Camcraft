@@ -196,6 +196,14 @@ function turnIsRotation(m) {
     m[2] * (m[3] * m[7] - m[4] * m[6]);
   return Math.abs(det - 1) <= tol;
 }
+// Whether the stated rotation turns the part at all: a setup that only moves
+// it states the identity (the stream's nine decimals).
+function turnsThePart(m) {
+  for (var i = 0; i < 9; i++) {
+    if (Math.abs(m[i] - (i % 4 === 0 ? 1 : 0)) > 1e-9) return true;
+  }
+  return false;
+}
 function onParameter(name, value) {
   if (inSection) refuse("unexpected parameter inside a section: " + name);
   // A positive list prevents a newly introduced motion or controller request
@@ -329,7 +337,7 @@ function writeSetup() {
   block("BLK FORM 0.1 Z " + xyz(lo[0], lo[1], lo[2]));
   block("BLK FORM 0.2 " + xyz(hi[0], hi[1], hi[2]));
   if (program.comment) block("; " + cleanText(program.comment));
-  if (section.PartTurn !== undefined) block("; PART TURNED IN THIS SETUP - CLAMP IT AS THE SETUP STATES");
+  if (section.PartTurn !== undefined && turnsThePart(section.PartTurn)) block("; PART TURNED IN THIS SETUP - CLAMP IT AS THE SETUP STATES");
   block("; CONFIRM XYZ MODE - QUILL COUPLED - W FIXED");
   block("; CONFIRM SPINDLE STOPPED - NO TILT");
   block("; CANCEL ACTIVE COORDINATE TRANSFORMATIONS");

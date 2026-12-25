@@ -231,6 +231,12 @@ impl core::fmt::Display for Warning {
                  stepdown ({limit_mm:.3} mm) - cut the levels above first, or plunge in pecks of one stepdown (the post is \
                  not held: the risk is the tool load)"
             ),
+            Warning::RampTooSteep { at, deg, limit_deg, mm } => write!(
+                f,
+                "feed move {at} goes down at {deg:.1} deg into stock, {mm:.3} mm under the cutter's flat, steeper than the \
+                 tool's maximum ramp angle ({limit_deg:.1} deg) - set the entry's ramp or helix angle to the tool's limit or \
+                 less, or clear the stock under the entry first (the post is not held: the risk is the tool)"
+            ),
             Warning::EntryNotRecommended { at, entry, inside } => write!(
                 f,
                 "{}, from move {at} (the post is not held: the cut is verified)",

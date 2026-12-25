@@ -58,6 +58,8 @@ pub fn section(ctx: &Context) -> Option<usize> {
 /// The Top height. A refusal that names the Bottom says that the top is below
 /// it, and either of the two can be the wrong one: both rows get the mark.
 pub const TOP: &str = "Top Z";
+/// The finished face of a Face.
+pub const CUT: &str = "Cut Z";
 
 fn marks(marked: &str, label: &str) -> bool {
     marked == label || (label == TOP && marked == camcraft_app::machining2d::GenError::BOTTOM_FIELD)

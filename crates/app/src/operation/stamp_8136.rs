@@ -17,7 +17,7 @@ use crate::model;
 fn applies(world: &World, tool_name: &str, params: &OpParams) -> bool {
     model::find_by_name(world, tool_name)
         .and_then(|e| model::tool_of(world, &e))
-        .is_some_and(|t| super::waterline_reach::too_wide(&t, params).is_some())
+        .is_some_and(|t| super::waterline_reach::rings_too_wide(&t, params))
 }
 
 /// Write the #8136 salt into `h` where [`applies`] holds.

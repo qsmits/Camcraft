@@ -6,6 +6,8 @@
 use egui::{Color32, ColorImage, Key, PointerButton, Rect, Role, Sense, Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2};
 
 use super::{Kind, ink, weak};
+use camcraft_sim::machine_model::BodySource;
+
 use crate::playback::{Camera, Engine, FACTORS, Picture, Playback, SPEED};
 use crate::viewer::Model;
 
@@ -15,6 +17,10 @@ const PIXELS: f32 = 640.0 * 480.0;
 const MOVING: f32 = 0.5;
 /// How long the pane counts as moving after the last change, in seconds.
 const SETTLE: f64 = 0.2;
+/// The machine's edges: the spindle side, and the work side. Neither
+/// means good or bad.
+pub const HEAD: Color32 = Color32::from_rgb(0x8C, 0xC8, 0xFF);
+pub const WORK: Color32 = Color32::from_gray(190);
 
 #[derive(Default)]
 pub(super) struct Scene {
@@ -24,6 +30,8 @@ pub(super) struct Scene {
     /// The playhead and the eye of the last frame, and when they changed.
     seen: Option<(f64, Camera)>,
     moved: f64,
+    /// Whether the user turned the machine off.
+    no_machine: bool,
 }
 
 impl Scene {
@@ -90,6 +98,11 @@ fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
         if ui.button("Fit view").clicked() {
             scene.camera = None;
         }
+        if playback.machine().is_ok() {
+            let mut shown = !scene.no_machine;
+            ui.checkbox(&mut shown, "Machine");
+            scene.no_machine = !shown;
+        }
     });
     ui.horizontal_wrapped(|ui| {
         ui.label("Speed");
@@ -117,6 +130,14 @@ fn controls(ui: &mut Ui, playback: &mut Playback, scene: &mut Scene) {
     let coarse = playback.tool_at(at, 0.0).is_some_and(|t| t.radius < cell);
     let coarse = if coarse { ", coarser than the tool" } else { "" };
     ui.colored_label(weak(ui.visuals()), format!("Material only, not a check. Cells of {cell:.2} mm{coarse}. The tool shows through the stock."));
+    let machine = match playback.machine() {
+        Ok(rig) => {
+            let source = if rig.source() == BodySource::Urdf { "URDF" } else { "generated" };
+            format!("Machine {}: its {source} model at the playhead, as edges. The machine model check judges it, not the picture.", rig.name())
+        }
+        Err(why) => format!("The machine is not drawn: {why}"),
+    };
+    ui.colored_label(weak(ui.visuals()), machine);
     if playback.at_most_a_cell_thick() {
         ui.colored_label(ink(ui.visuals(), Kind::NotJudged), "The stock is not thicker than a cell: the picture can be empty.");
     }
@@ -213,16 +234,54 @@ fn picture(ui: &mut Ui, playback: &Playback, scene: &mut Scene) -> egui::Respons
             }
         }
         draw(ui, rect, playback, picture, scene.texture.as_ref());
+        if !scene.no_machine {
+            machine(ui, rect, playback, picture);
+        }
     } else {
         ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Drawing the stock...", egui::TextStyle::Body.resolve(ui.style()), visuals.text_color());
     }
     response
 }
 
+/// The edges of the machine over the picture, from the picture's own eye
+/// and at its playhead: the spindle side and the work side in two colours,
+/// dark under light so that they read on any ground.
+fn machine(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture) {
+    let shown = fitted(rect, picture);
+    let painter = ui.painter_at(rect);
+    let edges = match playback.machine_at(picture.at, picture.frac) {
+        Ok(edges) => edges,
+        Err(why) => {
+            let font = egui::TextStyle::Small.resolve(ui.style());
+            let at = rect.left_bottom() + vec2(4.0, -4.0);
+            painter.text(at, egui::Align2::LEFT_BOTTOM, format!("The machine does not pose here: {why}"), font, ui.visuals().text_color());
+            return;
+        }
+    };
+    let (w, h) = (f64::from(shown.width()), f64::from(shown.height()));
+    let place = |(x, y): (f64, f64)| shown.min + vec2(x as f32, y as f32);
+    let lines: Vec<_> = edges
+        .iter()
+        .filter_map(|e| picture.camera.project_line([e.from, e.to], w, h).map(|[a, b]| (place(a), place(b), e.head)))
+        .collect();
+    for (a, b, _) in &lines {
+        painter.line_segment([*a, *b], Stroke::new(2.0, Color32::from_black_alpha(140)));
+    }
+    for (a, b, head) in &lines {
+        let colour = if *head { HEAD } else { WORK };
+        painter.line_segment([*a, *b], Stroke::new(1.0, colour));
+    }
+}
+
+/// Where a picture is shown in `rect`: fitted, its aspect kept.
+fn fitted(rect: Rect, picture: &Picture) -> Rect {
+    let size = vec2(picture.w as f32, picture.h as f32);
+    Rect::from_center_size(rect.center(), size * (rect.width() / size.x).min(rect.height() / size.y))
+}
+
 /// The picture, fitted in `rect`, and the tool from the picture's own eye.
 fn draw(ui: &Ui, rect: Rect, playback: &Playback, picture: &Picture, texture: Option<&TextureHandle>) {
-    let size = vec2(picture.w as f32, picture.h as f32);
-    let shown = Rect::from_center_size(rect.center(), size * (rect.width() / size.x).min(rect.height() / size.y));
+    let shown = fitted(rect, picture);
     let painter = ui.painter_at(rect);
     if let Some(texture) = texture {
         painter.image(texture.id(), shown, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);

@@ -13,6 +13,10 @@ pub(super) use flecs_ecs::prelude::World;
 
 #[path = "fields_numeric.rs"]
 pub(super) mod numeric;
+#[path = "fields_origin.rs"]
+pub(super) mod origin;
+#[path = "fields_owner.rs"]
+pub(super) mod owner;
 #[path = "fields_chain_overrides.rs"]
 mod chain_overrides;
 pub(super) use chain_overrides::{sketch_chain_overrides_closed_ui, sketch_chain_overrides_ui};
@@ -20,7 +24,7 @@ pub(super) use chain_overrides::{sketch_chain_overrides_closed_ui, sketch_chain_
 pub(super) use camcraft_app::machining2d::{ARC_FIT_TOL, FaceHoles, Lead, PocketStrategy, Side};
 pub(super) use camcraft_app::model;
 pub(super) use camcraft_app::operation::{
-    self, ChainOverride, ChainSide, Height, OpParams, SrcRef, Tilt,
+    self, AutoField, ChainOverride, ChainSide, Height, OpParams, OpType, SeedInputs, SrcRef, Tilt, auto_seed,
 };
 pub(super) use camcraft_app::units::{self, Unit};
 
@@ -145,16 +149,18 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
         })
         .inner
     } else {
-        let mut d = units::to_display(*v, u);
-        let resp = ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
-            let field = numeric::Field { suffix, decimals: Some(prec), ..numeric::Field::new(0.1 / 25.4) };
-            numeric::add(ui, &mut d, numeric::UNBOUNDED, field)
+        origin::kept(ui, v, origin::Slot::Field, 0, |v| format!("{:.prec$}", units::to_display(v, u)), |ui, v| {
+            let mut d = units::to_display(*v, u);
+            let resp = ui.allocate_ui_with_layout([width, h].into(), layout, |ui| {
+                let field = numeric::Field { suffix, decimals: Some(prec), ..numeric::Field::new(0.1 / 25.4) };
+                numeric::add(ui, &mut d, numeric::UNBOUNDED, field)
+            })
+            .inner;
+            if resp.changed() {
+                *v = units::from_display(d, u);
+            }
+            resp
         })
-        .inner;
-        if resp.changed() {
-            *v = units::from_display(d, u);
-        }
-        resp
     }
 }
 
@@ -321,7 +327,7 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
     super::layout::name_by_row(ui, r)
 }
 
-pub(crate) use super::fields_search::{search_combo, search_combo_owned};
+pub(crate) use super::fields_search::search_combo;
 
 /// Same, for owned name lists (tool/source lists built per frame).
 pub(crate) fn combo_owned(ui: &mut Ui, id: &str, idx: &mut usize, names: &[String]) -> egui::Response {

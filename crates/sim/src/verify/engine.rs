@@ -199,6 +199,11 @@ pub fn verify_bodies_with_prior<'a>(
     // [`super::thin_stock`]: silent unless the context names that stock.
     run_law(&rest, &mut warns, |w| super::thin_stock::thin_stock(path, cx, &rest, &cutter, w));
 
+    // (d5) The ramp limit (#5447) - [`ramp_limit`]: a feed that goes
+    // down steeper than the tool's maximum ramp angle while stock
+    // stands under its flat. Advisory by the #3525 pattern.
+    super::ramp_limit::ramp_limit(path, cx, &rest, &cutter, &mut warns);
+
     // (e) Cycle reach - [`reach::cycle_reach`].
     reach::cycle_reach(path, cx, &mut warns);
 

@@ -112,8 +112,8 @@ impl Pocket3DParams {
         // there can stand a whole step from the last ring, and a corner
         // more than half of one, so Waterline holds to one radius (#8136).
         // Rotary Offset and Multi-Axis Rough lay the same rings from these
-        // parameters and take the same law. The app holds a tool whose tip is
-        // not flat to less (`operation::waterline_reach`). Adaptive and Offset rings
+        // parameters and take the same law. The app holds rows and rings of a
+        // tool whose tip is not flat to less (`operation::waterline_reach`). Adaptive and Offset rings
         // space by the optimal load (`tiling_step`) and the page hides the
         // field, so a stale value left over from Zigzag must not refuse
         // them (#1512).

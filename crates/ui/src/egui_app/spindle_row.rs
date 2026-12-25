@@ -246,6 +246,7 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
             if !same {
                 state.op_ui.spindle_rpm = Some(r);
             }
+            state.op_page.speed_held = held.clone().map(|note| (r, note));
             if let Some(note) = held {
                 *state.status = note;
             }

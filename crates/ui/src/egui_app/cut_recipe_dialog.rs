@@ -200,7 +200,9 @@ impl SaveDraft {
             let path = library_path(ctx)?;
             let recipe = match self.replace.as_deref() {
                 Some(recipe) => recipe.clone(),
-                None => CutRecipe::capture(&state.world, &self.operation, &self.name)?,
+                None => state
+                    .flush_page_of(&self.operation, "recipe not saved")
+                    .and_then(|()| CutRecipe::capture(&state.world, &self.operation, &self.name))?,
             };
             match cut_recipe::add(&path, recipe.clone(), self.replace.is_some()) {
                 Ok(()) => {

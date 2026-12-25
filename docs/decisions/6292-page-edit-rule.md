@@ -28,6 +28,13 @@ of the page drops an edit without a word (flow design v1 2.6, v2 10.1, D9, D34).
   stays; then Esc closes the page. The footer line says what the next Esc does:
   "3 edits not applied - Esc discards them", "Esc closes". Undo takes a discard
   back while nothing came after it. "Discard edits" is in the page's menu.
+- Main's rules stay under the page (24 Dec, with the merge of main): the page
+  edit writes the turn-review note of the hole places as the parameter door
+  does (#8412, `Review`), and a check that is refused or only previewed puts the
+  note back with the operation. A window of the key-owner list (#8476) owns Esc
+  as it owns the scene keys: Esc over it never drops the edits of the page.
+  The two deletes of the GUI (#5860) keep their refusal of a used model and
+  carry the pending edits of a deleted page, as before.
 - The footer is Close, Apply, Generate on every page (D4); Rename, Clear
   toolpath, Discard edits and Delete are in the page's menu.
 

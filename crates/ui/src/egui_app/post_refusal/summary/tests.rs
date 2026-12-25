@@ -32,7 +32,7 @@ fn found(operation: &str, warnings: &[Warning]) -> Vec<PostWarning> {
 /// The refusal of one mount's file by `findings`, as the post gives it.
 fn mounted(findings: Vec<PostWarning>) -> Refusal {
     let texts: Vec<String> = findings.iter().map(|f| f.text.clone()).collect();
-    Refusal { reason: format!("post blocked - Mill: Fanuc: {}", warning_list(&texts)), findings, hint: String::new() }
+    Refusal { reason: format!("post blocked - Mill: Fanuc: {}", warning_list(&texts)), findings, hint: String::new(), ..Refusal::default() }
 }
 
 #[test]
@@ -152,13 +152,28 @@ fn post_refusal_reads_a_shank_enclosure_as_a_body_finding() {
     let report = mounted(found("Contour1", &[first, enclosure(5)]));
     let summary = from_refusal(&state.world, &report).expect("findings");
     assert!(
-        summary.cause.is_some_and(|cause| cause.contains("15 mm flute")),
+        summary.cause.is_some_and(|cause| cause.contains("flutes 15 mm, the cut is 32 mm deep")),
         "the flute cause explains the enclosure"
     );
     assert_eq!(
         summary.findings,
         [format!("Contour1: {first} — moves 4-5 (2 moves)")]
     );
+}
+
+/// A contact whose cause has no remedy of its own (the enclosure and the
+/// sweep) keeps the flute fix of the notice: the way out is never empty.
+#[test]
+fn a_cause_without_a_remedy_keeps_the_flute_fix() {
+    let flute = Warning::FluteShort { at: 4, flute_mm: 15.0, depth_mm: 32.0 };
+    let enclosure = Warning::ShankEnclosure { at: 4, part: false, over_mm: 1.5 };
+    let sweep = Warning::SweepHit { at: 4, part: false };
+    for hit in [enclosure, sweep] {
+        let state = with_warnings(&[("Contour1", &[flute, hit])]);
+        let summary = from_refusal(&state.world, &mounted(found("Contour1", &[hit]))).expect("findings");
+        assert!(summary.cause.is_some(), "{hit:?} names a cause");
+        assert_eq!(summary.ways_out.as_deref(), Some(FLUTE_FIX), "{hit:?}");
+    }
 }
 
 #[test]
@@ -258,6 +273,17 @@ fn post_refusal_keeps_the_offer_and_a_reason_already_in_groups() {
     let report = mounted(found("Contour1", &many));
     assert!(report.reason.contains("400 warning(s) in 1 group(s)"), "{}", report.reason);
     assert!(from_refusal(&state.world, &report).is_none(), "the grouped reason stays on show");
+}
+
+/// #7820, #5859: a refusal that says more than its warnings has them beside
+/// `findings`; its whole reason stays on show.
+#[test]
+fn post_refusal_shows_the_whole_reason_when_the_warnings_are_beside_it() {
+    let shank = |at| Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 };
+    let state = with_warnings(&[("Contour1", &[shank(4)])]);
+    let reason = "post blocked - onCommand swallowed 2 record(s): the program is incomplete and was not written";
+    let refused = Refusal { beside: found("Contour1", &[shank(4)]), ..Refusal::from(reason) };
+    assert!(from_refusal(&state.world, &refused).is_none(), "no group replaces the reason");
 }
 
 #[test]

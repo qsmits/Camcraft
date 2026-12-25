@@ -166,6 +166,7 @@ fn a_reason_on_another_operation_does_not_hide_the_draft_refusal() {
         cause: format!("Copy: {reason}"),
         fix: Fix::Open("Copy".into()),
         op: Some("Copy".into()),
+        say: Default::default(),
     };
     let mut rows = vec![other.clone()];
     apply_reasons::collect(&st, &mut rows);
@@ -176,6 +177,7 @@ fn a_reason_on_another_operation_does_not_hide_the_draft_refusal() {
         cause: format!("Op: {reason}"),
         fix: Fix::Open("Op".into()),
         op: Some("Op".into()),
+        say: Default::default(),
     };
     let mut rows = vec![same.clone()];
     apply_reasons::collect(&st, &mut rows);

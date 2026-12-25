@@ -11,7 +11,7 @@ use camcraft_app::prefs::{self, FILE_NAME, LibraryPrefs, ViewPrefs};
 fn the_marks_survive_a_restart_and_an_empty_set_is_no_key() {
     let path = dir("library-marks").join(FILE_NAME);
     let none = ViewPrefs::default().to_json();
-    for key in ["favoriteMachines", "defaultMachine", "favoritePosts", "defaultPost", "machineStarsSeeded"] {
+    for key in ["favoriteMachines", "defaultMachine", "favoritePosts", "defaultPost", "favoriteTools", "machineStarsSeeded", "newProjectInch", "showMachineType"] {
         assert!(!none.contains(key), "{key} is absent when empty: {none}");
     }
     let library = LibraryPrefs {
@@ -19,7 +19,10 @@ fn the_marks_survive_a_restart_and_an_empty_set_is_no_key() {
         default_machine: Some("shop.mch".into()),
         favorite_posts: vec!["Fanuc".into()],
         default_post: Some("Fanuc".into()),
+        favorite_tools: vec!["shipped:EM-0600-4FL".into(), "mine:Shop".into()],
         machine_stars_seeded: true,
+        new_project_inch: true,
+        show_machine_type: true,
     };
     let on = ViewPrefs { library, ..ViewPrefs::default() };
     prefs::save(&path, &on).expect("save");
@@ -48,6 +51,7 @@ fn toggling_stars_once_and_unstars_the_second_time() {
     assert!(l.toggle_machine("a") && l.machine_is_favorite("a"));
     assert!(!l.toggle_machine("a") && !l.machine_is_favorite("a"));
     assert!(!l.toggle_machine("  "), "a blank id is never starred");
+    assert!(l.star_tool("mine:Shop") && !l.star_tool("mine:Shop") && l.tool_is_favorite("mine:Shop"), "a tool that is saved again keeps its star");
     assert!(l.toggle_post("p") && l.post_is_favorite("p") && !l.machine_is_favorite("p"), "the two lists are apart");
 }
 

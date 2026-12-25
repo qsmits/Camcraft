@@ -21,11 +21,15 @@ fn run(h: &mut H, action: CommandKind) {
 fn new_document(h: &mut H) {
     h.state_mut().state.history.mark_clean();
     run(h, CommandKind::NewDocument);
-    assert_eq!(h.state().state.status, "new document");
+    assert!(h.state().state.status.starts_with("new document"), "{}", h.state().state.status);
 }
 
+/// The setup of a new document (it starts with one), or a new one where the
+/// document has none.
 fn new_setup(h: &mut H) {
-    run(h, CommandKind::CreateSetup { name: None, datum_from: None });
+    if camcraft_app::setup::names(&h.state().state.world).is_empty() {
+        run(h, CommandKind::CreateSetup { name: None, datum_from: None });
+    }
     assert_eq!(camcraft_app::setup::names(&h.state().state.world), ["Setup1"], "the same name again");
 }
 
@@ -110,9 +114,12 @@ fn typed_text_does_not_cross_into_a_new_document() {
 #[test]
 fn a_setup_made_again_under_the_same_name_asks_again() {
     let mut h = stated(true);
+    // A document keeps one setup, so a second one stands in while the first goes.
+    run(&mut h, CommandKind::CreateSetup { name: None, datum_from: None });
     run(&mut h, CommandKind::DeleteSetup("Setup1".into()));
-    assert!(camcraft_app::setup::names(&h.state().state.world).is_empty(), "{}", h.state().state.status);
-    new_setup(&mut h);
+    assert_eq!(camcraft_app::setup::names(&h.state().state.world), ["Setup2"], "{}", h.state().state.status);
+    run(&mut h, CommandKind::CreateSetup { name: Some("Setup1".into()), datum_from: None });
+    run(&mut h, CommandKind::ActivateSetup(Some("Setup1".into())));
     assert_unstated(&mut h, "the setup made again");
 }
 

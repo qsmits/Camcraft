@@ -28,6 +28,8 @@ mod band;
 mod bodies;
 mod groups;
 mod header;
+#[cfg(test)]
+pub(crate) use header::CHOOSE;
 pub(super) mod keys;
 mod menu;
 mod plan_b;
@@ -238,17 +240,12 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
         .as_ref()
         .map(|e| camcraft_app::operation::first_traverse_entity_warnings_cached(&state.world, e))
         .unwrap_or_default();
-    let notes: Vec<String> = ent
-        .as_ref()
-        // #2201: read in place - a clone of the whole path each frame.
-        .and_then(|e| model::with_toolpath(&state.world, e, |tp| tp.path.notes.clone()))
-        .unwrap_or_default();
     // #5488: the one operation state; the count and the word are shared
     // with the pills, the Browser row and the status line.
     let os = ent.as_ref().map(|e| OperationState::read(state, e));
     let moves = os.as_ref().map_or(0, |o| o.moves);
     let mut details: Vec<String> = fold_warnings(&warnings);
-    details.extend(super::approach_page::entry_status_lines(&notes));
+    details.extend(ent.as_ref().map(|e| crate::path_notes::page_lines(&state.world, e)).unwrap_or_default());
     // #339 slice 4: who the fixture warnings strike, or that no single
     // fixture reproduces them - said, never guessed.
     details.extend(state.struck_lines(target));
@@ -257,27 +254,26 @@ pub(super) fn status_text(state: &State, target: &str) -> (String, super::layout
         .map(OperationState::warning_count_text)
         .filter(|t| !t.is_empty())
         .map_or_else(String::new, |t| format!(" \u{b7} {t}"));
-    let (line, tone) = match os.as_ref().map(|o| (o.word, o.blocked.clone())) {
+    let word = os.as_ref().map_or(Word::Never.text(), OperationState::headline);
+    let (line, tone) = match os.as_ref().map(|o| o.word) {
         // #6006: the reason is in the Issues card, once.
-        Some((Word::Blocked, _)) => (format!("Blocked \u{b7} see Issues \u{b7} {moves} moves cached"), Tone::Error),
-        None | Some((Word::Never, _)) => ("Status: never generated".to_owned(), Tone::Quiet),
+        Some(Word::Blocked) => (format!("{word} \u{b7} see Issues \u{b7} {moves} moves cached"), Tone::Error),
+        None | Some(Word::Never | Word::Suppressed) => (word.to_owned(), Tone::Quiet),
         // #4480: the reason, and that an old path is kept but not current.
-        Some((Word::Failed, _)) => {
+        Some(Word::Failed) => {
             // #5887: the reason is in the Issues card, once.
             let kept = if moves > 0 { format!(" \u{b7} {moves} moves from an earlier run, not current") } else { String::new() };
-            (format!("Failed \u{b7} see Issues{kept}"), Tone::Error)
+            (format!("{word} \u{b7} see Issues{kept}"), Tone::Error)
         }
-        Some((Word::PostRefused, _)) => (format!("Post refused \u{b7} {moves} moves{tail}"), Tone::Error),
-        Some((Word::Incomplete, _)) => {
+        Some(Word::PostRefused) => (format!("{word} \u{b7} {moves} moves{tail}"), Tone::Error),
+        Some(Word::Incomplete) => {
             let line = os.as_ref().and_then(OperationState::incomplete_line).unwrap_or_default();
             (format!("{line} \u{b7} {moves} moves{tail}"), Tone::Warn)
         }
-        Some((Word::Review, _)) => (format!("Review \u{b7} {moves} moves{tail}"), Tone::Warn),
-        Some((Word::UpToDate, _)) => (format!("OK \u{b7} {moves} moves{tail}"), Tone::Ok),
-        Some((Word::Stale, _)) => {
-            // #6185: the facts and the reason are in the Issues card, once.
-            ("Stale".to_owned(), Tone::Warn)
-        }
+        Some(Word::Review) => (format!("{word} \u{b7} {moves} moves{tail}"), Tone::Warn),
+        Some(Word::UpToDate) => (format!("{word} \u{b7} {moves} moves{tail}"), Tone::Ok),
+        // #6185: the facts and the reason are in the Issues card, once.
+        Some(Word::Stale) => (word.to_owned(), Tone::Warn),
     };
     // #4444: a generation in work says so first; the cached state follows.
     let line = match state.generation_word(target) { Some(b) => format!("{b} \u{b7} {line}"), None => line };
@@ -303,7 +299,7 @@ fn status(ui: &mut Ui, state: &mut State, target: &str) {
 /// Migration warning banner for un-carriable parameters dropped on open (#1517).
 pub(super) fn needs_review_banner(ui: &mut Ui, state: &mut State, target: &str) {
     let notes = model::find_by_name(&state.world, target)
-        .map(|e| model::operation_meta_of(&state.world, &e).needs_review)
+        .map(|e| camcraft_app::commands::turn_places::review_notes(&state.world, &e))
         .unwrap_or_default();
     if notes.is_empty() {
         return;

@@ -104,7 +104,11 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
     }
 
     // The suggestion readout, then the one explicit Apply.
-    match cutting::suggest(&state.world, name) {
+    // The table speaks for the operation as the document has it: with edits on
+    // the page (another tool, another diameter) its numbers would be those of the
+    // tool that the page no longer shows.
+    let suggestion = if dirty { Err("the page has edits that are not applied: apply or revert them first".to_owned()) } else { cutting::suggest(&state.world, name) };
+    match suggestion {
         Err(why) => {
             list_row(ui, egui::RichText::new(format!("No suggestion: {why}")).weak());
         }

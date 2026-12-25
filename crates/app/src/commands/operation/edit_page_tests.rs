@@ -75,3 +75,20 @@ fn a_coolant_or_a_speed_keeps_the_stamp_and_a_parameter_drops_it() {
     assert!(next(PageEdit { spindle_rpm: Some(Some(4000.0)), ..PageEdit::default() }).stamp.is_some());
     assert!(next(PageEdit { params: Some(slot(7.0)), ..PageEdit::default() }).stamp.is_none());
 }
+
+/// A check that passes at the first try writes nothing either: the operation
+/// stands as it was until the command is run.
+#[test]
+fn a_check_that_passes_at_the_first_try_writes_nothing() {
+    let (world, _) = slotted(6.0);
+    let before = live(&world);
+    for edit in [
+        PageEdit { params: Some(slot(7.0)), ..PageEdit::default() },
+        PageEdit { coolant: Some(CoolantMode::Mist), ..PageEdit::default() },
+        PageEdit { tool: Some(LARGE.into()), params: Some(slot(12.0)), ..PageEdit::default() },
+    ] {
+        let command = EditOperationPage::new(&world, "Slot1", &edit).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(live(&world), before, "{edit:?}: the check wrote into the document");
+        drop(command);
+    }
+}

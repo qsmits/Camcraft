@@ -18,6 +18,9 @@ use std::sync::Arc;
 
 use super::*;
 
+#[path = "setup_probe_aim.rs"]
+mod setup_probe_aim;
+
 /// Everything one generation reads from the world, and nothing else.
 /// The world-touching precomputes ride as stored `Result`s, taken at
 /// their generation-time call sites, so a batch surfaces exactly the
@@ -185,6 +188,9 @@ pub struct GenJob {
     /// the path once it exists (`carried_stock::Overhang::note`) - the post
     /// gate refuses when a feed move reaches it.
     pub(super) carried_overhang: Option<super::carried_stock::Overhang>,
+    /// #8825: the stock bottom of a Face could not be read
+    /// (`face_job::entered_bounds`), said on the path.
+    pub(super) floor_note: Option<String>,
     /// #532: the machine condition a wire EDM kind cuts with (its wire
     /// and gap); `None` for every kind that mounts a library tool.
     pub(super) wire: Option<(super::wire_op::WireCondition, Option<super::wire_op::WireCondition>)>,
@@ -231,7 +237,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // Raw operations can reach generation without the Create/Edit doors:
     // refuse picked Chamfer combinations before a machining frame is built,
     // and (#4855) a loaded swarf tolerance past its bound, by name.
-    let chamfer = matches!(op.params, OpParams::Chamfer2D { .. }).then(|| op.params.pick_refusal()).flatten();
+    let chamfer = matches!(op.params, OpParams::Chamfer2D { .. }).then(|| op.params.pick_refusal()).flatten().or_else(|| crate::commands::turn_places::generation_refusal(world, op_name));
     if let Some(why) = chamfer.or_else(|| op.params.swarf_tolerance_refusal()) {
         return Err(GenError::Invalid(why));
     }
@@ -288,9 +294,9 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     // setup resolve verbatim. A tilt that states no direction reads the
     // setup resolve here and is refused by `checked_frame` just below.
     let fold_frame = opframe.checked_frame().ok().flatten();
-    let hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
+    let mut hs = resolve_params_folded(world, setup, Some(&op.src), &op.params, fold_frame.as_ref())
         .map_err(GenError::Invalid)?;
-    super::waterline_reach::check(&tool, &op.params)?; // #8136: no post between the rings
+    super::waterline_reach::check(&tool, &op.params)?; // #8136, #8407, #8540: no post or ridge between the passes
     super::indexable_gate::check(&op.tool, &tool, &op.params, &hs)?; // #6120: lead angle, APMX, plunge, ramp angle
     // #2774: the rotary kinds' radial heights, resolved against the same
     // world so the generator reads numbers, never a source.
@@ -465,6 +471,12 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         stock_aabb = Some(aabb);
         analytic_stock = true;
     }
+    // #8825: a Face under the stock bottom is refused, against the stock this op meets.
+    // Declared stock past the carried block is present, so the body left by the earlier setups does not judge there.
+    let (entered, floor_note) = if carried.distrust_prior { (None, None) } else { super::face_job::entered_bounds(world, &op.params, op_name, setup, tool.diameter * 0.5) };
+    let facets = if matches!(op.src, SrcRef::Stock) { &material.facets[..] } else { stock_facets.as_deref().unwrap_or(&[]) };
+    let face_stock = super::face_job::FaceStock { facets, aabb: stock_aabb, entered };
+    super::face_job::floor_refusal(world, &op.params, &hs, &face_stock, frame.as_ref())?;
     let carried_overhang = carried.overhang;
     let prior_staged = match &op.params {
         OpParams::Pocket3D { .. } | OpParams::MultiAxisRough { .. } => {
@@ -593,9 +605,20 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
 
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
     let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
+    let mut params = super::waterjet_recipe::resolved(world, op, &tool, &hs)?;
+    let standing = setup_probe_aim::aim(world, op_name, setup, (carried.incoming.as_ref(), carried.distrust_prior), tool.diameter * 0.5, &mut params, &mut hs.clearance)?;
+    // #8770: the box of what stands, as a carried body is judged (#319).
+    if let (Some(top), Some((lo, hi))) = (standing, stock_aabb) {
+        let hi = Point3::new(hi.x, hi.y, top);
+        material.facets = crate::geometry::cube(lo, hi).facets.to_vec();
+        material.top = top;
+        stock_facets = Some(material.facets.clone());
+        stock_aabb = Some((lo, hi));
+        analytic_stock = true;
+    }
     Ok(GenJob {
         op_name: op_name.to_owned(),
-        params: super::exact_loop::fitted(world, op, super::waterjet_recipe::resolved(world, op, &tool, &hs)?),
+        params: super::exact_loop::fitted(world, op, params),
         planner: super::planner_choice::JobPlanner::of(world, op, op_name, setup, tool.diameter * 0.5),
         tool,
         body,
@@ -657,6 +680,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         post_order: super::first_traverse_posed::post_order(world, setup, &op.params),
         posed_turn_refusal: super::first_traverse_posed::chain_read_refusal(world, setup, &op.params),
         carried_overhang,
+        floor_note,
         wire, wire_ruled, wire_sketch,
         sinker_gap,
         has_marking_head: crate::machine::of_setup(world, setup).1.map(|m| m.marking_head.is_some()),

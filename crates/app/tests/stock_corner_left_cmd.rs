@@ -364,3 +364,25 @@ fn a_contoured_disc_corner_is_not_a_stock_corner_and_flags_the_distance() {
     assert!(words.contains("off the stock"), "{words}");
     assert!(!words.contains("corner"), "disc box corner is not a stock corner: {words}");
 }
+
+/// #8578: a zero in the centre of a bore keeps its place ("top of stock, centre")
+/// while stating that no material stands there, without calling it a corner.
+#[test]
+fn a_zero_in_a_centre_bore_keeps_its_stock_place() {
+    let world = new_world();
+    let mut h = History::default();
+    let at = Location { pos: Point3::new(50.0, 30.0, 0.0), ..Location::default() };
+    let box_20 = StockShape::Box { dx: 100.0, dy: 60.0, dz: 20.0 };
+    h.execute(&world, SetStock::new(&world, box_20, at).expect("stock"));
+    h.execute(&world, CreateSetup::new(&world, Some("Setup1"), None).expect("Setup1"));
+    drill_at(&world, &mut h, "CentreHole", Point2::new(50.0, 30.0), 20.0);
+    h.execute(&world, CreateSetup::new(&world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
+    h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("from prev"));
+    let zero = Location { pos: Point3::new(50.0, 30.0, 20.0), ..Location::default() };
+    h.execute(&world, SetWcsOrigin::for_setup(&world, Some("Setup2"), zero).expect("store centre"));
+
+    let found = read(&world, Some("Setup2"));
+    let words = setup_origin::origin_words_with(&world, Some("Setup2"), &found, &|v| format!("{v:.2} mm"));
+    assert_eq!(words, "top of stock, centre: no material stands at that point", "{words}");
+    assert!(!words.contains("corner"), "{words}");
+}

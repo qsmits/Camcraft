@@ -14,10 +14,10 @@ use super::super::tool_library_assembly::{body, holder, open_body, pick, referen
 use super::super::tool_library_components::{A, INSERT, done, lib_dir, shell, shop};
 use super::super::tool_library_editor::{H, click_window_button, two_tools};
 use super::super::*;
-use super::{TOOL, asking, keep_editing, open_tool};
+use super::{TOOL, open_tool};
 use crate::egui_app::tool_library_dialog::frame::APPLY;
 use crate::egui_app::tool_library_dialog::stack;
-use crate::state::{CommandKind, ComponentAction, LibraryPage, StackDraft, ToolEditorTab};
+use crate::state::{CommandKind, ComponentAction, LibraryPage, StackDraft};
 
 fn landed(h: &H, name: &str) -> Option<camcraft_app::schema::ToolBody> {
     let st = &h.state().state;
@@ -76,6 +76,8 @@ fn applying_the_stack_reads_the_holder_again() {
     assert_eq!(stored_stack(&h, A).as_ref(), Some(&links), "Apply stack landed; status: {}", h.state().state.status);
     assert!(drafts(&h).is_empty(), "the holder pick is read again from the tool: {:?}", drafts(&h));
     assert_ne!(holder(&mut h).library.as_deref(), Some("BT40 ER32"), "the old pick is gone");
+    let status = h.state().state.status.to_string();
+    assert!(status.contains("replaced its unapplied edits in the holder"), "the pick does not go without a word: {status}");
     let facets = landed(&h, A).map(|b| b.facets);
     let before = done(&h);
     click_window_button(&mut h, APPLY);
@@ -149,6 +151,25 @@ fn a_holder_and_an_emptied_stack_land_together() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Review of #8822: a command that leaves the tool as it was keeps a stack
+/// draft too, with nothing said.
+#[test]
+fn another_command_keeps_the_stack_draft() {
+    let dir = lib_dir("unapplied8822stack");
+    let mut h = shell(&dir);
+    shop(&mut h, false);
+    open_in(&mut h);
+    let links = draft_stack(&mut h, &["bt40-cyl20", "fly-25", INSERT]);
+    two_tools(&mut h);
+    h.state_mut().state.doc_version += 1;
+    h.run_steps(3);
+    let kept = h.state().state.tool_library.as_ref().and_then(|v| v.stack.as_ref()).map(|d| d.links.clone());
+    assert_eq!(kept.as_ref(), Some(&links), "the draft stays");
+    assert_eq!(drafts(&h).len(), 1, "and still waits for Apply: {:?}", drafts(&h));
+    assert!(!h.state().state.status.contains("replaced its"), "{}", h.state().state.status);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// NIT-2: a door from the Holders page that asks shows the Tools page
 /// first, so Keep editing finds the editor and its drafts.
 #[test]
@@ -160,33 +181,11 @@ fn a_door_from_the_holders_page_shows_the_tools_page() {
     h.state_mut().state.open_holder_in_library(Some("BT30 ER20"));
     h.run_steps(3);
     assert_eq!(page(&h), Some(LibraryPage::Holders));
-    crate::egui_app::tool_library_dialog::leave_prompt::open_tool(&mut h.state_mut().state, &other);
+    crate::egui_app::tool_library_dialog::leave::open_tool(&mut h.state_mut().state, &other);
     h.run_steps(3);
-    assert_eq!(page(&h), Some(LibraryPage::Tools), "the question shows over the Tools page");
-    assert!(asking(&h), "another tool asks while the holder is not applied");
-    keep_editing(&mut h);
     assert_eq!(page(&h), Some(LibraryPage::Tools));
-    assert_eq!(open_tool(&h).as_deref(), Some(TOOL), "Keep editing stays on {TOOL}");
-    assert_eq!(holder(&mut h).library.as_deref(), Some("BT30 ER20"), "the pick is kept");
-}
-
-/// NIT-3: Properties' door to another tool, while it asks, moves neither
-/// the tab nor the focus of the tool that stays open.
-#[test]
-fn a_door_that_asks_leaves_the_open_tab_alone() {
-    let mut h = window();
-    let (a, b) = two_tools(&mut h);
-    let other = if a == TOOL { b } else { a };
-    pick(&mut h, "BT30 ER20");
-    if let Some(e) = h.state_mut().state.tool_library.as_mut().and_then(|v| v.editor.as_mut()) {
-        e.face.tab = ToolEditorTab::Recipes;
-    }
-    h.run_steps(2);
-    crate::egui_app::tool_summary::open_numbers(&mut h.state_mut().state, &other, Some("Diameter"));
-    h.run_steps(3);
-    assert!(asking(&h), "another tool asks while the holder is not applied");
-    let face = h.state().state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).map(|e| (e.face.tab, e.focus));
-    assert_eq!(face, Some((ToolEditorTab::Recipes, None)), "the open tool keeps its tab and focus");
+    assert_eq!(open_tool(&h), Some(other));
+    assert_eq!(reference(&h, TOOL), Some(super::bt30()));
 }
 
 fn open_in(h: &mut H) {

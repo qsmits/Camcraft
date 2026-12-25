@@ -102,6 +102,8 @@ fn every_catalog_row_paints_its_kind_glyph() {
     // Document source; the catalog is its other source.
     if let Some(view) = h.state_mut().state.tool_library.as_mut() {
         view.source = crate::state::ToolSource::Catalog;
+        view.shelf.fits = false;
+        view.shelf.library.browse.open = Some((0..12).collect());
     }
     h.run();
     h.run();

@@ -40,7 +40,11 @@ pub fn origin_words_with(world: &World, ctx: Option<&str>, found: &crate::stock_
                 && !w.starts_with("not known")
                 && !crate::stock_corner::has_material(world, ctx, b, pos)
             {
-                "off the stock: no material stands at that point".to_owned()
+                if w.contains("corner") {
+                    "off the stock: no material stands at that point".to_owned()
+                } else {
+                    format!("{w}: no material stands at that point")
+                }
             } else {
                 w
             }

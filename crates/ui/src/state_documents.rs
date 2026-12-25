@@ -30,6 +30,15 @@ impl State {
     pub const fn document_id(&self) -> DocumentId {
         self.documents.active_id
     }
+    /// The document in the window, as an id for what the user types: Open
+    /// puts a document in the blank tab, under the tab's own id, and the
+    /// entities of its world have the numbers of the old ones (#8935).
+    pub(crate) fn document_key(&self) -> String {
+        format!("{:?}|{}", self.documents.active_id, self.documents.installs)
+    }
+    pub(super) const fn note_install(&mut self) {
+        self.documents.installs = self.documents.installs.saturating_add(1);
+    }
     #[must_use]
     pub fn document_count(&self) -> usize {
         self.documents.count()
@@ -64,7 +73,7 @@ impl State {
         }
         self.doc_version = self.doc_version.saturating_add(1);
         self.home_page = None;
-        *self.status = String::from("new document");
+        self.start_new_document();
     }
 
     /// Install a fully loaded `World`. It replaces an untouched blank tab, or
@@ -249,6 +258,15 @@ impl State {
             || self.ai_chat.is_running()
     }
 
+}
+
+impl State {
+    /// The name of a document in another tab whose tool library holds a new
+    /// tool that the user typed and did not add.
+    pub(super) fn document_with_a_new_tool(&self) -> Option<String> {
+        let slot = self.documents.slots.iter().flatten().find(|slot| crate::egui_app::tool_library_dialog::leave::new_tool_typed(&slot.state))?;
+        Some(summary_of(slot.id, &slot.state, false).name)
+    }
 }
 
 fn summary_of(id: DocumentId, state: &State, active: bool) -> DocumentSummary {

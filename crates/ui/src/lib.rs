@@ -99,6 +99,10 @@ mod interact_heights;
 mod state_history;
 mod selection_undo;
 mod state_selection;
+mod lathe_zero;
+mod path_notes;
+mod path_notes_known;
+mod state_delete; // #5860
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;
@@ -112,6 +116,7 @@ pub mod locate_pick;
 pub mod model_align_pick;
 pub(crate) mod pick_collectors;
 pub mod move_drag;
+pub(crate) mod transform_target;
 pub mod turn_drag;
 pub mod machined;
 pub(crate) mod sim_readout;
@@ -229,6 +234,8 @@ mod gizmo_label_tests;
 mod wcs_gizmo_tests;
 #[cfg(test)]
 mod move_drag_tests;
+#[cfg(test)]
+mod move_drag_group_tests;
 #[cfg(test)]
 mod turn_drag_tests;
 #[cfg(test)]

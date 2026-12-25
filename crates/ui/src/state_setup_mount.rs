@@ -12,6 +12,9 @@
 //! undoable command, and a refusal names itself on the status line.
 //! Provenance: our own routing law (issues #343, #1515); no vendor material consulted.
 
+#[path = "state_first_setup.rs"]
+mod first_setup;
+
 use std::path::Path;
 
 use camcraft_app::commands::setup::DefaultMachineOutcome;

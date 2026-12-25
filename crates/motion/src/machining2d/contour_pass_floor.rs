@@ -49,9 +49,11 @@ pub(super) fn cut_above(p: &ContourParams, moves: &[Move], a: Point2, e: Point2,
 /// (with the #6254 stand-in note for `asked`), never the asked entry and
 /// its substituted dive point, which reads the certified room and not the
 /// stock this path left. The dive is posted only where this path has
-/// cleared the full tool disc at `e2` down to one stepdown above `z`, so
-/// the plunge meets at most one stepdown of stock; elsewhere the operation
-/// is refused by name. Always `true`: the tool stands on `e2` at `z`.
+/// cleared the full tool disc at `e2` down to one stepdown above `z`, or
+/// (#8553, a near-net casting) where each part of that disc is so cleared
+/// or has none of the setup's stock solid above that height, so the
+/// plunge meets at most one stepdown of stock; elsewhere the operation is
+/// refused by name. Always `true`: the tool stands on `e2` at `z`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn lifted_dive(
     b: &mut PathBuilder,
@@ -62,7 +64,9 @@ pub(super) fn lifted_dive(
     asked: Option<Entry3D>,
     mat_top: Option<f64>,
 ) -> bool {
-    if !crate::plunge_law::disc_cleared(b.moves(), e2, z + p.stepdown, p.tool_diameter * 0.5) {
+    let (above, r) = (z + p.stepdown, p.tool_diameter * 0.5);
+    let cast = |s: &super::contour_stock_start::StockSolid| super::contour_dive_open::dive_open(b.moves(), s, e2, above, r);
+    if !crate::plunge_law::disc_cleared(b.moves(), e2, above, r) && !p.stock_solid.as_ref().is_some_and(cast) {
         b.note_once(&format!(
             "{} - the ring-to-ring dive at ({:.3}, {:.3}) onto Z {z:.3} has no column the level above opened, \
              and staying down would feed through uncut stock; choose the Retract or Clearance pass link",

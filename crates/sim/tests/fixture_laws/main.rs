@@ -13,6 +13,7 @@ mod fixture_stack_span;
 mod lathe_chuck;
 mod lathe_chuck_jaws;
 mod machine_model;
+mod machine_model_origin;
 mod machine_model_frame;
 mod machine_model_refusals;
 mod machine_model_tree_map;

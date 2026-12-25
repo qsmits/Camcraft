@@ -18,16 +18,20 @@ use crate::schema::{
 use crate::stock::StockShape;
 
 mod chain_memo;
+mod facet_key;
 mod face_memo;
 mod patch_memo;
 mod geometry;
+pub(crate) use geometry::remember_features;
 mod spatial;
+pub(crate) mod tiling;
 mod toolpath;
 mod tool_attachment;
 mod world_rev;
 
-pub use chain_memo::{chain_walks, resolve_chain, resolve_chain_in};
+pub use chain_memo::{chain_index_in, chain_walks, resolve_chain, resolve_chain_in};
 pub use face_memo::face_ids;
+pub(crate) use facet_key::facet_key;
 pub use patch_memo::{patch_builds, patch_rings, patches};
 pub use world_rev::{geometry_revision, model_revision};
 pub use spatial::{

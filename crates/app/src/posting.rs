@@ -35,7 +35,8 @@ pub mod agie;
 #[path = "posting_review.rs"]
 mod review;
 pub(crate) use review::{
-    declared_setup_problem, is_experimental, missing_setup_problem, planner_fields, profile_source_problem, review_problem_of,
+    DeclaringRow, declared_setup_problem, is_experimental, missing_setup_problem, planner_fields, profile_source_problem,
+    review_problem_of,
 };
 use review::review_problems;
 #[path = "posting_aliases.rs"]
@@ -66,8 +67,14 @@ pub use spindle_rpm::{SYNCED_FEED_REFUSAL, feed_depends_on_spindle, is_g97, post
 /// on one meridian, G18, G99, the face cycles. Everything else in
 /// `BUILTINS` is a milling dialect. The picker filters by the mounted
 /// machine's kind through [`post_serves`]; a mill-turn lists both.
-pub const LATHE_POSTS: &[&str] =
-    &["Fanuc Lathe", "Haas Lathe", "Tormach PathPilot Lathe", "Centroid CNC12 Lathe", "Doosan Puma Lathe"];
+pub const LATHE_POSTS: &[&str] = &[
+    "Fanuc Lathe",
+    "Haas Lathe",
+    "Tormach PathPilot Lathe",
+    "Siemens Sinumerik Lathe",
+    "Centroid CNC12 Lathe",
+    "Doosan Puma Lathe",
+];
 
 /// The registry entries that speak PLASMA (#669): the torch words, no
 /// spindle and no Z depth. #671 ships the PathPilot plasma post for the
@@ -417,7 +424,7 @@ mod program;
 pub use program::{
     check as check_program_info, document_program_id, document_program_id_for_op, document_program_id_for_setups,
     parse_number as parse_program_number, program_id, program_info, program_info_set,
-    posted_program_name, posted_program_names, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
+    klartext_program_comment, posted_program_name, posted_program_names, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
 };
 pub(crate) use program::normalised as normalised_program_info;
 #[path = "posting_units.rs"]
@@ -540,7 +547,7 @@ pub(crate) use wcs_rotation::{offset_frame, OffsetFrame};
 pub use wcs_rotation_bake::bake_yaw_setup_warning;
 pub(crate) use wcs_rotation_bake::bake_yaw_warnings_for_setups;
 pub use mounts::{
-    machine_checks, machine_value_for, machine_value_of, post_mounts,
+    machine_checks, machine_value_for, machine_value_of, post_mounts, verify_report,
     post_mounts_for_post_with_options, post_mounts_script, post_mounts_script_with_options,
     post_mounts_with_script_options, post_of_setup, PostedMount,
 };
@@ -549,7 +556,7 @@ mod preview;
 #[path = "posting_streams.rs"]
 mod streams;
 use streams::prepare as prepare_streams;
-pub use preview::{program_context, ProgramContext};
+pub use preview::{program_context, ProgramContext}; pub(crate) use preview::context_or_refused;
 pub use per_op::{
     file_stem, leftover_files, post_per_op, post_per_op_for_post_with_options, post_per_op_script,
     post_per_op_script_with_options, post_per_op_with_script_options, PostedFile, post_hold, post_hold_in, AGIE_NOT_RUN, job,
@@ -561,8 +568,8 @@ pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 // #5859 I3: a refusal with the findings that made it.
 #[path = "posting_refusal.rs"]
 pub mod refusal;
-pub use refusal::Refusal;
-pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind};
+pub use refusal::Refusal; #[path = "posting_refusal_json.rs"] mod refusal_json; pub(crate) use refusal_json::{shown_findings, warning_json}; // I4: its JSON.
+pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind}; pub(crate) use gate_kind::{gate_finding_of, warning_finding};
 
 /// Post every operation of the document, in tree order, to one NC
 /// file. Every refusal names its reason; nothing partial is ever
@@ -628,7 +635,7 @@ fn post_script_as(
 ) -> Result<Posted, Refusal> {
     let started = crate::clock::Instant::now();
     if post.is_some_and(agie::is_native) {
-        return Ok(agie::post(world, out_path, extra)?);
+        return agie::post(world, out_path, extra);
     }
     let posted = post_script_body_with(world, cps, label, post, extra)
         .and_then(|p| Ok(write_program(out_path, p)?));
@@ -691,7 +698,7 @@ fn post_script_body_with(
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups));
+    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), crate::tool_body::drill_chuck::texts(world, None));
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -795,6 +802,39 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
         Some(i) if stop_at_ungenerated => ops.split_off(i),
         _ => Vec::new(),
     };
+    // #6645: safety floor - if a setup has a managed "Probe work offset"
+    // operation in the document, every active program that posts operations
+    // from that setup must include that probe as the setup's first operation
+    // (never suppressed, never after a cut).
+    for (probe_name, probe_e) in crate::setup::operation_order(world) {
+        if !model::operation_meta_of(world, &probe_e).setup_work_offset_probe {
+            continue;
+        }
+        let Some(probe_op) = model::operation_of(world, &probe_e) else {
+            continue;
+        };
+        let setup_name = crate::setup::effective(world, probe_op.setup.as_deref())
+            .unwrap_or_default();
+        let mut setup_ops = ops.iter().filter(|(_, e)| {
+            model::operation_of(world, e).is_some_and(|op| {
+                crate::setup::belongs(world, op.setup.as_deref(), &setup_name)
+            })
+        });
+        if let Some((first_name, _)) = setup_ops.next() {
+            let probe_present = first_name == &probe_name
+                || ops.iter().any(|(n, _)| n == &probe_name);
+            if !probe_present {
+                return Err(format!(
+                    "{probe_name}: setup '{setup_name}' has 'Probe work offset' enabled, so '{probe_name}' cannot be suppressed or omitted before posting"
+                ));
+            }
+            if first_name != &probe_name {
+                return Err(format!(
+                    "{first_name}: appears before setup '{setup_name}'s work-offset probe '{probe_name}' - move '{probe_name}' first or turn 'Probe work offset' off"
+                ));
+            }
+        }
+    }
     for (name, e) in &ops {
         // M10.1 C first: an op whose tool is gone or cannot cut its kind
         // is blocked by name - "regenerate" would be the wrong advice,
@@ -814,6 +854,19 @@ fn gated_ops(world: &World, stop_at_ungenerated: bool) -> Result<(OpList, OpList
         // stamp says.
         if let Some(why) = operation::spindle_law::post_problem(world, name, e) {
             return Err(why);
+        }
+        // #6645: safety floor - a setup's work-offset probe must set the
+        // setup's current work offset (never post a stale G10 P<old>).
+        if model::operation_meta_of(world, e).setup_work_offset_probe
+            && let Some(op) = model::operation_of(world, e)
+            && let OpParams::Probe { set_wcs, .. } = op.params
+        {
+            let expected = u8::try_from(crate::setup::wcs_slot(world, op.setup.as_deref())).ok();
+            if set_wcs != expected {
+                return Err(format!(
+                    "{name}: probe work offset does not match setup's work offset - update the setup's work offset or recreate 'Probe work offset'"
+                ));
+            }
         }
         match operation::status_of(world, e) {
             OpStatus::Never => {
@@ -930,7 +983,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // #319: a feed into carried material outside a setup's declared stock is not verified.
     gate.add(K::CarriedStock, crate::operation::carried_problems(world));
     gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world)); // #8078: a copy its source outgrew
-
+    gate.add(K::ProposedStock, crate::stock_proposal::program_problems(world)); // a stock that nobody stated
     // The limit check (M2.3 D), each op against the machine its own
     // setup mounts (#388): one block per machine, the program's order.
     gate.add(K::MachineLimits, mounts::machine_problems(world));
@@ -960,7 +1013,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     // #321: a carried setup's fixtures against the body it is entered
     // with - workholding modelled into material the program carries in.
     gate.add(K::CarriedFixture, crate::fixture_carried::carried_fixture_problems(world));
-
+    gate.add(K::FixtureStack, crate::fixture_stack::stack_problems(world)); // #8329: a fixture modelled over a gap
     // The in-process measurement ask (M5.3 D): a Part op's probe
     // budget is a claim about the FINISHED part, and the finished
     // part is the program's blades composed - so it is judged here,
@@ -999,8 +1052,8 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .flatten()
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     gate.warnings = plasma.warnings; // #7148: and a speed outside the belt range; #8143: a chip over the table. Warned, not refused.
-    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)));
-    crate::seat_check::judge(world, &mut gate); // #8305: this one can hold the post
+    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)).chain(crate::tool_body::drill_chuck::warnings(world)));
+    crate::seat_check::judge(world, &mut gate); review::judge_plan(world, &mut gate); // #8305, #8551: these can hold the post
     gate.not_judged = not_judged;
     #[cfg(test)]
     streams::trace::record_gate_finished();

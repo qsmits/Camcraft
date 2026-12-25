@@ -2,10 +2,13 @@
 
 use egui::Ui;
 use camcraft_app::schema::Operation;
-use crate::state::{CommandKind, State};
-use super::super::fields::combo_owned;
-use super::super::issues_card::refusal_field::TOOL_FIELD;
-use super::super::layout::{field_find, field_mark, list_row, named_by, prop_grid};
+use crate::state::{CommandKind, State, ToolUse};
+use super::super::fields::{combo_owned, combo_with_missing};
+use super::super::issues_card::causes::TOOL_FIELD;
+use super::super::layout::{self, field_find, field_mark, list_row, named_by, prop_grid};
+
+/// The door from the Tool field to the tool library.
+pub(crate) const CHOOSE: &str = "Choose from library\u{2026}";
 
 /// Tool, Coolant, Source and Setup as label | control rows, in two grids:
 /// the tool half and the link half (#5502: the plan-B page puts each half
@@ -63,11 +66,24 @@ pub(super) fn tool_rows(ui: &mut Ui, state: &mut State, live: Option<&Operation>
     }
     if !toolless {
         ui.end_row();
+        list_row(ui, "");
+        if exists {
+            library_door(ui, state);
+        }
+        ui.end_row();
     }
     // #535: a wire EDM flushes with dielectric, which no coolant code
     // of the machine states - no coolant row (the post ignores it).
     if state.op_ui.params.kind().info().family() != camcraft_app::operation::Family::WireEdm {
         coolant_row(ui, state, live);
+    }
+}
+
+/// Flow v2 slice 38: the tool can come from the library, on this page.
+pub(super) fn library_door(ui: &mut Ui, state: &mut State) {
+    if layout::button(ui, CHOOSE).on_hover_text("Pick a tool of the library for this operation; the document gets it when it does not have it").clicked() {
+        let name = state.op_ui.name.clone();
+        state.choose_tool_for(ToolUse::Operation(name));
     }
 }
 
@@ -127,21 +143,22 @@ pub(super) fn link_rows(ui: &mut Ui, state: &mut State, target: &str, live: Opti
 
     // Setup membership (M3.2 A): moving is never a stamp edit -
     // SetOperationSetup keeps the stamp and lets the resolved-Z digest
-    // say whether the op went Stale.
-    let setup_label = list_row(ui, "Setup");
+    // say whether the op went Stale. An older project that names no
+    // setup has one all the same, so there is nothing to choose.
     let setups = camcraft_app::setup::names(&state.world);
     if setups.is_empty() {
-        list_row(ui, "global (no setups)").on_hover_text("this document has no setups yet - the global stock and offsets apply");
-    } else {
-        let cur = live.and_then(|o| o.setup.clone()).or_else(|| setups.first().cloned());
-        let mut s_idx = setups.iter().position(|n| Some(n) == cur.as_ref()).unwrap_or(0);
-        let before = s_idx;
-        named_by(ui, setup_label.id, |ui| combo_owned(ui, "op_setup", &mut s_idx, &setups));
-        if s_idx != before
-            && let Some(n) = setups.get(s_idx)
-        {
-            state.pending.push_back(CommandKind::SetOperationSetup { name: target.to_owned(), setup: Some(n.clone()) });
-        }
+        return;
+    }
+    let setup_label = list_row(ui, "Setup");
+    let cur = live.and_then(|o| o.setup.clone()).or_else(|| setups.first().cloned());
+    let mut s_idx = setups.iter().position(|n| Some(n) == cur.as_ref()).unwrap_or(setups.len());
+    let before = s_idx;
+    let refs: Vec<&str> = setups.iter().map(String::as_str).collect();
+    named_by(ui, setup_label.id, |ui| combo_with_missing(ui, "op_setup", &mut s_idx, &refs, cur.as_deref()));
+    if s_idx != before
+        && let Some(n) = setups.get(s_idx)
+    {
+        state.pending.push_back(CommandKind::SetOperationSetup { name: target.to_owned(), setup: Some(n.clone()) });
     }
     ui.end_row();
 }

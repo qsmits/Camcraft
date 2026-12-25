@@ -216,6 +216,35 @@ pub(super) fn wall_arc_to(
     Ok(())
 }
 
+/// #8537: step a bore-side arc descent down from an already-opened arc
+/// (`base`) through `targets`, keeping the same start, radius, and drop.
+fn bore_arc_step_sequence(
+    base: OpenedArc,
+    e2: Point2,
+    zf: f64,
+    max_sweep: f64,
+    tol: f64,
+    targets: &[f64],
+    ok: impl Fn(Point2, Point2) -> bool + Copy,
+) -> Result<Vec<ArcLead>, &'static str> {
+    let dir_o = Point2::new(e2.x - base.start.x, e2.y - base.start.y);
+    let (mut cur_top, mut cur_z) = (base.top, base.z);
+    let mut out = Vec::with_capacity(targets.len());
+    for &zk in targets {
+        let step_top = (cur_top - (cur_z - zk).max(0.0)).min(zf);
+        let arc = arc_lead_at_radius(e2, dir_o, step_top, zk, base.radius, max_sweep, tol, ok)?;
+        (cur_top, cur_z) = (arc.top, zk);
+        out.push(arc);
+    }
+    Ok(out)
+}
+
+fn same_dir(e2: Point2, start: Point2, dir: Point2) -> bool {
+    let (ox, oy) = (e2.x - start.x, e2.y - start.y);
+    let (ol, dl) = (ox.hypot(oy), dir.x.hypot(dir.y));
+    ol > 1e-9 && dl > 1e-9 && (ox * dir.x + oy * dir.y) / (ol * dl) >= 1.0 - 1e-3
+}
+
 /// #8267: bore-side `Entry3D::Arc` fit-and-push with optional pre-stepping
 /// when an upper level left the arc lane uncut or narrower.
 #[allow(clippy::too_many_arguments)]
@@ -238,28 +267,66 @@ pub(super) fn bore_arc_entry(
     let dir = first.and_then(|s| seg_dir(e2, s)).ok_or("the first cut has no direction to be tangent to")?;
     let ok = |s, q| super::slots::chord_clears(center, s, q);
     let step = (prev_z - z).max(0.0);
-    let reuse_radius = if !first_entry && rzi > 0 && a.center_cutting && a.arc_sweep_rad() == 0.0 {
-        opened
-            .filter(|o| dist(o.e2, e2) <= 1e-6 && o.radius >= step - 1e-6)
-            .map(|o| o.radius)
-    } else {
-        None
-    };
-    let (r, max_sweep) = match reuse_radius {
-        Some(prev_r) => (prev_r, std::f64::consts::FRAC_PI_2),
-        None => (a.arc_nominal(p.tool_diameter), a.arc_sweep_rad()),
-    };
-    let l = arc_lead_swept(e2, dir, zf, z, r, max_sweep, p.tolerance, ok)?;
-    let mut mids = Vec::new();
-    if !first_entry && rzi > 0 && prev_z < mat_top - 1e-6 {
-        let lane_top = opened.filter(|o| o.covers_bore(e2, &l, mat_top, z, p.stepdown)).map_or(mat_top, |o| o.z);
-        let l_dir = Point2::new(e2.x - l.start.x, e2.y - l.start.y);
-        for z_mid in arc_pre_steps(lane_top, prev_z, p.stepdown) {
-            if z_mid < zf - 1e-6 {
-                mids.push(arc_lead_at_radius(e2, l_dir, zf, z_mid, l.radius, max_sweep, p.tolerance, ok)?);
+    let cap_sweep = if a.arc_sweep_rad() > 0.0 { a.arc_sweep_rad() } else { std::f64::consts::FRAC_PI_2 };
+    let needs_cap = |r: f64| zf - z > r + 1e-6 || a.arc_sweep_rad() > 0.0;
+    let reusable = (!first_entry && rzi > 0 && a.center_cutting)
+        .then_some(opened)
+        .flatten()
+        .filter(|o| {
+            dist(o.e2, e2) <= 1e-6
+                && o.z > z + 1e-6
+                && needs_cap(o.radius)
+                && (o.radius >= step - 1e-6 || a.arc_sweep_rad() > 0.0)
+                && same_dir(e2, o.start, dir)
+        });
+    let mut seq: Option<(Vec<ArcLead>, ArcLead)> = None;
+    if let Some(o) = reusable {
+        let mut targets: Vec<f64> = if o.z > prev_z + 1e-6 && prev_z < mat_top - 1e-6 {
+            arc_pre_steps(o.z, prev_z, p.stepdown).into_iter().filter(|&zm| zm < zf - 1e-6).collect()
+        } else {
+            Vec::new()
+        };
+        targets.push(z);
+        if let Ok(mut arcs) = bore_arc_step_sequence(o, e2, zf, cap_sweep, p.tolerance, &targets, ok)
+            && let Some(last) = arcs.pop()
+        {
+            seq = Some((arcs, last));
+        }
+    } else if !first_entry && rzi > 0 && a.center_cutting && prev_z < mat_top - 1e-6 {
+        let pre_zs: Vec<f64> = arc_pre_steps(mat_top, prev_z, p.stepdown).into_iter().filter(|&zm| zm < zf - 1e-6).collect();
+        if let Some(&z0) = pre_zs.first()
+            && let Ok(m0) = arc_lead_swept(e2, dir, zf, z0, a.arc_nominal(p.tool_diameter), a.arc_sweep_rad(), p.tolerance, ok)
+            && needs_cap(m0.radius)
+            && (m0.radius >= step - 1e-6 || a.arc_sweep_rad() > 0.0)
+        {
+            let mut targets = pre_zs[1..].to_vec();
+            targets.push(z);
+            if let Ok(mut rest) = bore_arc_step_sequence(OpenedArc::from_lead(e2, &m0, z0), e2, zf, cap_sweep, p.tolerance, &targets, ok)
+                && let Some(last) = rest.pop()
+            {
+                let mut mids = vec![m0];
+                mids.extend(rest);
+                seq = Some((mids, last));
             }
         }
     }
+    let (mids, l) = match seq {
+        Some(pair) => pair,
+        None => {
+            let l = arc_lead_swept(e2, dir, zf, z, a.arc_nominal(p.tool_diameter), a.arc_sweep_rad(), p.tolerance, ok)?;
+            let mut mids = Vec::new();
+            if !first_entry && rzi > 0 && prev_z < mat_top - 1e-6 {
+                let lane_top = opened.filter(|o| o.covers_bore(e2, &l, mat_top, z, p.stepdown)).map_or(mat_top, |o| o.z);
+                let l_dir = Point2::new(e2.x - l.start.x, e2.y - l.start.y);
+                for z_mid in arc_pre_steps(lane_top, prev_z, p.stepdown) {
+                    if z_mid < zf - 1e-6 {
+                        mids.push(arc_lead_at_radius(e2, l_dir, zf, z_mid, l.radius, a.arc_sweep_rad(), p.tolerance, ok)?);
+                    }
+                }
+            }
+            (mids, l)
+        }
+    };
     let (fd, pf) = (a.descent_feed(p.feed), a.plunge(p.plunge_feed));
     for (step, is_pre) in mids.iter().map(|m| (m, true)).chain(std::iter::once((&l, false))) {
         if step.top < zf {
@@ -275,110 +342,5 @@ pub(super) fn bore_arc_entry(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::approach::Approach;
-    use crate::geo2d::Loop;
-    use crate::links::{Link, Links};
-    use crate::machining2d::contour_params::{Lead, Side};
-    use crate::machining2d::fillet::Legal;
-    use crate::machining2d::levels::{Cert, Motion};
-
-    fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Region {
-        Region::new(vec![
-            Loop::new(vec![
-                Point2::new(x0, y0),
-                Point2::new(x1, y0),
-                Point2::new(x1, y1),
-                Point2::new(x0, y1),
-            ])
-            .unwrap(),
-        ])
-        .unwrap()
-    }
-
-    fn test_params(side: Side, arc_radius: f64) -> ContourParams {
-        ContourParams {
-            tool_diameter: 6.0,
-            stock_to_leave: 0.0,
-            clearance_z: 46.5,
-            retract_z: 41.5,
-            top_z: 36.5,
-            bottom_z: 24.5,
-            stepdown: 4.0,
-            feed: 500.0,
-            plunge_feed: 100.0,
-            climb: true,
-            side,
-            lead: Lead::Linear { length: 5.0 },
-            tolerance: 0.01,
-            tab_count: 0,
-            tab_width: 4.0,
-            tab_height: 1.5,
-            entry: Entry3D::Arc,
-            helix_radius: 1.5,
-            blend_turns: false,
-            blend_radius: None,
-            links: Links {
-                level: Link::Clearance,
-                transition: Some(Entry3D::Arc),
-                approach: Approach { center_cutting: true, arc_radius, ..Approach::DEFAULT },
-                ..Links::PLANAR
-            },
-            picks: Default::default(),
-            stock_footprint: None,
-            stock_solid: None,
-        }
-    }
-
-    #[test]
-    fn wall_covers_filter_pre_steps_when_opened_lane_is_narrower_or_shifted() {
-        let p = test_params(Side::Outside, 4.0);
-        let reg = rect(0.0, 0.0, 60.0, 60.0);
-        let cert = Cert::Region(&reg);
-        let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed);
-        let legal = Legal { region: &reg, inside: false, air_left: Some(true) };
-        let eng = Engage { p: &p, center: &reg, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[] };
-        let e2 = Point2::new(-10.0, 30.0);
-        let first = Seg::Line(vec![Point2::new(-3.0, 30.0)]);
-
-        // Case 1: earlier level opened a narrower lane (radius 2.0, start 2.0 behind e2).
-        let mut b1 = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-        let mut opened = Some(OpenedArc { e2, start: Point2::new(-12.0, 30.0), radius: 2.0, top: 32.5, z: 28.5 });
-        wall_arc_to(&mut b1, &eng, &mut opened, e2, 24.5, 28.5, 2, p.retract_z, Some(&first)).expect("wall_arc_to");
-        let plunges1 = b1.moves().iter().filter(|mv| mv.kind == MoveKind::Plunge).count();
-        assert_eq!(plunges1, 3, "narrower opened lane must pre-step 36.5->32.5->28.5 before 28.5->24.5");
-
-        // Case 2: earlier level opened at a shifted e2.
-        let mut b2 = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
-        let mut shifted = Some(OpenedArc { e2: Point2::new(-10.0, 20.0), start: Point2::new(-14.0, 20.0), radius: 4.0, top: 32.5, z: 28.5 });
-        wall_arc_to(&mut b2, &eng, &mut shifted, e2, 24.5, 28.5, 2, p.retract_z, Some(&first)).expect("wall_arc_to");
-        let plunges2 = b2.moves().iter().filter(|mv| mv.kind == MoveKind::Plunge).count();
-        assert_eq!(plunges2, 3, "shifted e2 must pre-step 36.5->32.5->28.5 before 28.5->24.5");
-    }
-
-    #[test]
-    fn bore_covers_filter_pre_steps_when_opened_lane_has_smaller_radius() {
-        let p = test_params(Side::Inside, 14.0);
-        let center = rect(0.0, 0.0, 100.0, 100.0);
-        let e2 = Point2::new(50.0, 50.0);
-        let first = Seg::Line(vec![Point2::new(60.0, 50.0)]);
-        // Earlier level opened a narrower lane (radius 3.0 < step 4.0, so bore_arc_entry picks arc_radius 14.0).
-        let opened = Some(OpenedArc { e2, start: Point2::new(47.0, 50.0), radius: 3.0, top: 38.5, z: 28.5 });
-        let mut b = PathBuilder::new(Point3::new(50.0, 50.0, p.clearance_z));
-        bore_arc_entry(&mut b, &p, &center, opened, e2, 24.5, 28.5, p.clearance_z, 38.5, 36.5, false, 2, Some(&first))
-            .expect("bore_arc_entry");
-        let retract_rapids = b.moves().iter().filter(|mv| mv.kind == MoveKind::Rapid && (mv.to.z - p.clearance_z).abs() < 1e-6 && mv.from.z < mv.to.z).count();
-        assert_eq!(retract_rapids, 2, "larger bore arc (R=14 > 3) must emit 2 pre-step arcs before 38.5->24.5");
-    }
-
-    #[test]
-    fn covers_bore_keeps_shorter_uncapped_lower_arc_open() {
-        let e2 = Point2::new(50.0, 50.0);
-        let opened = OpenedArc { e2, start: Point2::new(45.0, 50.0), radius: 4.0, top: 32.5, z: 28.5 };
-        let shorter_uncapped = ArcLead { start: Point2::new(46.0, 50.0), radius: 5.0, fan: vec![], top: 28.5 };
-        assert!(opened.covers_bore(e2, &shorter_uncapped, 36.5, 27.5, 4.0));
-        let shorter_capped = ArcLead { start: Point2::new(46.0, 50.0), radius: 5.0, fan: vec![], top: 28.0 };
-        assert!(!opened.covers_bore(e2, &shorter_capped, 36.5, 27.5, 4.0));
-    }
-}
+#[path = "contour_entry_arc_tests.rs"]
+mod tests;

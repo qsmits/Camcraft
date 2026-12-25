@@ -50,6 +50,12 @@ impl State {
         self.debug_v2_paths = stored.debug_v2_paths;
         self.debug_op_graph = stored.debug_op_graph;
         self.viewport_toolbar = stored.viewport_toolbar;
+        // #853 Part 2: the language seam lives in `state_prefs_language.rs`
+        // (the 400-line law): the environment override wins for this run, a
+        // stored tag sets the language (a stated tag loads as pinned, so an
+        // unrelated save never erases it), and with neither the system
+        // locale applies.
+        self.wear_language(stored.language.as_deref(), stored.language_pinned);
         let (mapping, mapping_note) = crate::egui_app::nav_presets::checked(stored.mouse_mapping);
         self.mouse_mapping = mapping;
         self.wheel = stored.wheel.clamped();
@@ -115,6 +121,9 @@ impl State {
         // servers yet, so a save keeps what the file states: the external
         // MCP servers as its text, refused entries included.
         let stated = prefs::load(path).0;
+        // #853 Part 2: the language save rule lives in
+        // `state_prefs_language.rs` (the 400-line law).
+        let (language, language_pinned) = self.language_for_save(&stated);
         let now = ViewPrefs {
             theme: theme_of(&self.session_prefs),
             color_vision: color_vision_of(&self.session_prefs),
@@ -133,6 +142,8 @@ impl State {
             library: self.session_prefs.library.clone(),
             debug_v2_paths: self.debug_v2_paths,
             debug_op_graph: self.debug_op_graph,
+            language,
+            language_pinned,
             external_mcp_servers: stated.external_mcp_servers,
             external_mcp_servers_stated: stated.external_mcp_servers_stated,
         };

@@ -23,6 +23,7 @@ pub struct EditOperationParams {
     name: String,
     pub(super) prev: Operation,
     pub(super) next: Operation,
+    review: crate::commands::turn_places::Review,
 }
 
 impl EditOperationParams {
@@ -32,9 +33,7 @@ impl EditOperationParams {
 
     /// #7642: edit parameters and switch the operation's source in one undo step.
     pub fn with_source(
-        world: &World,
-        name: &str,
-        params: OpParams,
+        world: &World, name: &str, params: OpParams,
         src: crate::operation::SrcRef,
     ) -> Result<Self, CommandError> {
         let mut cmd = Self::new(world, name, params)?;
@@ -42,14 +41,13 @@ impl EditOperationParams {
         super::gates::valid_src(world, setup, &src, &cmd.next.params)?;
         heights_gate(world, setup, &src, &cmd.next.params)?;
         cmd.next.src = src;
+        cmd.review = crate::commands::turn_places::Review::edit(world, name, &cmd.prev, &cmd.next);
         Ok(cmd)
     }
 
     /// #3863: edit door carrying whether the request explicitly named an entry.
     pub fn with_named_entry(
-        world: &World,
-        name: &str,
-        params: OpParams,
+        world: &World, name: &str, params: OpParams,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
         Self::edit(world, name, params, None, None, named_entry)
@@ -57,9 +55,7 @@ impl EditOperationParams {
 
     /// Edit both parameters and the per-operation spindle speed override in one undo step (#5172).
     pub fn with_params_and_spindle_rpm(
-        world: &World,
-        name: &str,
-        params: OpParams,
+        world: &World, name: &str, params: OpParams,
         spindle_rpm: Option<f64>,
         named_entry: bool,
     ) -> Result<Self, CommandError> {
@@ -90,7 +86,7 @@ impl EditOperationParams {
             validate_spindle_rpm(world, &prev.tool, &prev.params, rpm)?;
         }
         let next = Operation { spindle_rpm, ..prev.clone() };
-        Ok(EditOperationParams { name: name.to_string(), prev, next })
+        Ok(EditOperationParams { name: name.to_string(), review: Default::default(), prev, next })
     }
 
     /// Change only the coolant (#112): one undo unit, the parameters and
@@ -107,7 +103,7 @@ impl EditOperationParams {
             return Err(CommandError::Invalid(why.into()));
         }
         let next = Operation { coolant, ..prev.clone() };
-        Ok(EditOperationParams { name: name.to_string(), prev, next })
+        Ok(EditOperationParams { name: name.to_string(), review: Default::default(), prev, next })
     }
 
     /// Change only the after-operation action (#110): one undo unit,
@@ -123,7 +119,7 @@ impl EditOperationParams {
             return Err(CommandError::Invalid(why.into()));
         }
         let next = Operation { after, ..prev.clone() };
-        Ok(EditOperationParams { name: name.to_string(), prev, next })
+        Ok(EditOperationParams { name: name.to_string(), review: Default::default(), prev, next })
     }
 
     /// Suppress the operation, or bring it back (#110): one undo unit.
@@ -132,7 +128,7 @@ impl EditOperationParams {
     pub fn with_suppressed(world: &World, name: &str, suppressed: bool) -> Result<Self, CommandError> {
         let prev = Self::current(world, name)?;
         let next = Operation { suppressed, ..prev.clone() };
-        Ok(EditOperationParams { name: name.to_string(), prev, next })
+        Ok(EditOperationParams { name: name.to_string(), review: Default::default(), prev, next })
     }
 
     fn current(world: &World, name: &str) -> Result<Operation, CommandError> {
@@ -178,6 +174,18 @@ impl EditOperationParams {
         }
         // #6144: a probed rectangle with no size or no room, by name.
         crate::operation::probe_op::rect_gate(world, &params, &prev.tool).map_err(CommandError::Invalid)?;
+        // #6645: a setup's Probe work-offset op stays bound to its setup's offset.
+        if model::operation_meta_of(world, &entity).setup_work_offset_probe
+            && let OpParams::Probe { set_wcs, .. } = &params
+        {
+            let expected = u8::try_from(crate::setup::wcs_slot(world, prev.setup.as_deref())).ok();
+            if *set_wcs != expected {
+                return Err(CommandError::Invalid(
+                    "cannot change set_wcs on the setup's work-offset probe operation - change the setup's work offset or disable 'Probe work offset'"
+                        .to_owned(),
+                ));
+            }
+        }
         chamfer_pick_source_gate(world, &prev.src, &params)?;
         // #1445: a dwell that is not a time from 0 to the bound, or a fine
         // bore with no usable shift, by name.
@@ -273,7 +281,8 @@ impl EditOperationParams {
         // What an edit changes was typed (`by_tool`: or is the tool's).
         let origins = prev.origins.edited(&prev.params, &params);
         let next = Operation { params, stamp: None, area, spindle_rpm, origins, ..prev.clone() };
-        Ok(EditOperationParams { name: name.to_string(), prev, next })
+        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next);
+        Ok(EditOperationParams { name: name.to_string(), prev, next, review })
     }
 }
 
@@ -288,12 +297,14 @@ impl Command for EditOperationParams {
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
+            self.review.write(world, &entity, true);
         }
     }
 
     fn invert(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.prev.clone());
+            self.review.write(world, &entity, false);
         }
     }
 }

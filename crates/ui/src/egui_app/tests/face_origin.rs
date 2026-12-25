@@ -173,3 +173,24 @@ fn align_wcs_321_disables_button_for_tilted_side_face_on_mill() {
         "flat top face + edge on Mill must enable Align WCS (3-2-1)"
     );
 }
+
+/// A picked vertex offers its own Set origin, and only in an origin pick.
+#[test]
+fn a_vertex_pick_offers_set_origin_only_in_an_origin_pick() {
+    let mut harness = shell_harness();
+    harness.run();
+    let vertex = {
+        let st = &harness.state().state;
+        let block = model::find_by_name(&st.world, "Block").expect("seed has Block");
+        let f = model::features_of(&st.world, &block).expect("features");
+        camcraft_app::geometry::feature::vertex_ids(&f).into_iter().next().expect("a corner of the block")
+    };
+    harness.state_mut().state.op_ui.geo.push(camcraft_app::operation::GeoSel {
+        entity: "Block".into(),
+        feature: camcraft_app::operation::FeatureSel::Vertex(vertex),
+    });
+    harness.run_steps(2);
+    assert_eq!(harness.query_all_by_label("Set origin").count(), 0, "no origin acts outside an origin pick");
+    origin_mode(&mut harness);
+    assert!(harness.query_all_by_label("Set origin").count() >= 2, "the face's and the vertex's");
+}

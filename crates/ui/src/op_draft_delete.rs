@@ -13,6 +13,13 @@ impl State {
         self.keep_deleted_draft(pending);
     }
 
+    /// The operation that the draft was read from. Another one that was made
+    /// under the name of a deleted one is not it: the old edits do not land.
+    pub(super) fn entity_of_draft(&self, draft: &OpUi) -> Option<flecs_ecs::prelude::Entity> {
+        let found = model::find_by_name(&self.world, &draft.name)?;
+        draft.entity.is_none_or(|e| e == found).then_some(found)
+    }
+
     pub(crate) fn pending_delete_draft(&self) -> Option<OpUi> {
         self.has_page_edits().then(|| self.op_ui.clone())
     }

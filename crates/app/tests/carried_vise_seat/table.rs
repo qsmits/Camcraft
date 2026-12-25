@@ -11,10 +11,12 @@ enum Says {
     Nothing,
     /// A warning with these words, and no hold.
     Warns(&'static str),
+    /// The same, and nowhere the second words.
+    WarnsWithout(&'static str, &'static str),
     /// The post is held, with these words.
     Holds(&'static str),
 }
-use Says::{Holds, Nothing, Warns};
+use Says::{Holds, Nothing, Warns, WarnsWithout};
 
 type Job = (World, History);
 
@@ -264,9 +266,11 @@ fn each_arrangement_is_silent_a_warning_or_a_hold() {
         ("soft jaws that end under the part", soft_vise_low(25.0), Holds("25.000 mm over")),
         ("an uncut stock in an imported vise", uncut_in_imported_jaws(0.0), Warns("not checked")),
         ("the same, its jaws a hair in the stock", uncut_in_imported_jaws(0.001), Warns("not checked")),
-        ("the same in one mesh with a known error", real_bodies::in_one_mesh(0.0, Some(0.01)), Warns("not checked")),
-        ("the same, its jaws in the stock by less than that error", real_bodies::in_one_mesh(0.05, Some(0.1)), Warns("not checked")),
+        ("the same in one mesh with a known error", real_bodies::in_one_mesh(0.0, Some(0.01)), WarnsWithout("not checked", "its mesh is known to")),
+        ("the same, its jaws in the stock by less than that error", real_bodies::in_one_mesh(0.05, Some(0.1)), WarnsWithout("not checked", "its mesh is known to")),
+        ("the same with an error of 0.2", real_bodies::in_one_mesh(0.05, Some(0.2)), Warns("its mesh is known to 0.200 mm only")),
         ("the same, its jaws 3 in the stock", real_bodies::in_one_mesh(3.0, Some(0.01)), Holds("a part of it stands inside")),
+        ("the same, its jaws 0.3 in the stock with an error of 0.5", real_bodies::in_one_mesh(0.3, Some(0.5)), Warns("its mesh is known to 0.500 mm only")),
         ("the same, and nobody knows its error", real_bodies::in_one_mesh(0.0, Some(model_fidelity::UNKNOWN_MM)), Warns("nobody knows how exact")),
         ("a jaw of a spare vise in an uncut stock", a_jaw_of_a_spare_vise(), Holds("a part of it stands inside")),
         ("a square block in a three-jaw chuck", uncut_in_a_chuck(SQUARE, "three_jaw_chuck", 0.0), Holds("not round where the jaws are")),
@@ -322,6 +326,9 @@ fn each_arrangement_is_silent_a_warning_or_a_hold() {
         let ok = match says {
             Nothing => found.is_empty(),
             Warns(w) => held.is_empty() && found.iter().any(|f| f.what.contains(w)),
+            WarnsWithout(w, not) => {
+                held.is_empty() && found.iter().any(|f| f.what.contains(w)) && !found.iter().any(|f| f.what.contains(not))
+            }
             Holds(w) => held.iter().any(|f| f.text().contains(w)),
         };
         if !ok {

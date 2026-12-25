@@ -27,6 +27,9 @@ pub use lathe::{LathePlan, LATHE_HELIX_REFUSAL, LATHE_THREAD_REFUSAL, LATHE_VERD
 // next setup's frame through the transform between the two.
 #[path = "stock_sim_carry.rs"]
 pub mod carry;
+// The setups that the stock passes on its way into a setup (#8770).
+#[path = "stock_sim_route.rs"]
+pub(crate) mod route;
 // The stock as the walk holds it, and the engine that carries it (#637).
 #[path = "stock_sim_held.rs"]
 pub mod held;
@@ -66,7 +69,7 @@ pub use grid::{stock_bounds, stock_box_xy, stock_grid};
 // The plan both the verdict and the field eye walk (#2528 split).
 #[path = "stock_sim_plan.rs"]
 mod plan;
-pub(crate) use plan::{bull_corner, pilot_pass, plan_ops, plan_program, plan_program_until_ungenerated, taper_tip, Planned};
+pub(crate) use plan::{Cut, bull_corner, cut_of, pilot_pass, plan_ops, plan_program, plan_program_until_ungenerated, taper_tip, Planned};
 
 /// Simulate the whole document's program: the operations in posting
 /// order (through [`crate::posting::program_ops`] - so what the sim

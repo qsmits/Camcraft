@@ -15,24 +15,22 @@ passing post is not a guarantee; read the program and dry-run it
 The recipes use one sample part: `testdata/models/Milling-test.step` in the
 repository, a small STEP model. Any STEP part of your own works the same.
 
-All recipes start the same way: {{ <icon name="folder-open" /> }} **Model** to import the part, {{ <icon name="tree-stock" /> }} **Stock** to
+All recipes start the same way: **File > Import model…** to import the part, {{ <icon name="tree-stock" /> }} **Stock** to
 describe the block, {{ <icon name="tree-wcs" /> }} **Origin** to place the work offset, {{ <icon name="tools" /> }} **Tools** >
-**New tool…** to make the cutters
+**New...** > **New tool…** to make the cutters
 ([First run](@/guide/getting-started/first-run.md)).
 
 ## Face the stock top
 
-1. On the **Stock** page pick Box, and use **Fit to Models** so the block
-   covers the part. Fit to Models first applies the stock axis, shape,
-   place and turn that you drafted on the page, so you need not click Apply
-   before it. Each face of the box has its own allowance: give the top
-   the extra material you want faced off.
-2. Make a flat or face mill under **Tools** > **New tool…**, larger than the
+1. The first import puts a block around the part. Check it on the **Stock**
+   page and click **Use this stock**, or change it: with **Around the
+   model** the block follows the part, and **Add top** gives the extra
+   material you want faced off. A value applies when you leave its field.
+2. Make a flat or face mill under **Tools** > **New...** > **New tool…**, larger than the
    pass width you want.
 3. Add **Face** on the **2D** tab. It cuts from the stock top down to the
-   top of the part, in steps of 0.5 mm. To change this, use **Cut Z** and,
-   under **Levels**, **Stepdown** on **Heights**. On **Passes**, set
-   **Stepover (Y spacing)**.
+   top of the part, in steps. To change this, use **Cut Z** and, under
+   **Levels**, **Stepdown** on **Heights**. On **Passes**, set **Stepover**.
 4. Click **Generate**, then **Simulate**: the tool must clear the whole top
    of the stock. **Deviate** shows any material left.
 
@@ -59,7 +57,7 @@ More: [Setups](@/guide/set-up/setups.md).
 ## Pocket and contour a 2D part
 
 1. Import the STEP model and set the stock as above.
-2. Add **Pocket** on the **2D** tab. On **Geometry**, pick the pocket's floor
+2. Add **Pocket** from the 2D group. On **Geometry**, pick the pocket's floor
    face or its loop in the viewport (a click picks the whole face).
 3. On **Heights** set **Bottom Z** at the pocket floor, and set **Stepdown**
    under **Levels**. On **Passes** set **Stepover** and **Stock to leave** so
@@ -77,7 +75,7 @@ More: [Setups](@/guide/set-up/setups.md).
 
 ## Drill and tap a hole pattern
 
-1. Add **Drill** on the **Drill** tab. Click **Detect holes** to find the holes in the
+1. Add **Drill** from the Drill group. Click **Detect holes** to find the holes in the
    model, or pick the holes yourself: click **Pick holes** on the Geometry
    tab, then click a hole's wall or round edge in the view to add it, and
    click a listed hole to take it out. Each pick is one undo step. The
@@ -88,20 +86,20 @@ More: [Setups](@/guide/set-up/setups.md).
 2. Choose the cycle (**Cycle**): spot, drill, peck, deep or tap. For peck,
    set **Peck depth**.
 3. Add one operation per tool: a spot drill first, then the drill, then a
-   tap (or a **Thread** operation on the **2D** tab to thread-mill).
+   tap (or a **Thread** operation, also in the Drill group, to thread-mill).
 4. **Generate** each, **Simulate**, and **Post**. Rigid tapping needs a
    machine that states support for it; a machine without it is refused by
    name.
 
 ## Chamfer and deburr edges
 
-1. Add **Chamfer** on the **2D** tab for edges you pick, or **Deburr** on the **3D** tab to break every edge.
+1. Add **Chamfer** from the 2D group for edges you pick, or **Deburr** from the 3D group to break every edge.
 2. Use a chamfer tool or a small ball mill; set its size under **Tools**.
 3. **Generate**, then **Deviate** to check the edge break against the model.
 
 ## 3D rough and finish a surface
 
-1. Add **Adaptive** on the **2D** tab or a 3D roughing strategy under **3D
+1. Add **Adaptive** from the 2D group or a 3D roughing strategy under **3D
    Pocket**, with **Stock to leave** on **Passes** for the finish.
 2. Add **3D Finish** and choose a strategy (parallel, scallop, waterline,
    pencil and others). Use a ball mill.
@@ -112,8 +110,8 @@ More: [Setups](@/guide/set-up/setups.md).
 
 ## Turn a simple part on a lathe
 
-1. Click the machine-mode button beside the ribbon tabs and pick **Turning**.
-   The ribbon now includes the **Turn** tab.
+1. Choose a lathe in the Machine group of the setup's page. The ribbon now
+   shows the Turning group.
 2. Set the stock as a cylinder and the work offset at the chuck or the face.
 3. Add **Facing**, **Profile Rough**, **Profile Finish**, **Groove
    Rough**, **Threading** and **Part**, in that order, each with its own

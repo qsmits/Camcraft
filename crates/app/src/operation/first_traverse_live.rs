@@ -41,7 +41,7 @@ fn live_warnings(
     if path.moves.is_empty() {
         return Some(Live::default());
     }
-    let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t))?;
+    let tool = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)).map(|t| super::planned_tool(t, &op.params))?;
     let lathe_tool = matches!(
         tool.kind,
         crate::tools::ToolKind::Turning
@@ -340,10 +340,13 @@ fn cache_of(world: &World) -> crate::schema::FirstTraverseCache {
     observe_rev::<crate::schema::ToolDef>(world, rev);
     observe_rev::<crate::schema::Operation>(world, rev);
     observe_rev::<crate::schema::Toolpath>(world, rev);
+    display_revision_inputs::observe(world, rev);
     cache
 }
 
-pub(super) fn cache_revision(world: &World) -> u64 {
+/// World-input revision for derived display reads. The post still judges fresh.
+#[must_use]
+pub fn cache_revision(world: &World) -> u64 {
     use flecs_ecs::core::WorldGet;
     use std::sync::atomic::Ordering;
 
@@ -391,3 +394,6 @@ pub fn entity_warnings_cached(world: &World, entity: &Entity) -> std::sync::Arc<
     slots.1.insert(key, std::sync::Arc::clone(&computed));
     computed
 }
+
+#[path = "display_revision_inputs.rs"]
+mod display_revision_inputs;

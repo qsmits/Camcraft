@@ -11,10 +11,12 @@ use crate::play_seed::PlaySeed;
 
 mod camera;
 mod engine;
+mod machine;
 mod render;
 mod transport;
 pub use camera::Camera;
 pub use engine::Engine;
+pub use machine::{Edge, MAX_EDGES, MeshEdge, Rig, feature_edges};
 pub use render::{Picture, Shot, Tracer, trace};
 pub use transport::{FACTORS, SPEED, Transport};
 
@@ -62,6 +64,10 @@ impl Tool {
     }
 }
 
+/// The machine as it was posed for one place of the playhead: the move and
+/// the fraction along it, and the edges or why there are none.
+type PosedMachine = ((usize, u64), Result<Vec<Edge>, String>);
+
 /// The playhead on a program.
 #[derive(Debug)]
 pub struct Playback {
@@ -74,6 +80,13 @@ pub struct Playback {
     pub transport: Transport,
     /// Why the last jump to a line did not move the playhead.
     note: Option<String>,
+    /// The machine to pose at the playhead, or why there is none.
+    machine: Result<Rig, String>,
+    /// The edges at the last playhead they were posed for: the move and the
+    /// fraction along it. A frame that only turns the eye poses nothing.
+    machine_at: std::cell::RefCell<Option<PosedMachine>>,
+    /// How often the machine was posed; tests read it.
+    poses: std::cell::Cell<u32>,
 }
 
 fn length(mv: &Move) -> f64 {
@@ -110,7 +123,7 @@ fn bounds(facets: &[Triangle]) -> (Point3, Point3) {
 impl Playback {
     #[must_use]
     pub fn new(seed: PlaySeed) -> Self {
-        let PlaySeed { mut inputs, lines } = seed;
+        let PlaySeed { mut inputs, lines, machine } = seed;
         let moves: Vec<(Move, f64, bool)> =
             inputs.ops.iter().flat_map(|op| op.moves.iter().map(|mv| (*mv, op.radius, op.ball))).collect();
         let transport = Transport::new(moves.iter().map(|(mv, ..)| length(mv)).collect());
@@ -119,7 +132,7 @@ impl Playback {
         let face = (x * y).max(x * z).max(y * z);
         let by_face = (face / FACE_CELLS).sqrt().min(WITHIN * thinnest(lo, hi));
         inputs.cell = inputs.cell.max((x * y * z / CELLS).cbrt()).max(by_face);
-        Self { inputs, lines, moves, transport, note: None }
+        Self { inputs, lines, moves, transport, note: None, machine, machine_at: std::cell::RefCell::new(None), poses: std::cell::Cell::new(0) }
     }
 
     /// The side of a cell of the picture, in mm.
@@ -134,7 +147,7 @@ impl Playback {
     #[must_use]
     pub fn at_most_a_cell_thick(&self) -> bool {
         let (lo, hi) = self.bounds();
-        thinnest(lo, hi) <= self.cell()
+        thinnest(lo, hi) <= self.cell() * (1.0 + 1e-9)
     }
 
     /// The NC line of each move.
@@ -173,6 +186,45 @@ impl Playback {
             }
         };
         Some(Tool { tip: point(mv, f), radius, ball })
+    }
+
+    /// The machine, or why it is not drawn.
+    ///
+    /// # Errors
+    /// Why the machine is not drawn.
+    pub fn machine(&self) -> Result<&Rig, &str> {
+        self.machine.as_ref().map_err(String::as_str)
+    }
+
+    /// The edges of the machine with the tool `frac` of the way along move
+    /// `at` (as [`Playback::tool_at`]), in the stock's frame.
+    ///
+    /// # Errors
+    /// Why the machine is not drawn, or why it does not pose there.
+    pub fn machine_at(&self, at: usize, frac: f64) -> Result<Vec<Edge>, String> {
+        let key = (at, frac.to_bits());
+        if let Some((last, edges)) = self.machine_at.borrow().as_ref()
+            && *last == key
+        {
+            return edges.clone();
+        }
+        let edges = self.pose_machine(at, frac);
+        self.poses.set(self.poses.get() + 1);
+        *self.machine_at.borrow_mut() = Some((key, edges.clone()));
+        edges
+    }
+
+    /// How often the machine was posed for the picture.
+    #[must_use]
+    pub fn machine_poses(&self) -> u32 {
+        self.poses.get()
+    }
+
+    /// [`Playback::machine_at`] without the remembered result.
+    fn pose_machine(&self, at: usize, frac: f64) -> Result<Vec<Edge>, String> {
+        let rig = self.machine.as_ref().map_err(Clone::clone)?;
+        let tool = self.tool_at(at, frac).ok_or("the program has no move")?;
+        rig.edges_at(tool.tip)
     }
 
     /// What to say over a picture with `drawn` moves cut while the paused

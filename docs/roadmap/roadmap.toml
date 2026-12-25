@@ -46,7 +46,7 @@ issues = [8186, 8179, 8193, 8181, 8180, 8194, 8195, 4880, 7710, 4883, 4743, 7382
 id = "pathkernel-2d-m4"
 name = "Path kernel V2, step 3: 2D Contour, 2D Pocket, 2D Adaptive and 2D Offset with each feature of today"
 goal = "Each feature that the old planner of these four kinds has works on V2 or is refused by name with an issue: first 2D Contour (#7778, #7780, #7782, #8182 to #8185, #7928, #7537), then 2D Pocket (#7790 to #7792, #7794, #7795, #7945, #7494, #7438), then 2D Adaptive (#7799 to #7802; the old-planner defects #7374 to #7376 close as fixed by the core, #7377 stays P1), then 2D Offset (#4884). The two-planner comparison test reads each feature. The three controls of #4895 pass as law tests. Then the maintainer has the readings to decide the switch of each kind."
-issues = [4023, 4886, 7778, 7780, 7782, 8182, 8183, 8184, 8185, 7928, 7537, 7790, 7791, 7792, 7794, 7795, 7945, 7494, 7438, 7799, 7800, 7801, 7802, 7377, 7374, 7375, 7376, 4884, 3750, 3752, 3754, 3756, 4574, 4610, 5356, 4558, 4241, 4260, 4236, 4760, 8539, 8568]
+issues = [4023, 4886, 7778, 7780, 7782, 8182, 8183, 8184, 8185, 7928, 7537, 7790, 7791, 7792, 7794, 7795, 7945, 7494, 7438, 7799, 7800, 7801, 7802, 7377, 7374, 7375, 7376, 4884, 3750, 3752, 3754, 3756, 4574, 4610, 5356, 4558, 4241, 4260, 4236, 4760, 8539, 8568, 8324]
 
 [[area.milestone]]
 id = "pathkernel-2d-v2-s04"
@@ -100,19 +100,19 @@ issues = [4920, 4921, 4922, 4923, 4924, 4925, 4926, 4927, 4928, 4929, 4930, 4931
 id = "pathkernel-2d-m2"
 name = "2D safety defects"
 goal = "No open 2D defect can post a gouge, a plunge into solid or a wrong depth."
-issues = [5640, 5730, 5784, 5821, 3323, 5619, 5613, 3926, 2032, 4559, 4570, 4272, 4300, 3292, 1929, 2269, 6233, 6234, 6382, 6780, 6853, 7840, 8540]
+issues = [5640, 5730, 5784, 5821, 3323, 5619, 5613, 3926, 2032, 4559, 4570, 4272, 4300, 3292, 1929, 2269, 6233, 6234, 6382, 6780, 6853, 7840, 8540, 8330, 8367, 8399, 8412, 8444, 8469, 8471, 8472, 8495, 8529, 8537, 8596]
 
 [[area.milestone]]
 id = "pathkernel-2d-m3"
 name = "2D jobs a user cannot finish"
 goal = "Legal 2D jobs that are refused today generate and post."
-issues = [5811, 4324, 2734, 5621, 2108, 3702, 2884, 2912, 987, 6869, 8553, 8556]
+issues = [5811, 4324, 2734, 5621, 2108, 3702, 2884, 2912, 987, 6869, 8553, 8556, 8524]
 
 [[area.milestone]]
 id = "pathkernel-2d-m5"
 name = "2D quality and owed polish"
 goal = "Wrong-direction and wasteful paths fixed, owed review notes and tests closed."
-issues = [3237, 5605, 897, 5776, 5606, 2672, 2674, 3397, 4131, 5568, 3366, 2562, 3821, 3697, 2759, 1010, 1570, 1523, 2645, 3282, 4669, 2635, 2930, 4668, 2768, 4667, 2539, 2673, 4659, 2658, 2494, 1448, 3327, 3934, 2753, 3570, 3581, 3594, 3527, 3705, 3696, 3685, 3734, 3867, 4309, 4311, 3238, 1132, 2325, 3482, 2832, 4476, 4990, 5319, 5370, 5371, 3042, 3433, 3555, 4676, 2771, 5857, 5872, 6386, 7853, 7860, 7863, 7882, 8542, 8572, 8582]
+issues = [3237, 5605, 897, 5776, 5606, 2672, 2674, 3397, 4131, 5568, 3366, 2562, 3821, 3697, 2759, 1010, 1570, 1523, 2645, 3282, 4669, 2635, 2930, 4668, 2768, 4667, 2539, 2673, 4659, 2658, 2494, 1448, 3327, 3934, 2753, 3570, 3581, 3594, 3527, 3705, 3696, 3685, 3734, 3867, 4309, 4311, 3238, 1132, 2325, 3482, 2832, 4476, 4990, 5319, 5370, 5371, 3042, 3433, 3555, 4676, 2771, 5857, 5872, 6386, 7853, 7860, 7863, 7882, 8542, 8572, 8582, 8449, 8600]
 
 [[area.parked]]
 issues = [5, 47, 220, 1587, 2849, 3932, 3373, 3375, 3198, 4284]
@@ -156,19 +156,19 @@ issues = [5767, 5774, 5800, 5614, 5762, 1979, 5172, 5595, 5841, 7820]
 id = "post-core-m2"
 name = "Post safety and read-back"
 goal = "Posted programs are checked against the toolpath and no shipped post writes an unsafe word."
-issues = [5594, 5763, 5764, 5765, 5761, 5749, 5817, 4372, 3364, 3321, 4225, 4095, 4344, 4531, 4661, 4350, 4663, 5674, 3491, 3463, 4675, 3063, 2603, 3095, 3498, 5852, 7821, 8549]
+issues = [5594, 5763, 5764, 5765, 5761, 5749, 5817, 4372, 3364, 3321, 4225, 4095, 4344, 4531, 4661, 4350, 4663, 5674, 3491, 3463, 4675, 3063, 2603, 3095, 3498, 5852, 7821, 8549, 8430, 8528, 8605, 8606, 8612, 8617]
 
 [[area.milestone]]
 id = "post-core-m3"
 name = "Legal jobs the common posts refuse"
 goal = "Ordinary words and cycles that the shipped posts refuse today are written."
-issues = [4291, 976, 2886, 4345, 4519, 5315, 5320, 5855, 8548]
+issues = [4291, 976, 2886, 4345, 4519, 5315, 5320, 5855, 8548, 8535]
 
 [[area.milestone]]
 id = "post-core-m4"
 name = "Post quality and cleanup"
 goal = "Clean, stable output and the internal post cleanups."
-issues = [3124, 3454, 5790, 2520, 5367, 3565, 3530, 4313, 2725, 3291, 1978, 5801, 5215, 924, 2322, 2949, 4130, 5884, 6385, 7850, 7851, 7855, 7856]
+issues = [3124, 3454, 5790, 2520, 5367, 3565, 3530, 4313, 2725, 3291, 1978, 5801, 5215, 924, 2322, 2949, 4130, 5884, 6385, 7850, 7851, 7855, 7856, 8443, 8616]
 
 [[area.parked]]
 issues = [2070, 2071, 2072, 2073, 3372]
@@ -215,19 +215,19 @@ issues = [5448, 5698, 5447, 4698, 2902, 5455, 5747, 5769, 5616, 5741, 4327, 5623
 id = "sim-verify-m2"
 name = "Missed collisions and gouges"
 goal = "Every open case where verify says ok on unsafe motion is closed."
-issues = [5770, 5773, 5775, 5449, 4855, 2153, 2846, 1565, 4124, 895, 3607, 3529, 5854, 5873, 8576, 8580]
+issues = [5770, 5773, 5775, 5449, 4855, 2153, 2846, 1565, 4124, 895, 3607, 3529, 5854, 5873, 8576, 8580, 8329, 8347, 8378, 8387, 8395, 8503, 8507, 8510, 8587, 8629, 8844]
 
 [[area.milestone]]
 id = "sim-verify-m3"
 name = "False refusals"
 goal = "Safe programs that verify refuses today pass."
-issues = [5645, 5622, 5766, 5798, 5695, 5637, 4784, 4785, 5082, 5365, 1041, 3919, 4465, 5878, 8579]
+issues = [5645, 5622, 5766, 5798, 5695, 5637, 4784, 4785, 5082, 5365, 1041, 3919, 4465, 5878, 8579, 8418, 8432, 8536]
 
 [[area.milestone]]
 id = "sim-verify-m4"
 name = "Clearer verdicts and speed"
 goal = "Messages name the operation and cause; playback and slicing stop stalling."
-issues = [5690, 4812, 5760, 2193, 3593, 3600, 3722, 808, 5859, 6716, 7858, 7861, 8551, 8543, 8558, 8559, 8570, 8581]
+issues = [5690, 4812, 5760, 2193, 3593, 3600, 3722, 808, 5859, 6716, 7858, 7861, 8551, 8543, 8558, 8559, 8570, 8581, 8511, 8615, 8618]
 
 [[area.milestone]]
 id = "sim-verify-m5"
@@ -236,7 +236,7 @@ goal = "Read external G-code, check it against the toolpath and play it on the m
 issues = [2219, 2222, 2223, 2225, 2221, 2591, 4126, 2587, 2588, 2589, 2220]
 
 [[area.parked]]
-issues = [26, 586, 589, 637, 928, 896, 2622, 2630, 2631, 3534, 3370, 3371, 4125, 4127, 4128, 2227, 2228, 3013, 3014, 3017]
+issues = [26, 586, 589, 637, 928, 896, 2622, 2630, 2631, 3534, 3370, 3371, 4125, 4127, 4128, 2227, 2228, 3013, 3014, 3017, 8500]
 reason = "later"
 
 [[area.parked]]
@@ -277,13 +277,13 @@ issues = [5176, 5502, 5504, 5506, 5545, 5547, 5706, 5707, 5553, 4255, 4256, 1511
 id = "workflow-ui-m2"
 name = "Dead ends and unsafe UI"
 goal = "No UI path loses the post, the file or the command a user needs."
-issues = [5489, 2909, 2903, 5493, 3252, 3659, 5792, 4200, 1437, 4274, 5787, 5866, 6077, 5886, 6366, 6629, 6520, 6877, 6878, 6880, 6881, 6882, 6884, 6885, 6887, 6888, 6889, 6890, 6891, 6892, 6893, 6894, 6896, 6897, 6875, 7002, 7859, 7862, 7864, 8552, 8573, 8574, 8578]
+issues = [5489, 2909, 2903, 5493, 3252, 3659, 5792, 4200, 1437, 4274, 5787, 5866, 6077, 5886, 6366, 6629, 6520, 6877, 6878, 6880, 6881, 6882, 6884, 6885, 6887, 6888, 6889, 6890, 6891, 6892, 6893, 6894, 6896, 6897, 6875, 7002, 7859, 7862, 7864, 8552, 8573, 8574, 8578, 8396, 8438, 8488, 8522, 8608, 8630]
 
 [[area.milestone]]
 id = "workflow-ui-m3"
 name = "Model import"
 goal = "STEP, DXF, SVG and native CAD files come in with clear refusals and one unit rule."
-issues = [1875, 1876, 4831, 1592, 2733, 2721, 2722, 2723, 5144, 5145, 5146, 5147, 5148, 5149, 5143, 5856, 5863, 6374]
+issues = [1875, 1876, 4831, 1592, 2733, 2721, 2722, 2723, 5144, 5145, 5146, 5147, 5148, 5149, 5143, 5856, 5863, 6374, 8362, 8410]
 
 [[area.milestone]]
 id = "workflow-ui-m4"
@@ -295,10 +295,10 @@ issues = [4245, 655, 1122, 3393, 5501, 5507, 2514, 5508, 5525, 4577, 1677, 4209,
 id = "workflow-ui-m5"
 name = "User guide current"
 goal = "The guide describes what ships and names no closed issue as open."
-issues = [5656, 4861, 5667, 3076, 6368]
+issues = [5656, 4861, 5667, 3076, 6368, 8620]
 
 [[area.parked]]
-issues = [93, 661, 853, 4257, 1119, 1956, 1957, 2428, 3016, 4215, 4508, 4637, 4638, 4639, 4640, 4641, 4642, 5292, 4285, 5919, 5911, 7883, 8577]
+issues = [93, 661, 853, 4257, 1119, 1956, 1957, 2428, 3016, 4215, 4508, 4637, 4638, 4639, 4640, 4641, 4642, 5292, 4285, 5919, 5911, 7883, 8577, 8321]
 reason = "later"
 
 [[area.parked]]
@@ -338,19 +338,19 @@ issues = [5624, 5618, 1531, 3035, 5625, 5628, 3380, 5440, 5696, 5795, 5587]
 id = "3d-milling-m2"
 name = "3D safety defects"
 goal = "No 3D pass plunges, lifts or reaches through stock or a vise."
-issues = [5680, 5681, 2472, 4967, 5771, 1850]
+issues = [5680, 5681, 2472, 4967, 5771, 1850, 8416, 8610, 8611]
 
 [[area.milestone]]
 id = "3d-milling-m3"
 name = "3D jobs a user cannot finish"
 goal = "Valid 3D finish and pocket jobs that are refused today generate."
-issues = [5617, 5678, 5442, 1950, 3902, 1892, 8575, 8584]
+issues = [5617, 5678, 5442, 1950, 3902, 1892, 8575, 8584, 8355, 8417]
 
 [[area.milestone]]
 id = "3d-milling-m4"
 name = "3D quality"
 goal = "Fewer extra levels and laps, logged fallbacks, faster finishing."
-issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837, 5864, 5865, 5875, 5907, 7854, 8563, 8564, 8565, 8583]
+issues = [5445, 5446, 3621, 3877, 1851, 6, 3624, 3634, 2467, 5591, 3511, 3512, 4671, 2743, 3760, 2371, 5837, 5864, 5865, 5875, 5907, 7854, 8563, 8564, 8565, 8583, 8407, 8445]
 
 [[area.parked]]
 issues = [27, 939, 2922, 1893, 3374]
@@ -379,7 +379,7 @@ exit_criteria = [
 id = "turning-m1"
 name = "Turning safety"
 goal = "Lathe threading and part-in-spindle collisions are verified."
-issues = [1842, 3408, 3409]
+issues = [1842, 3408, 3409, 8351]
 
 [[area.milestone]]
 id = "turning-m2"
@@ -396,6 +396,10 @@ issues = [4351, 892, 893, 5564, 5565, 1039, 1468, 3201, 5828, 2470, 2226, 3434, 
 [[area.parked]]
 issues = [3200, 4740]
 reason = "later"
+
+[[area.parked]]
+issues = [8365]
+reason = "needs-research"
 
 # ---------------------------------------------------------------- 7
 [[area]]
@@ -575,7 +579,7 @@ issues = [5409, 5772]
 id = "mcp-agents-m2"
 name = "MCP parity with shipped commands"
 goal = "Agents can do what the UI does."
-issues = [1877, 1887, 3484, 3817, 5234, 5802, 5224, 5302, 3164, 6876, 6879, 6883, 6898, 7842]
+issues = [1877, 1887, 3484, 3817, 5234, 5802, 5224, 5302, 3164, 6876, 6879, 6883, 6898, 7842, 8609]
 
 [[area.milestone]]
 id = "mcp-agents-m3"
@@ -587,7 +591,7 @@ issues = [3850, 3199]
 id = "mcp-agents-m4"
 name = "External MCP client and AI chat"
 goal = "External tool servers with enforced trust, and a useful in-app assistant."
-issues = [3812, 5179, 3816, 3813, 3783, 3789, 3784, 3785, 3803]
+issues = [3812, 5179, 3816, 3813, 3783, 3789, 3784, 3785, 3803, 8343]
 
 [[area.parked]]
 issues = [2165]
@@ -629,7 +633,7 @@ issues = [5153, 5344, 5346, 5720, 5648, 5279, 5368, 5420, 5480, 5844]
 id = "release-process-m2"
 name = "Red gates and broken releases"
 goal = "Release files and gates are green and honest."
-issues = [5832, 5833, 4730, 5727, 5655, 3601, 1690, 3163, 5836, 6084, 7765, 7749, 7812, 7813, 7823, 7824, 7825, 7866, 8546, 8555]
+issues = [5832, 5833, 4730, 5727, 5655, 3601, 1690, 3163, 5836, 6084, 7765, 7749, 7812, 7813, 7823, 7824, 7825, 7866, 8546, 8555, 8427, 8595]
 
 [[area.milestone]]
 id = "release-process-m3"
@@ -641,10 +645,10 @@ issues = [2908, 3557, 3320, 3427, 3429, 5263, 3430, 3432, 3493, 900, 3191, 3190,
 id = "release-process-m4"
 name = "Cut and process rules"
 goal = "Cuts reuse gate results; the review and merge rules match the skills."
-issues = [5345, 5347, 5133, 3835, 3836, 3764, 3400, 5249, 5207, 5416, 5280, 5282, 5276, 5277, 5278, 1414, 3461, 4678, 5303, 5630, 5740, 5744, 5780, 3436, 3437, 4660, 5835, 5839, 5851, 6886, 6895, 7348, 6638]
+issues = [5345, 5347, 5133, 3835, 3836, 3764, 3400, 5249, 5207, 5416, 5280, 5282, 5276, 5277, 5278, 1414, 3461, 4678, 5303, 5630, 5740, 5744, 5780, 3436, 3437, 4660, 5835, 5839, 5851, 6886, 6895, 7348, 6638, 8594, 8619]
 
 [[area.parked]]
-issues = [72, 2582, 2590, 2605, 3049, 3415, 3416, 3417, 3418, 3419, 3420, 4304, 4305, 4306, 4307, 5433]
+issues = [72, 2582, 2590, 2605, 3049, 3415, 3416, 3417, 3418, 3419, 3420, 4304, 4305, 4306, 4307, 5433, 8326]
 reason = "later"
 
 [[area.parked]]

@@ -148,11 +148,11 @@ tool (per material and thickness) on the
 {{ <icon name="act-generate" /> }} **Generate** computes the toolpath and checks it. An operation can be in
 one of three states (shown by its browser icon):
 
-- {{ <icon name="badge-never" /> }} **No toolpath yet:** it has never been generated.
-- {{ <icon name="badge-stale" /> }} **Stale:** something it depends on (the model, the stock, the tool, the
+- {{ <icon name="badge-never" /> }} **Never generated:** it has never been generated.
+- {{ <icon name="badge-stale" /> }} **Needs regenerate:** something it depends on (the model, the stock, the tool, the
   work offset or its own settings) has changed since it was generated.
   Generate it again.
-- {{ <icon name="badge-ok" /> }} **Generated:** the cached toolpath matches its inputs.
+- {{ <icon name="badge-ok" /> }} **Up to date:** the cached toolpath matches its inputs.
 
 In the desktop app, a toolpath generates in the background. While it runs,
 a card at the top centre of the viewport shows **Generating** with the

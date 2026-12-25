@@ -114,3 +114,11 @@ run report's recommendation and the Prime Directive:
 - The clippy fix keeps exact f64 behaviour: `if !(disc >= 0.0)` became
   `if disc.is_nan() || disc < 0.0`, so the NaN miss branch (a miss, or
   non-finite coordinates -> `None`) stays.
+
+**User-visible volume change (#8559).**
+
+A laid bar now keeps its `History`, so the blank clip of #8289 applies
+to `Body::volume`. A rim or end cell counts only where it overlaps the
+bounding rectangle of the bar. The stock volume and removed-volume
+figures of a lying bar are slightly smaller and closer to the exact
+cylinder volume than before #8363.

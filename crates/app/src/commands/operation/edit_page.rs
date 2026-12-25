@@ -52,6 +52,10 @@ pub struct EditOperationPage {
     name: String,
     prev: Operation,
     next: Operation,
+    /// The turn-review note of the hole places, as the edit door of the
+    /// parameters keeps it (#8412): re-picked places clear it, undo brings it
+    /// back.
+    review: crate::commands::turn_places::Review,
 }
 
 /// One door of the edit.
@@ -68,8 +72,13 @@ impl EditOperationPage {
     pub fn new(world: &World, name: &str, edit: &PageEdit) -> Result<Self, CommandError> {
         let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
         let prev = model::operation_of(world, &entity).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        // The doors write the review note beside the operation (#8412): both
+        // go back, so that a check that is refused or only previewed changes
+        // nothing of the document.
+        let meta = model::operation_meta_of(world, &entity);
         let put_back = || {
             entity.entity_view(world).set(prev.clone());
+            entity.entity_view(world).set(meta.clone());
         };
         let first = Self::run(world, name, edit, &[Part::Links, Part::Cut, Part::Rest]);
         put_back();
@@ -83,7 +92,8 @@ impl EditOperationPage {
             }
             other => other?,
         };
-        Ok(Self { name: name.to_owned(), prev, next })
+        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next);
+        Ok(Self { name: name.to_owned(), prev, next, review })
     }
 
     fn run(world: &World, name: &str, edit: &PageEdit, order: &[Part]) -> Result<Operation, CommandError> {
@@ -129,12 +139,14 @@ impl Command for EditOperationPage {
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
+            self.review.write(world, &entity, true);
         }
     }
 
     fn invert(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.prev.clone());
+            self.review.write(world, &entity, false);
         }
     }
 }

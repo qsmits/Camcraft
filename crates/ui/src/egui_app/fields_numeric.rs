@@ -37,6 +37,9 @@ impl Field<'_> {
 /// No range: the model and its commands own the domain (decision 4603).
 pub(in crate::egui_app) const UNBOUNDED: RangeInclusive<f64> = f64::NEG_INFINITY..=f64::INFINITY;
 
+/// A field that is not drawn keeps its typed number for this many passes.
+pub(super) const KEPT_PASSES: u64 = 2;
+
 /// The text a focused field holds that is not in the draft yet: the kit
 /// field's value since focus, and the draft value that it started from.
 #[derive(Clone, Copy)]
@@ -44,12 +47,75 @@ struct Pending {
     value: f64,
     base: u64,
     pass: u64,
+    /// The unit and the zero that the text was typed in.
+    frame: u64,
+}
+
+/// What a typed text says when its unit or its zero changed under the caret.
+pub(in crate::egui_app) const FRAME_CHANGED: &str = "The unit or the work zero changed: type the number again.";
+
+fn frame_key() -> Id {
+    Id::unique("numeric_frame")
+}
+
+/// Draw fields whose number counts from the zero `frame` (its bits): a text
+/// that is typed there ends when the zero moves.
+pub(in crate::egui_app) fn in_frame<R>(ui: &mut Ui, frame: u64, draw: impl FnOnce(&mut Ui) -> R) -> R {
+    let was = ui.data(|d| d.get_temp::<u64>(frame_key()));
+    ui.data_mut(|d| d.insert_temp(frame_key(), frame));
+    let out = draw(ui);
+    ui.data_mut(|d| match was {
+        Some(was) => {
+            d.insert_temp(frame_key(), was);
+        }
+        None => d.remove::<u64>(frame_key()),
+    });
+    out
 }
 
 /// A focused numeric buffer can contain a change that is not in the draft yet.
 pub(in crate::egui_app) fn editing(ui: &Ui) -> bool {
-    ui.data(|d| d.get_temp::<Id>(Id::unique("active_numeric_edit")))
-        .is_some_and(|id| ui.memory(|m| m.has_focus(id)))
+    editing_ctx(ui.ctx())
+}
+
+/// [`editing`] for a place that has the context only.
+pub(in crate::egui_app) fn editing_ctx(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<Id>(Id::unique("active_numeric_edit"))).is_some_and(|id| ctx.memory(|m| m.has_focus(id)))
+}
+
+/// The key of the flag that says: a text edit ended in a valid number during
+/// this frame, even when the number is the one that was there.
+fn text_commit_key() -> Id {
+    Id::unique("numeric_text_committed")
+}
+
+/// Did a number field end a valid text edit since the last call? A page that
+/// treats "typed the same number" as its user's word (a proposed stock) asks
+/// this after its fields, and before them to drop an older answer.
+pub(in crate::egui_app) fn take_text_commit(ui: &Ui) -> bool {
+    ui.data_mut(|d| d.remove_temp::<bool>(text_commit_key()).unwrap_or(false))
+}
+
+/// The row whose text is no number, while its refusal line stands: the id of
+/// its field and the label of its row.
+fn refused_slot() -> Id {
+    Id::unique("numeric_refused_row")
+}
+
+/// The label of that row, for what says that the field was not applied.
+pub(in crate::egui_app) fn refused_label(ctx: &egui::Context) -> Option<String> {
+    ctx.data(|d| d.get_temp::<(Id, String)>(refused_slot())).map(|(_, label)| label)
+}
+
+fn note_refused(ui: &Ui, id: Id, refused: bool) {
+    let label = ui.ctx().data(|d| d.get_temp::<String>(Id::unique("row_label"))).unwrap_or_else(|| "A number field".to_owned());
+    ui.ctx().data_mut(|d| {
+        if refused {
+            d.insert_temp(refused_slot(), (id, label));
+        } else if d.get_temp::<(Id, String)>(refused_slot()).is_some_and(|(i, _)| i == id) {
+            d.remove::<(Id, String)>(refused_slot());
+        }
+    });
 }
 
 /// A rejected text edit still needs a correction before the form can submit.
@@ -66,6 +132,16 @@ pub(super) fn refused(ui: &Ui, id: Id) -> bool {
 /// edits it, and the edit is clamped to `range`. The response is
 /// `changed()` only when `value` was written.
 pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
+    // The field's id takes the thing that the number belongs to (#8935):
+    // the field of the next thing in this place is another field.
+    let shift = super::owner::shift(ui);
+    ui.skip_ahead_auto_ids(shift);
+    let response = add_owned(ui, value, range, field);
+    ui.skip_ahead_auto_ids(shift.wrapping_neg());
+    response
+}
+
+fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, field: Field<'_>) -> Response {
     // Commit on the outside press before later controls read the draft.
     // Earlier toolbar actions defer their draft read until action dispatch.
     let edit_key = ui.next_auto_id().with("numeric_edit");
@@ -84,7 +160,26 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
     // stays when an agent or an undo writes the field (flow v2 10.1).
     let typing = ui.data(|d| d.get_temp::<Id>(edit_key)).is_some_and(|id| ui.memory(|m| m.has_focus(id)))
         && ui.data(|d| d.get_temp::<String>(typed_key).is_some());
-    let pending = ui.data(|d| d.get_temp::<Pending>(pending_key)).filter(|p| (p.base == base || typing) && pass <= p.pass + 2);
+    // The unit is in the suffix or in the digits, the zero is the caller's.
+    let zero = ui.data(|d| d.get_temp::<u64>(frame_key())).unwrap_or(0);
+    let frame = Id::unique((field.suffix, field.decimals, zero)).value();
+    let held = ui.data(|d| d.get_temp::<Pending>(pending_key)).filter(|p| pass <= p.pass + KEPT_PASSES);
+    // A number typed in another unit or from another zero would mean another
+    // place: it is dropped, and the field says so.
+    let ended = typing && held.is_some_and(|p| p.frame != frame);
+    let (ended_key, said_key) = (edit_key.with("ended"), edit_key.with("frame_changed"));
+    if ended {
+        if let Some(id) = ui.data(|d| d.get_temp::<Id>(edit_key)) {
+            ui.memory_mut(|m| m.surrender_focus(id));
+        }
+        ui.data_mut(|d| {
+            d.insert_temp(ended_key, pass);
+            d.insert_temp(said_key, true);
+        });
+    }
+    // egui hands the text of a field over in the pass after its focus went.
+    let drops = ui.data(|d| d.get_temp::<u64>(ended_key)).is_some_and(|p| pass <= p + 2);
+    let pending = held.filter(|p| !drops && (p.base == base || typing));
     let mut draft = pending.map_or(*value, |p| T::from_f64(p.value));
     let escape = ui.input(|i| i.key_pressed(Key::Escape));
     let step = ui.input(|i| i.key_pressed(Key::ArrowUp) || i.key_pressed(Key::ArrowDown));
@@ -100,12 +195,16 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
     let id = response.id;
     ui.data_mut(|d| d.insert_temp(edit_key, id));
     let focus = ui.memory(|m| m.has_focus(id));
+    if drops && !focus {
+        draft = *value;
+    }
     let moved = draft.to_f64().to_bits() != base;
     let mut commit = moved && (!focus || step);
     if focus {
         ui.data_mut(|d| d.insert_temp(Id::unique("active_numeric_edit"), id));
         let held = if commit { draft.to_f64().to_bits() } else { base };
-        ui.data_mut(|d| d.insert_temp(pending_key, Pending { value: draft.to_f64(), base: held, pass }));
+        ui.data_mut(|d| d.insert_temp(pending_key, Pending { value: draft.to_f64(), base: held, pass, frame }));
+        ui.data_mut(|d| d.remove::<bool>(said_key));
     } else {
         let typed = ui.data_mut(|d| {
             d.remove::<Pending>(pending_key);
@@ -116,14 +215,22 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
             commit = false;
         } else if pending.is_some() || typed.is_some() {
             // The end of a text edit: its last text decides.
+            let was_typed = typed.is_some();
             let invalid = typed.is_some_and(|t| solidcraft_ui_kit::parse_number(&t).is_none());
             commit &= !invalid;
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
+            note_refused(ui, id, invalid);
+            if !invalid && was_typed {
+                ui.data_mut(|d| d.insert_temp(text_commit_key(), true));
+            }
         } else if commit {
             // A drag or an AccessKit value also supplies a new number.
             ui.data_mut(|d| d.remove::<bool>(refusal));
+            note_refused(ui, id, false);
         }
     }
+    let typed = focus && !commit && (moved || ui.data(|d| d.get_temp::<String>(typed_key)).is_some());
+    super::owner::drew(ui, id, typed);
     response.flags.remove(egui::response::Flags::CHANGED);
     if commit {
         *value = draft;
@@ -131,6 +238,8 @@ pub(in crate::egui_app) fn add<T: Numeric>(ui: &mut Ui, value: &mut T, range: Ra
     }
     if refused(ui, id) {
         ui.colored_label(ui.visuals().error_fg_color, "Enter a finite number; previous value kept.");
+    } else if ui.data(|d| d.get_temp::<bool>(said_key)).unwrap_or(false) {
+        ui.colored_label(ui.visuals().warn_fg_color, FRAME_CHANGED);
     }
     response
 }

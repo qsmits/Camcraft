@@ -44,22 +44,17 @@ impl SpanList {
         SpanList { items, block_max }
     }
 
+    /// The facets that reach the window, in mesh order: the slicer's weld depends on the order.
     fn collect(&self, facets: &[Triangle], win_lo: f64, win_hi: f64, out: &mut Vec<Triangle>) {
         let end = self.items.partition_point(|&(lo, _, _)| lo <= win_hi);
-        let mut base = 0usize;
-        let mut blk = 0usize;
-        while base < end {
-            let stop = (base + BLOCK).min(end);
-            if self.block_max[blk] >= win_lo {
-                for &(_, hi, idx) in &self.items[base..stop] {
-                    if hi >= win_lo {
-                        out.push(facets[idx]);
-                    }
-                }
+        let mut picked: Vec<usize> = Vec::new();
+        for (chunk, &top) in self.items[..end].chunks(BLOCK).zip(&self.block_max) {
+            if top >= win_lo {
+                picked.extend(chunk.iter().filter(|&&(_, hi, _)| hi >= win_lo).map(|&(_, _, idx)| idx));
             }
-            base = stop;
-            blk += 1;
         }
+        picked.sort_unstable();
+        out.extend(picked.into_iter().map(|idx| facets[idx]));
     }
 }
 
@@ -125,5 +120,30 @@ impl SpanIndex {
             }
         }
         Some((out_facets, out_bodies))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geometry::Point3;
+
+    #[test]
+    fn reaching_preserves_mesh_facet_order() {
+        let tri = |z0: f64, z1: f64, x: f64| {
+            Triangle::new(Point3::new(x, 0.0, z0), Point3::new(x + 1.0, 0.0, z1), Point3::new(x, 1.0, z0))
+        };
+        // Intentionally unsorted by min_z across >1 block (BLOCK = 64).
+        let facets: Vec<Triangle> = (0..140)
+            .map(|i| {
+                let z = 10.0 - (i as f64) * 0.05;
+                tri(z - 4.0, z + 4.0, i as f64)
+            })
+            .collect();
+        let idx = SpanIndex::new(&facets, &[]);
+        let (got, _) = idx.reaching(&facets, 5.0).expect("filtered");
+        assert!(got.len() > 10, "expected multiple reaching facets, got {}", got.len());
+        let xs: Vec<f64> = got.iter().map(|t| t.a.x).collect();
+        assert!(xs.windows(2).all(|w| w[0] < w[1]), "facets must remain in mesh order: {xs:?}");
     }
 }

@@ -333,7 +333,7 @@ pub(crate) fn v_verify(env: &mut Env, args: Vec<Value>) -> Result<Value, String>
     } else if program.is_fresh(env.session.world()) {
         // The not-judged line rides beside the problems: a gate that
         // passed without the material sim is said so, never silently.
-        let r = posting::verification_report(env.session.world());
+        let r = posting::verify_report(env.session.world()); // #8606: and what only the post refuses
         let mut g = gate_ops::gate_json(env, &r); // #4812: and problem_ops; #5859: and problem_kinds
         if let Some(line) = r.not_judged {
             g["not_judged"] = json!(line);
@@ -424,13 +424,13 @@ pub(crate) fn v_post(env: &mut Env, args: Vec<Value>) -> Result<Value, String> {
         let (dir, program) = super::report::per_op_target(&to)?;
         let target = crate::post_run::PostTarget::PerOp { dir, program };
         let run = crate::post_run::run_post(env.session.world(), target, cps.as_ref(), extra.as_ref())
-            .map_err(|e| crate::post_refusal_note::refused_in_folder(e, dir))?;
+            .map_err(|e| crate::post_refusal_note::refused_in_folder(env.refuse(e), dir))?;
         let files = run.files.into_per_op()?;
         super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), run.warning.as_deref());
         return Ok(super::report::posted_per_op_view(env, dir, program, files, with_program, run.warning.as_deref()));
     }
     let run = crate::post_run::run_post(env.session.world(), crate::post_run::PostTarget::Mounts(&to), cps.as_ref(), extra.as_ref())
-        .map_err(|e| crate::post_refusal_note::refused(e, &to))?;
+        .map_err(|e| crate::post_refusal_note::refused(env.refuse(e), &to))?;
     let files = run.files.into_mounts()?;
     super::report::log_post_warnings(env, files.iter().map(|f| &f.posted), run.warning.as_deref());
     Ok(super::report::posted_view(env, files, with_program, run.warning.as_deref()))

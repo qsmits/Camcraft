@@ -127,6 +127,8 @@ mod f0_finish3d_hop_height;
 mod f0_finish3d_one_piece;
 #[path = "../finish3d_pass_start.rs"]
 mod f0_finish3d_pass_start;
+#[path = "../finish3d_roof_chords.rs"]
+mod f0_finish3d_roof_chords;
 #[path = "../finish3d_stock_to_leave.rs"]
 mod f0_finish3d_stock_to_leave;
 #[path = "../finish3d_stock_to_leave_doc.rs"]
@@ -189,6 +191,8 @@ mod f0_fixture_profiles;
 mod f0_fixture_route;
 #[path = "../fixture_smoothing.rs"]
 mod f0_fixture_smoothing;
+#[path = "../fixture_stack.rs"]
+mod f0_fixture_stack;
 #[path = "../fixture_step_library.rs"]
 mod f0_fixture_step_library;
 #[path = "../fixture_turn.rs"]

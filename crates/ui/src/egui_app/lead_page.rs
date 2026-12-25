@@ -15,6 +15,7 @@
 use egui::Ui;
 
 use camcraft_app::links::{Link, Links};
+use camcraft_app::operation::OpType;
 use camcraft_app::machining2d::{PassStart, entry_advice};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::units::Unit;
@@ -103,7 +104,7 @@ pub(super) fn leads_tab_with_retract(
     if matches!(tag, "c" | "p") {
         feed_start_group(ui, u, tag, &mut links.approach);
     }
-    feeds_group(ui, u, &mut links.approach, tag == "p");
+    feeds_group(ui, u, &mut links.approach, (tag == "p").then_some(OpType::Pocket));
     engagement_group(ui, &mut links.approach);
 }
 

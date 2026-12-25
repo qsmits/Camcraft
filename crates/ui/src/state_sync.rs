@@ -4,70 +4,60 @@
 use super::*;
 
 impl State {
-    /// Mirror the active setup's stock into the Stock page's draft after a
-    /// document change (#8276). A stock that the draft mirrored and that
-    /// is gone (Delete, undo, another setup) resets it; typing for a stock
-    /// that was never set survives other edits, as the WCS draft does.
-    fn sync_stock_ui(&mut self) {
-        if !self.read_stock_ui() && self.stock_ui.mirrored {
-            self.stock_ui.reset_stock();
-        }
-    }
-
-    /// Read the active setup's stock into the draft. `false`, with the
-    /// draft untouched, when the setup has no stock.
-    pub(crate) fn read_stock_ui(&mut self) -> bool {
-        let active = camcraft_app::setup::active(&self.world);
-        let stock_name = camcraft_app::setup::stock_entity_name(&self.world, active.as_deref());
-        let entity = model::find_by_name(&self.world, &stock_name)
-            .filter(|e| model::is_stock(&self.world, e));
-        let Some(entity) = entity else {
-            return false;
-        };
-        self.stock_ui.mirrored = true;
-        self.stock_ui.close_ask = false;
-        if let Some(loc) = model::transform_of(&self.world, &entity) {
-            self.stock_ui.x = loc.pos.x;
-            self.stock_ui.y = loc.pos.y;
-            self.stock_ui.z = loc.pos.z;
-            // #2576: the whole turn reads back, not only its Z twist.
-            (self.stock_ui.axis, self.stock_ui.angles_deg) = stock_axis_of(loc.rot);
-        }
-        match model::stock_def_of(&self.world, &entity) {
-            Some(StockShape::Box { dx, dy, dz }) => {
-                self.stock_ui.shape = 0;
-                self.stock_ui.dx = dx;
-                self.stock_ui.dy = dy;
-                self.stock_ui.dz = dz;
-            }
-            Some(StockShape::Cylinder { diameter, height }) => {
-                self.stock_ui.shape = 1;
-                self.stock_ui.diameter = diameter;
-                self.stock_ui.height = height;
-            }
-            Some(StockShape::FromModel { source }) => {
-                self.stock_ui.shape = 2;
-                self.stock_ui.source = source;
-            }
-            None => {}
-        }
-        true
-    }
-
     /// Refetch the Setup pane's drafts from the world after any document
     /// change (Apply, Undo, Open...). Between bumps the user's in-progress
     /// typing is left alone; a refused command changes nothing, so the
     /// offending values stay visible for correction (Prime Directive).
     pub fn sync_setup_ui(&mut self) {
-        if self.ui_synced_doc == self.doc_version {
+        // An edit in progress is the user's: it lands first (`setup_commit`).
+        if self.ui_synced_doc == self.doc_version || self.stock_ui.edit.is_some() || self.wcs_ui.edited {
             return;
         }
         self.ui_synced_doc = self.doc_version;
         // The drafts mirror the ACTIVE setup's furniture (M3.2 A): with
         // no setups declared this is the legacy `Stock`/`G54` entities,
         // byte for byte; with them, the pane edits where the user works.
-        self.sync_stock_ui();
         let active = camcraft_app::setup::active(&self.world);
+        let stock_name = camcraft_app::setup::stock_entity_name(&self.world, active.as_deref());
+        if let Some(entity) = model::find_by_name(&self.world, &stock_name)
+            && model::is_stock(&self.world, &entity)
+        {
+            self.stock_ui.mirrored = true;
+            if let Some(loc) = model::transform_of(&self.world, &entity) {
+                self.stock_ui.x = loc.pos.x;
+                self.stock_ui.y = loc.pos.y;
+                self.stock_ui.z = loc.pos.z;
+                // #2576: the whole turn reads back, not only its Z twist.
+                // A Custom the user opened on this very turn stays Custom: the
+                // angle fields do not close under the hand.
+                let kept = self.stock_ui.axis == StockAxis::Custom
+                    && stock_axis_rot(StockAxis::Custom, self.stock_ui.angles_deg).is_some_and(|q| 1.0 - q.iter().zip(loc.rot).map(|(a, b)| a * b).sum::<f64>().abs() <= 1e-9);
+                if !kept {
+                    (self.stock_ui.axis, self.stock_ui.angles_deg) = stock_axis_of(loc.rot);
+                }
+            }
+            match model::stock_def_of(&self.world, &entity) {
+                Some(StockShape::Box { dx, dy, dz }) => {
+                    self.stock_ui.shape = 0;
+                    self.stock_ui.dx = dx;
+                    self.stock_ui.dy = dy;
+                    self.stock_ui.dz = dz;
+                }
+                Some(StockShape::Cylinder { diameter, height }) => {
+                    self.stock_ui.shape = 1;
+                    self.stock_ui.diameter = diameter;
+                    self.stock_ui.height = height;
+                }
+                Some(StockShape::FromModel { source }) => {
+                    self.stock_ui.shape = 2;
+                    self.stock_ui.source = source;
+                }
+                None => {}
+            }
+        } else if self.stock_ui.mirrored {
+            self.stock_ui.reset_stock();
+        }
+        self.sync_stock_room(active.as_deref(), &stock_name);
         let placed =
             camcraft_app::setup::wcs_entity(&self.world, active.as_deref())
                 .and_then(|entity| model::transform_of(&self.world, &entity));
@@ -209,6 +199,12 @@ impl State {
             );
             return;
         };
+        // The holes are found for the source that the page shows, and they
+        // are stored beside the numbers that it shows: the edits of the page go
+        // in as one step first, or a refusal of them stops the detection.
+        if name == self.op_ui.name && !self.flush_open_page("holes not detected") {
+            return;
+        }
         let Some(op) = model::operation_of(&self.world, &entity) else {
             self.refuse(
                 ErrorScope::Operation,

@@ -99,8 +99,7 @@ fn the_setups_page_lists_setups_only_and_each_setup_page_keeps_its_settings() {
 }
 
 /// #1197: workholding is edited under Fixtures in every state. With no
-/// setups the Setups page keeps only "Create first setup", the pointer to
-/// Fixtures and Tool list, and the export row - the implicit first setup's
+/// setups the Setups page keeps only "New setup" and the export row - the implicit first setup's
 /// Fixtures page holds the workholding.
 #[test]
 fn a_document_without_setups_keeps_workholding_under_fixtures_only() {
@@ -108,7 +107,7 @@ fn a_document_without_setups_keeps_workholding_under_fixtures_only() {
         .with_size(Vec2::new(1280.0, 720.0))
         .build_ui_state(frame, ShellUi::blank());
     open(&mut h, UiTarget::Setups);
-    h.get_by_label("Create first setup");
+    h.get_by_label("New setup");
     for text in ["orkholding", "Tool list", "Add built-in vise", "Add fixture plate"] {
         assert!(!shows(&h, text), "{text:?} is not on the Setups page with no setups");
     }

@@ -226,6 +226,13 @@ pub(super) fn write(world: &World, tool_name: &str, setup: Option<&str>, params:
             None => h.write_u8(0),
         }
     }
+    // #5447: the ramp law's verdict is cached with the path and reads the
+    // tool's maximum ramp angle, so stating, changing or clearing it marks
+    // the tool's ops stale; bytes only when stated, so no digest moves.
+    if let Some(a) = tool.catalog.max_ramp_deg {
+        h.write_u8(0xCD);
+        w(h, a);
+    }
     // #368: a modelled body's envelope - bytes only when there is one,
     // so no digest without a body moves.
     crate::tool_body::digest(world, &tool_entity, h);

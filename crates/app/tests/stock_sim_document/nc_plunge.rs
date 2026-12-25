@@ -175,3 +175,15 @@ fn nc_steep_feed_into_stock_by_a_tool_that_is_not_centre_cutting_is_not_judged()
     let ramp = findings("G0 X-5 Y0 Z20.5\nG1 X5 Z19.5 F300\n", false);
     assert!(ramp.is_empty(), "{ramp:?}");
 }
+
+#[test]
+fn nc_steep_feed_in_1000_tiny_steps_is_not_judged() {
+    // #8576: 9 mm down at 37 degrees from level, in steps of X +0.012, Z -0.009,
+    // through the real program path at its default tolerance.
+    let steps: String = (1..=1000).map(|k| format!("X{:.3} Z{:.3}\n", -5.0 + 0.012 * f64::from(k), 20.0 - 0.009 * f64::from(k))).collect();
+    let body = format!("G0 X-5 Y0 Z20\nG1 F300\n{steps}");
+    let f = findings(&body, false);
+    assert_eq!(f.len(), 1, "{f:?}");
+    assert_eq!(f[0].1, NcFindingKind::PlungeNotJudged, "{f:?}");
+    assert!(findings(&body, true).is_empty(), "a centre-cutting tool can make the descent");
+}

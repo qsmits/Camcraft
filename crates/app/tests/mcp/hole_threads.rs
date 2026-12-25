@@ -183,17 +183,27 @@ fn the_findings_of_the_thread_mill_are_still_there() {
     assert!(text, "the gouge text of the body: {verified}");
 }
 
+/// #8412: the stored hole follows a move and a turn of the model, so the
+/// thread stays named. A hole that is put back at its old place is not over it.
 #[test]
-fn a_moved_or_turned_model_names_no_thread_and_a_model_put_back_does() {
+fn a_moved_or_turned_model_keeps_its_thread_and_an_old_place_names_none() {
     let (mut c, _, _) = plate_with_thread_ops();
     let names = |c: &mut Client| notes(row(&c.ok("verify", json!({}))["operations"], "Mill")).len();
-    assert!(names(&mut c) > 0);
+    let list = |c: &mut Client| {
+        let job = c.ok("get_job", json!({}));
+        row(&job["operations"], "Mill")["params"]["thread"]["holes"].clone()
+    };
+    let (named, old) = (names(&mut c), list(&mut c));
+    assert!(named > 0 && old[0]["xy"].is_array(), "{old}");
     c.ok("move_model", json!({ "name": "part", "position": [40.0, 0.0, 0.0] }));
-    assert_eq!(names(&mut c), 0, "the thread is no longer under the stored hole");
+    assert_eq!(names(&mut c), named, "the hole follows the move");
+    c.ok("edit_operation", json!({ "name": "Mill", "params": { "holes": old } }));
+    assert_eq!(names(&mut c), 0, "the thread is not under the old place");
+    c.ok("undo", json!({}));
     c.ok("move_model", json!({ "name": "part", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2] }));
-    assert_eq!(names(&mut c), 0, "a quarter turn moves the axes");
+    assert_eq!(names(&mut c), named, "the hole follows a quarter turn");
     c.ok("move_model", json!({ "name": "part", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0] }));
-    assert!(names(&mut c) > 0, "put back, the name is back");
+    assert_eq!(names(&mut c), named, "put back, the name is still there");
 }
 
 #[test]

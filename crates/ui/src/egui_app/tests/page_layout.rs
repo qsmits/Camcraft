@@ -7,7 +7,7 @@
 //! are in the Properties leaf and stack top to bottom in the given order.
 //! #6191: a page may scroll; its actions pass `fit_rule::assert_page_reachable`.
 //! The pages that also have a detailed layout test keep it:
-//! - Stock: `stock_size::the_stock_page_is_laid_out_in_groups_like_the_wcs_page`
+//! - Stock: `stock_size::the_stock_page_shows_the_room_around_the_model_and_the_block`
 //! - setup Machine / Tool list / Settings / Fixtures: `machine_page`,
 //!   `tool_list_page`, `setup_settings_page`, `fixture_rows`
 //! - tool editor window: `structural::tool_editor_structure`,
@@ -91,12 +91,9 @@ pub(super) fn assert_page_layout(h: &H, page: &str, anchors: &[&str]) {
 pub(super) fn assert_shell_layout(h: &H) {
     let texts = painted(h);
     let tab_y = at(&texts, "Browser").y;
-    for t in ["New", "Open", "Save", "Tools", "Stock", "Origin", "Undo", "Redo", "Panels"] {
+    for t in ["Setup", "Tools", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
         assert!(h.get_by_role_and_label(egui::accesskit::Role::Button, t).rect().top() < tab_y, "shell: ribbon {t:?} above the dock tabs");
     }
-    let ver = crate::build_info::toolbar_version();
-    let build = texts.iter().find(|(t, _)| t.starts_with(&ver)).map(|(_, p)| *p);
-    assert!(build.is_some_and(|b| b.y < tab_y), "shell: the build identity sits on the ribbon");
     // #5229 (revD): the view has no tab title; its room starts right of
     // the Browser card.
     let (b, p) = (at(&texts, "Browser"), at(&texts, "Properties"));
@@ -178,9 +175,12 @@ fn layout_shell_light() {
 fn layout_page_stock() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::Stock);
-    assert_page_layout(&h, "Stock", &["Shape", "Size", "Material", "Position and rotation", "Stock axis", "Fit to models", "Profiles", "Add text…", "Quick op", "Add quick op"]);
-    // #8276: "Apply" sits in the footer beside Close.
-    assert_page_reachable(&mut h, "Stock", &["Fit to models", "Apply", "Close", "Add text…", "Add quick op"]);
+    assert_page_layout(
+        &h,
+        "Stock",
+        &["Size", "Add sides", "Add top", "Add bottom", "Workpiece material", "Position and rotation", "Profiles", "Add text…", "Quick op", "Add quick op"],
+    );
+    assert_page_reachable(&mut h, "Stock", &["Position and rotation", "Delete stock", "Add text…", "Add quick op"]);
 }
 
 #[test]
@@ -193,9 +193,8 @@ fn layout_page_wcs() {
     for label in ["Pick origin", "Pick X axis", "Pick Y axis", "Pick Z axis", "Clear"] {
         assert!(h.query_by_label(label).is_some(), "WCS feature table has {label}");
     }
-    assert_page_layout(&h, "WCS", &["Turn X+", "Turn X-", "Level", "Bottom", "Pick markers in viewport", "NW", "SW"]);
-    // #870: the one "Set origin" sits in the footer; it and the grid stay reachable.
-    assert_page_reachable(&mut h, "WCS", &["Set origin", "Pick origin", "SW"]);
+    assert_page_layout(&h, "WCS", &["Turn X+", "Turn X-", "Level", "Bottom", "Pick markers in viewport", "NW", "SW", "Work offset", "Probe work offset"]);
+    assert_page_reachable(&mut h, "WCS", &["X origin", "Pick origin", "SW", "Probe work offset"]);
 }
 
 #[test]

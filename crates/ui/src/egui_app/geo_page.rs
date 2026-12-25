@@ -217,8 +217,7 @@ fn sketch_layer_picks(ui: &mut Ui, state: &mut State, target: &str, sketches: &[
                             src: Some(SrcRef::Stock),
                         });
                     } else {
-                        state.op_ui.geo = items.clone();
-                        state.op_ui.src_kind = 2;
+                        // The pick is one command: in the draft too it would be a second step.
                         state.pending.push_back(CommandKind::SetOperationGeometry {
                             name: target.to_owned(),
                             items,
@@ -321,7 +320,6 @@ fn chips(ui: &mut Ui, state: &mut State, target: &str, pal: &Tokens, origin_acts
                         src: Some(SrcRef::Stock),
                     });
                 } else {
-                    state.op_ui.geo = rest.clone();
                     state.pending.push_back(CommandKind::SetOperationGeometry { name: target.to_owned(), items: rest });
                 }
             }

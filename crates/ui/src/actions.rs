@@ -253,49 +253,7 @@ pub fn machine_vote(world: &flecs_ecs::prelude::World) -> Option<String> {
     })
 }
 
-/// The Deviate verdict in one line: the clean program says so; a
-/// judged-worse program names both truths with their counts, volumes,
-/// worst depth and located XY + sim Z - the sentence a user acts on,
-/// and the test-pinned string law (`sim_place`'s sibling). Pure, so
-/// the ui tests keep its shape without a window.
-#[must_use]
-pub fn deviate_readout(dev: &camcraft_app::stock_sim::Deviation, unit: camcraft_app::units::Unit) -> String {
-    use camcraft_app::geometry::Point3;
-    use camcraft_app::units::{len, vol};
-    if dev.is_clean() {
-        return String::from("deviate: clean - the program meets the model everywhere");
-    }
-    let at = |p: Option<Point3>| -> String {
-        p.map_or_else(
-            || "?".to_owned(),
-            |q| format!(" at ({}, {}, z {})", len(q.x, unit, 2), len(q.y, unit, 2), len(q.z, unit, 2)),
-        )
-    };
-    let mut s = String::from("deviate:");
-    if dev.rest_cells > 0 {
-        s += &format!(
-            " REST {} cells ({} {}, worst {} {}{})",
-            dev.rest_cells,
-            vol(dev.rest_volume, unit, 2),
-            unit.vol_suffix(),
-            len(dev.max_rest, unit, 2),
-            unit.suffix(),
-            at(dev.max_rest_at)
-        );
-    }
-    if dev.gouge_cells > 0 {
-        s += &format!(
-            " GOUGE {} cells ({} {}, worst {} {}{})",
-            dev.gouge_cells,
-            vol(dev.gouge_volume, unit, 2),
-            unit.vol_suffix(),
-            len(dev.max_gouge, unit, 2),
-            unit.suffix(),
-            at(dev.max_gouge_at)
-        );
-    }
-    s
-}
+pub use crate::program_readout::deviate_readout; // moved: this file stays within its length
 
 /// View: look at the current target along a world direction - the
 /// view cube's face/edge/corner law resolving to `Camera::toward`
@@ -305,10 +263,10 @@ pub(crate) fn orient_view(state: &mut State, d: [f64; 3]) {
     state.cam = state.cam.toward(d);
 }
 
-/// View: the house isometric (yaw 0.9, pitch 0.5) - what `FrameAll`
+/// View: the true isometric (`ISO_YAW`, `ISO_PITCH`) - what `FrameAll`
 /// lands on, spelled as an orientation for the nav bar.
 pub(crate) fn view_iso(state: &mut State) {
-    state.cam = state.cam.oriented(-0.9, 0.5);
+    state.cam = state.cam.oriented(crate::view_frame::ISO_YAW, crate::view_frame::ISO_PITCH);
 }
 
 /// View: flip perspective and orthographic (parallel) projection
@@ -331,8 +289,18 @@ pub(crate) fn toggle_projection(state: &mut State) {
 /// `State::pane_target`, which validates it each frame. A surface that also changes
 /// what the world highlights (tree nodes, viewport picks) pushes a `Select`.
 pub(crate) fn target(state: &mut State, t: UiTarget) {
-    // A retarget ends the blank new-tool form (#2397).
-    state.new_tool_form = false;
+    // Leaving the page by a click, a key or a screen reader while a number is
+    // typed: the field ends first, so that the page applies it as it leaves.
+    if state.pane_target() != t {
+        let again = t.clone();
+        if state.hold_for_typing(move |s| target(s, again)) {
+            return;
+        }
+    }
+    // A browser retarget changes the geometric subject. A held preview
+    // belongs to its press-time target, so it never follows the new row.
+    crate::move_drag::cancel(state);
+    crate::turn_drag::cancel(state);
     // #6571: the Post node opens the Post process window.
     if state.post_node_opens_window(&t) {
         return;
@@ -357,15 +325,11 @@ pub(crate) fn target(state: &mut State, t: UiTarget) {
     state.ui_target = t;
 }
 
-/// #2397: start a blank numbered tool in Properties. The empty Tool target
-/// is the destination; `new_tool_form` says which face of it shows.
+/// #2397, flow v2 slice 36b: start a numbered draft of a new tool in the tool
+/// library's editor.
 pub(crate) fn begin_new_tool(state: &mut State) {
-    let draft = state.new_tool_draft();
-    state.tool_ui = draft;
     state.close_tool_shape_editor();
-    state.new_tool_form = true;
-    state.layout_request = Some(LayoutRequest::Show(Panel::Properties));
-    state.ui_target = UiTarget::Tool(String::new());
+    state.new_tool_in_library();
 }
 
 /// #2397: open the tool shape editor window on `name` - the body, the
@@ -376,7 +340,6 @@ pub(crate) fn open_tool_shape_editor(state: &mut State, name: &str) {
     state.tool_ui.name = name.to_owned();
     state.sync_tool_ui();
     state.tool_shape_editor = Some(name.to_owned());
-    state.new_tool_form = false;
     // #371: a fresh body draft per opening; it mirrors the tool's body.
     state.tool_body_ui = crate::state::ToolBodyUi::default();
     state.tool_profile_ui = crate::state::ToolProfileUi::default();
@@ -394,6 +357,11 @@ pub(crate) fn open_tool_shape_editor(state: &mut State, name: &str) {
 /// surface shares this one effect. With tools but none that fit, the
 /// newest one is handed on so `CreateOperation` refuses by name.
 pub(crate) fn add_operation(state: &mut State, kind: usize) {
+    // Leaving the open page for a new operation applies its edits first; the
+    // new operation is not made where the document refuses them.
+    if !state.flush_open_page("operation not added") {
+        return;
+    }
     let fitting = camcraft_app::operation::KindInfo::ALL
         .get(kind)
         .map(|k| camcraft_app::operation::tool_gate::fitting_tools(&state.world, k))
@@ -406,6 +374,13 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
         *state.status = String::from("cannot add an operation: no tool in the document");
         return;
     };
+    add_operation_with(state, kind, &tool);
+}
+
+/// The same with the tool `tool`, which the user chose or the document
+/// proposed (`""` for a kind that mounts none).
+pub(crate) fn add_operation_with(state: &mut State, kind: usize, tool: &str) {
+    let tool = tool.to_owned();
     let label = camcraft_app::operation::KindInfo::ALL
         .get(kind)
         .map_or("Operation", |k| k.label);

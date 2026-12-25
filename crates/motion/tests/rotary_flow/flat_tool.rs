@@ -231,10 +231,10 @@ fn a_flat_end_mill_crosses_each_flat_in_one_chord_under_one_held_pose() {
         let Some(a0) = a0 else { continue };
         assert!(a1[0].abs() < 1e-9 && a1[2].abs() < 1e-9 && (a1[1] - m.to.y.signum()).abs() < 1e-9, "the pose over a flat is its normal: {a1:?}");
         // The flat's normal is the letters' pole here: the turn onto it
-        // stops a picometre short (`rotary_flow_letters`), no more.
+        // stops 1e-8 rad short (`rotary_flow_letters`, #8554), no more.
         let (a, b) = (p3(a0[0], a0[1], a0[2]), p3(a1[0], a1[1], a1[2]));
         let turn = a.cross(b).dot(a.cross(b)).sqrt().atan2(a.dot(b));
-        assert!(turn < 1e-9, "a chord over a flat turns no pose: {a0:?} -> {a1:?}");
+        assert!(turn < 1.1e-8,"a chord over a flat turns no pose: {a0:?} -> {a1:?}");
         let length = ((m.to.x - m.from.x).powi(2) + (m.to.y - m.from.y).powi(2) + (m.to.z - m.from.z).powi(2)).sqrt();
         assert!(length > 0.9 * 16.0, "a chord over a flat crosses {length:.3} mm of the 16 mm flat");
         crossings += 1;
@@ -243,7 +243,7 @@ fn a_flat_end_mill_crosses_each_flat_in_one_chord_under_one_held_pose() {
 }
 
 /// Each turn cut at the letters' pole on a real program: the flip (a
-/// move that turns picometres at the pole and does not travel) stands
+/// move that turns 2e-8 rad across the pole and does not travel) stands
 /// on the line of the turn it cuts at the same share of that turn as its
 /// pose stands on the arc. The stadium turned 3 degrees puts the pole
 /// inside its arcs' turns, off their middles (on its flats the pole is
@@ -264,8 +264,8 @@ fn each_pole_flip_stands_where_its_pose_does_on_the_turn() {
         let mut off_middle = 0;
         for (k, w) in path.moves.windows(4).enumerate() {
             let (before, first, flip, last) = (&w[0], &w[1], &w[2], &w[3]);
-            // The flip: picometres of turn at the pole (+-Y here).
-            let flips = (1e-13..1e-9).contains(&ang(pose(first), pose(flip))) && pose(flip).y.abs() > 1.0 - 1e-9;
+            // The flip: 2e-8 rad of turn across the pole (+-Y here).
+            let flips = (1.9e-8..2.1e-8).contains(&ang(pose(first), pose(flip))) && pose(flip).y.abs() > 1.0 - 1e-9;
             // Cut inside the turn: both sides of the flip turn (a turn that
             // ends or starts on the pole is not cut there).
             let both = ang(pose(before), pose(first)) > 1e-9 && ang(pose(flip), pose(last)) > 1e-9;

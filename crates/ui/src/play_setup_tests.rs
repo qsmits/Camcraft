@@ -220,7 +220,7 @@ fn the_view_of_another_setup_takes_no_pick_and_no_drag() {
     state.drain_actions();
     state.move_handles = true;
     let end = play(&mut state, 0.0).total;
-    let drag = || crate::move_drag::BodyDrag { name: "part".into(), axis: 2, origin: [0.0; 3], start_t: 0.0, raw_delta: 5.0, delta: 5.0 };
+    let drag = || crate::move_drag::BodyDrag { name: "part".into(), group: None, axis: 2, origin: [0.0; 3], start_t: 0.0, raw_delta: 5.0, delta: 5.0 };
     let look = |state: &mut State| {
         state.body_drag = Some(drag());
         super::seen_mut(state, |state| {

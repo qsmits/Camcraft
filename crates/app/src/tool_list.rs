@@ -11,12 +11,14 @@
 //! ## The laws here
 //!
 //! - **One order law, by call.** The walk is
-//!   [`crate::setup::operation_order`] - the same sequence the post
-//!   ([`crate::posting::program_ops`]), re-machining and the document
-//!   sim use - sliced to one setup by the rank equality the ordering
-//!   itself uses. A declared setup name that no longer exists ranks 0,
-//!   exactly as [`crate::setup::rank`] decides, so the list and the
-//!   post can never disagree about which program they are summarizing.
+//!   [`crate::active_program::active`] - the operations of the program
+//!   that posts, in the one program order
+//!   ([`crate::setup::operation_order`]) - sliced to one setup by the
+//!   rank equality the ordering itself uses. A suppressed operation is
+//!   not in that program, so it adds no row, no travel, no time and no
+//!   tool change (#8818). A declared setup name that no longer exists
+//!   ranks 0, exactly as [`crate::setup::rank`] decides, so the list and
+//!   the post read the same operations in the same order.
 //! - **First-use order.** Rows appear in the order each tool first
 //!   enters the spindle in that slice of the program - the order the
 //!   magazine actually sees.
@@ -122,7 +124,7 @@ pub fn for_setup(world: &World, setup_name: Option<&str>) -> Vec<ToolRow> {
     rows(world, move |op| setup::rank(&order, op.setup.as_deref()) == want)
 }
 
-/// The whole-program roll-up: every operation, setup boundaries
+/// The whole-program roll-up: every operation that posts, setup boundaries
 /// included, changes counted across the full program order.
 #[must_use]
 pub fn program(world: &World) -> Vec<ToolRow> {
@@ -153,7 +155,7 @@ where
 {
     let mut out: Vec<ToolRow> = Vec::new();
     let mut prev_tool: Option<String> = None;
-    for (name, e) in setup::operation_order(world) {
+    for (name, e) in crate::active_program::active(world) {
         let Some(op) = model::operation_of(world, &e) else {
             continue; // is_operation said yes; a lost component skips, never panics
         };

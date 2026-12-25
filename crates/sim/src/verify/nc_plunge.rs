@@ -54,10 +54,17 @@ fn plunges(m: &Move, tol: f64) -> bool {
     straight(m, tol) && m.kind != MoveKind::Rapid && m.to.z < m.from.z
 }
 
+/// Whether `m` is a linear feed down with slope steeper than a ramp
+/// (includes tiny steps `down <= tol`, #8576).
+fn steep_step(m: &Move) -> bool {
+    let (down, lateral) = (m.from.z - m.to.z, (m.to.x - m.from.x).hypot(m.to.y - m.from.y));
+    m.arc.is_none() && m.kind != MoveKind::Rapid && down > 0.0 && lateral < STEEP * down
+}
+
 /// Whether `m` is a feed down that is not straight and is steeper than a ramp.
 fn steep(m: &Move, tol: f64) -> bool {
-    let (down, lateral) = (m.from.z - m.to.z, (m.to.x - m.from.x).hypot(m.to.y - m.from.y));
-    m.arc.is_none() && m.kind != MoveKind::Rapid && down > tol && !straight(m, tol) && lateral < STEEP * down
+    let down = m.from.z - m.to.z;
+    steep_step(m) && down > tol && !straight(m, tol)
 }
 
 /// What the plunge law reads of the tool.
@@ -103,6 +110,15 @@ pub struct PlungeChain {
     rim_named: bool,
     /// The steep feed before this one was named as not judged.
     steep_named: bool,
+    /// Cumulative descent and lateral travel over consecutive steep linear
+    /// steps (#8576), so a steep feed split below `tol` is still caught.
+    /// `steep_run` is the number of those steps.
+    steep_run: usize,
+    steep_down: f64,
+    steep_lateral: f64,
+    /// Highest stock seen under the current tiny-step steep run before the
+    /// steps cut it away (#8576), so `0.009 mm` steps do not mask a 9 mm cut.
+    steep_surface: Option<f64>,
 }
 
 impl PlungeChain {
@@ -133,18 +149,76 @@ impl PlungeChain {
     /// down, to judge with [`Self::judge`] if it meets stock.
     pub fn step(&mut self, m: &Move, tol: f64) -> bool {
         let straight = straight(m, tol);
-        // One run of steep feeds is named one time.
-        let steep_named = self.steep_named && steep(m, tol);
+        let down = m.from.z - m.to.z;
+        // One run of steep feeds (including tiny steps, #8576) is tracked together.
+        // A full straight plunge (`down > tol && straight`) or shallow/up/arc move resets it.
+        let prev = *self;
         if !(straight && self.same(m, tol)) {
             *self = Self { xy: straight.then(|| Point2::new(m.from.x, m.from.y)), ..Self::default() };
         }
-        self.steep_named = steep_named;
+        let run = steep_step(m) && !(down > tol && straight);
+        let lat = (m.to.x - m.from.x).hypot(m.to.y - m.from.y);
+        self.steep_named = run && prev.steep_named;
+        self.steep_run = if run { prev.steep_run + 1 } else { 0 };
+        self.steep_down = if run { prev.steep_down + down } else { 0.0 };
+        self.steep_lateral = if run { prev.steep_lateral + lat } else { 0.0 };
+        self.steep_surface = prev.steep_surface.filter(|_| run);
         plunges(m, tol)
     }
 
-    /// Take the move `m` that [`Self::step`] did not read as a plunge. First
-    /// answer: `m` is a steep feed down into stock by a tool with no edge at
-    /// its centre, to name as not judged (one time for a run of them).
+    /// The index of the first move of the steep run that holds move `at`, or
+    /// `None` when `at` is in no run. A run from an earlier section starts at 0.
+    pub(super) fn steep_start(&self, at: usize) -> Option<usize> {
+        self.steep_run.checked_sub(1).map(|before| at.saturating_sub(before))
+    }
+
+    /// Record the stock top under a tiny steep step before the run cuts it
+    /// (#8576). `flush` cuts the moves before the run that are not cut yet; it
+    /// runs when the grid without them shows stock. Returns whether it ran.
+    pub(super) fn read_steep_surface(
+        &mut self,
+        dex: &mut Dexel,
+        m: &Move,
+        cutter: &Cutter,
+        tool: &PlungeTool,
+        tol: f64,
+        flush: Option<impl FnOnce(&mut Dexel)>,
+    ) -> bool {
+        if tool.center_cutting || self.steep_surface.is_some() || self.steep_named || m.from.z - m.to.z > tol {
+            return false;
+        }
+        let d = if tool.center_only { 0.0 } else { (cutter.radius - tol.max(dex.cell * 0.25)).max(0.0) };
+        let q = Point2::new(m.to.x, m.to.y);
+        let Some(mut top) = disc_top(dex, q, m.to.z, d, cutter, tol) else {
+            return false;
+        };
+        let flushed = flush.map(|flush| flush(dex)).is_some();
+        if flushed {
+            let Some(after) = disc_top(dex, q, m.to.z, d, cutter, tol) else { return true };
+            top = after;
+        }
+        self.steep_surface = Some(m.from.z.min(top));
+        flushed
+    }
+
+    /// True when the accumulated consecutive steep steps exceed `tol`, are not
+    /// straight overall, and remain steeper than [`Self::RAMP_LIMIT_DEG`] (#8576).
+    fn cum_steep(&self, tol: f64) -> bool {
+        self.steep_down > tol
+            && self.steep_lateral > tol.max(STRAIGHT * self.steep_down)
+            && self.steep_lateral < STEEP * self.steep_down
+    }
+
+    /// Whether the plunge `m` is one tiny step of a steep feed. A step with no
+    /// lateral travel stays with the plunge law, which has a verdict for it.
+    pub(super) fn tiny_steep(&self, m: &Move, tol: f64) -> bool {
+        self.cum_steep(tol) && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) > STRAIGHT * (m.from.z - m.to.z)
+    }
+
+    /// Take the move `m` that [`Self::step`] did not read as a plunge (or a
+    /// move where [`Self::tiny_steep`] holds). First answer: `m` is a
+    /// steep feed down into stock by a tool with no edge at its centre, to
+    /// name as not judged (one time for a run of them).
     /// `flush` and the second answer are those of [`Self::read`].
     pub(super) fn steep(
         &mut self,
@@ -155,7 +229,17 @@ impl PlungeChain {
         tol: f64,
         flush: Option<impl FnOnce(&mut Dexel)>,
     ) -> (bool, bool) {
-        if tool.center_cutting || !steep(m, tol) || !steep_meets(dex, m, cutter, tool, tol) {
+        if tool.center_cutting {
+            return (false, false);
+        }
+        if self.cum_steep(tol)
+            && self.steep_surface.is_some_and(|top| top.is_nan() || top - m.to.z > tol)
+        {
+            let name = !self.steep_named;
+            self.steep_named = true;
+            return (name, false);
+        }
+        if !steep(m, tol) || !steep_meets(dex, m, cutter, tool, tol) {
             return (false, false);
         }
         // Cutting only lowers the stock: stock on the grid before the pending cuts is read again after them.

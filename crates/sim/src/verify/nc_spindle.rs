@@ -143,9 +143,17 @@ pub(super) fn check(
                 chain = PlungeChain::default();
             }
             if let Some(tool) = &section.plunge {
-                let flush = |dex: &mut Dexel| cut(dex, section, &moves[pending_start..i], chord_tol);
-                let flush = (pending_start < i).then_some(flush);
-                if chain.step(m, tol) {
+                let plunge = chain.step(m, tol);
+                // Each tiny step of a steep run, straight within `tol` or not, is read
+                // on the stock that stood before the run (#8576).
+                if let Some(start) = chain.steep_start(i).filter(|_| !tool.center_cutting) {
+                    let flush = (pending_start < start).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..start], chord_tol));
+                    if chain.read_steep_surface(dex, m, &section.cutter, tool, tol, flush) {
+                        pending_start = start;
+                    }
+                }
+                let flush = (pending_start < i).then_some(|dex: &mut Dexel| cut(dex, section, &moves[pending_start..i], chord_tol));
+                if plunge && (tool.center_cutting || !chain.tiny_steep(m, tol)) {
                     // The hole is read on the stock before its first plunge (#7967).
                     let rest = hole_rest(sections, sec_idx, i, tol);
                     if chain.read(dex, &rest, &section.cutter, tool, tol, flush) {

@@ -204,3 +204,34 @@ fn a_block_round_a_copied_bar_is_found_at_its_corners() {
     let why = held(&world);
     assert!(why.len() == 1 && why[0].contains("16.569 mm out from its round side"), "{why:?}");
 }
+
+/// Undo must retain the undeclared copy marker. Turning a copy into an
+/// explicit blank would silently lift the post hold after the source grows.
+#[test]
+fn undoing_delete_of_the_copy_or_its_setup_preserves_the_post_hold() {
+    use camcraft_app::commands::{DeleteEntity, DeleteSetup};
+    use camcraft_app::setup;
+
+    for remove_setup in [false, true] {
+        let (world, mut h) = document(block(24.0));
+        let target = Some("Setup2");
+        assert!(!setup_stock::has_declared_stock(&world, target));
+        if remove_setup {
+            h.execute(&world, DeleteSetup::new(&world, "Setup2").expect("unused setup"));
+        } else {
+            let stock = setup::stock_entity_name(&world, target);
+            h.execute(&world, DeleteEntity::new(&world, &stock).expect("copied stock"));
+        }
+        assert!(h.undo(&world));
+        assert!(setup::exists(&world, "Setup2") && setup::stock_entity(&world, target).is_some());
+        assert!(!setup_stock::has_declared_stock(&world, target));
+
+        // Match turned_over(): turning the part offers a carried stock.
+        h.execute(&world, AlignPartToSetup::preset(&world, "Setup2", AlignPreset::FlipX).expect("flip"));
+        h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::Own).expect("own"));
+        add_face(&world, &mut h, "Setup2", "Face2");
+        set_stock(&world, &mut h, "Setup1", block(36.0), -14.0);
+        h.execute(&world, RegenerateProgram::new(&world));
+        assert_eq!(held(&world).len(), 1, "post still checks the restored copy");
+    }
+}

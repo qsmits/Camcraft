@@ -11,17 +11,17 @@
 //! Provenance: our own port of the M-c height rows (the wording is
 //! `crate::operations`' law); no vendor material consulted.
 
-use egui::{RichText, Ui};
+use egui::Ui;
 
-use camcraft_app::operation::{Height, HeightReference, RadialHeight, RadialSource, SrcRef};
+use camcraft_app::operation::{Height, HeightReference, SrcRef};
 use camcraft_app::units;
 use camcraft_app::world::World;
 
-use super::heights_row::{field_shift, radius_echo, shifted_field};
-use crate::operations::{height_echo, offset_label, radial_echo};
+use super::heights_row::{field_shift, height_number, radius_echo};
+use crate::operations::{height_echo, offset_label};
 
-use super::fields::{combo, num, num_rect};
-use super::layout::{check_row, consequence, field_find, field_mark, group, group_id, hint, prop_row, readout, readout_before_field, row_result};
+use super::fields::{combo, num_rect};
+use super::layout::{check_row, consequence, field_find, field_mark, group, group_id, hint, prop_row, readout, row_result};
 
 /// Draft tilt for every height row in the current panel pass.
 pub(super) const HEIGHT_TILT_ID: &str = "camcraft.height_tilt";
@@ -64,6 +64,7 @@ pub(super) fn height_field(tag: &str) -> Option<&'static str> {
         Some("retract") => Some(GenError::RETRACT_FIELD),
         Some("bottom") => Some(GenError::BOTTOM_FIELD),
         Some("top") => Some(field_mark::TOP),
+        Some("cut") => Some(field_mark::CUT),
         _ => None,
     }
 }
@@ -281,7 +282,7 @@ fn height_rows(ui: &mut Ui, world: &flecs_ecs::prelude::World, setup: Option<&st
     let echo = echo_of(world, setup, src.as_ref(), tilt, h);
     prop_row(ui, offset_label(h.reference), |ui| {
         let shift = shift_of(world, setup, tilt, h);
-        let field = shifted_field(&mut h.offset, shift, |v| num_rect(ui, u, v));
+        let field = height_number(ui, u, &mut h.offset, shift, |ui, v| num_rect(ui, u, v));
         if let Some(key) = height_field(tag) {
             field_mark::paint(ui, key, field);
         }
@@ -326,69 +327,13 @@ pub(super) fn height_resolves(ui: &Ui, world: &World, setup: Option<&str>, h: &H
     camcraft_app::operation::resolve_height(world, setup, op_src(ui).as_ref(), *h).is_some()
 }
 
-/// One rotary radial height's rows (#2774): the check turns the slot from
-/// the kind's Z plane into a RADIUS about the fitted axis; on, the From
-/// combo picks what the radius reads (stock OD, model max radius, or a
-/// stated radius), and the offset box carries the resolved radius as its
-/// dimmed echo - the same resolve the gate and the generators use, about
-/// the same judged axis (`stated` is the open draft's own statement,
-/// #2772).
-#[allow(clippy::too_many_arguments)] // one row's flat read
-pub(super) fn radial_row(
-    ui: &mut Ui,
-    world: &flecs_ecs::prelude::World,
-    setup: Option<&str>,
-    stated: Option<[f64; 3]>,
-    title: &str,
-    h: &mut Option<RadialHeight>,
-    dsrc: RadialSource,
-    doff: f64,
-) {
-    let u = units::of(world);
-    let src = op_src(ui);
-    let mut on = h.is_some();
-    if check_row(ui, &format!("{title} radius"), &mut on).changed() {
-        *h = on.then(|| RadialHeight::of(dsrc, doff));
-    }
-    let Some(h) = h.as_mut() else { return };
-    // Scope the row's fields by title, the way `height_editor` scopes by
-    // its tag: the four radial slots share the same helper ids, and two
-    // enabled slots would otherwise collide into one egui id (one combo
-    // node, the last row's state - found by `radial_rows_tests`).
-    ui.push_id(title, |ui| {
-        let mut idx = h.source.kind_index().min(RadialSource::KIND_LABELS.len() - 1);
-        let before = idx;
-        prop_row(ui, "From radius", |ui| combo(ui, "r_kind", &mut idx, &RadialSource::KIND_LABELS));
-        if idx != before {
-            h.source = RadialSource::from_index(idx);
-        }
-        // The echo first, then the box: operations.rs's law, as the Z rows lay
-        // it out. The box holds the offset; under `Absolute` the number IS the
-        // radius, and the row says so - never call it an offset.
-        let echo = radial_echo(world, setup, src.as_ref(), stated, title, h);
-        let label = if h.source == RadialSource::Absolute { "Radius" } else { "Offset" };
-        prop_row(ui, label, |ui| {
-            readout_before_field(ui, RichText::new(echo).weak());
-            num(ui, u, &mut h.offset);
-        });
-    });
-}
-
-/// The four radial slots of a rotary twin, in the panel's order.
-pub(super) fn radial_rows(
-    ui: &mut Ui,
-    world: &flecs_ecs::prelude::World,
-    setup: Option<&str>,
-    stated: Option<[f64; 3]>,
-    rows: [(&str, &mut Option<RadialHeight>, RadialSource, f64); 4],
-) {
-    for (title, h, dsrc, doff) in rows {
-        radial_row(ui, world, setup, stated, title, h, dsrc, doff);
-    }
-}
+#[path = "heights_radial.rs"]
+mod radial;
+pub(super) use radial::{radial_row, radial_rows};
 
 #[cfg(test)]
-mod offset_hint_tests {    use super::SETUP_OFFSET_HINT;
+mod offset_hint_tests {
+    use super::SETUP_OFFSET_HINT;
 
     /// #876: the hint names the two pages that really draw the work-offset
     /// dropdown (the WCS page, #343, and the Setups page), and uses plain

@@ -248,8 +248,10 @@ fn check_tool(world: &World, s: &FaceToSizeSpec) -> Result<(), CommandError> {
     let limit = tool.face_width();
     if s.stepover > limit + 1e-9 {
         return Err(invalid(format!(
-            "the stepover {} is wider than the tool '{}' clears in one row ({limit:.3} mm): ribs would stand between the rows",
-            s.stepover, s.tool
+            "the stepover {} is wider than the tool '{}' clears in one row ({:.3} mm): ribs would stand between the rows",
+            s.stepover,
+            s.tool,
+            camcraft_motion::machining2d::stated_reach(limit)
         )));
     }
     Ok(())

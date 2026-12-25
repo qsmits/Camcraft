@@ -209,6 +209,8 @@ fn put(params: &mut OpParams, p: &Proposal) {
 pub fn seed_from_tool(params: &mut OpParams, tool: &Tool, material: Option<WorkMaterial>) {
     let p = proposal(params, tool, material);
     put(params, &p);
+    // #8798: last, so that no proposal gives rows that the tip cannot clear.
+    super::waterline_reach::seed_stepover_for_tool(params, tool);
 }
 
 #[cfg(test)]

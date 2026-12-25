@@ -71,8 +71,8 @@ pub(super) fn at(texts: &[(String, egui::Pos2)], want: &str) -> egui::Pos2 {
     at_where(texts, want, |_| true)
 }
 
-/// As `at`, for a text painted more than once (the ribbon's "Setups" cell
-/// and the browser's "Setups" row): the first copy `inside` accepts.
+/// As `at`, for a text painted more than once (a word that is in two places
+/// of the shell): the first copy `inside` accepts.
 pub(super) fn at_where(
     texts: &[(String, egui::Pos2)],
     want: &str,
@@ -92,7 +92,7 @@ fn disabled(h: &Harness<'static, ShellUi>, label: &str) -> bool {
 }
 
 /// The seeded shell's skeleton - what `egui_app.png` pinned, as
-/// behaviour only (#1953): the ribbon cells, the build identity, the dock
+/// behaviour only (#1953): the ribbon cells, the dock
 /// tab titles, the seed's browser rows and page, the status line and
 /// every floating window closed. No position: where each part sits is
 /// `assert_shell_layout`'s job (`page_layout::layout_shell`), so a refit
@@ -101,14 +101,9 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     let texts = painted(h);
     let shows = |want: &str| texts.iter().any(|(t, _)| t == want);
     let shows_prefix = |want: &str, has: &str| texts.iter().any(|(t, _)| t.starts_with(want) && t.contains(has));
-    for t in ["New", "Open", "Save", "Stock", "Origin", "Undo", "Redo", "Tools", "Panels"] {
-        assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, t).is_some(), "the ribbon has {t:?} (#5889: named, icon-only)");
+    for t in ["Setup", "Tools", "Face", "Drill", "3D Pocket", "Probe", panes::GENERATE_NAME, "Simulate", "Post"] {
+        assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, t).is_some(), "the ribbon has {t:?}");
     }
-    // The build identity's version, from the same helper the toolbar paints
-    // (#556): tests pin it (#449), so the real CARGO_PKG_VERSION never shows
-    // here; the ribbon paints "v… · test" or the version alone.
-    let ver = crate::build_info::toolbar_version();
-    assert!(shows_prefix(&ver, ""), "no painted build identity starting {ver:?}");
     for t in ["Browser", "Properties"] {
         assert!(shows(t), "the workspace paints the {t:?} card title");
     }
@@ -139,7 +134,7 @@ fn assert_shell_skeleton(h: &Harness<'static, ShellUi>) {
     assert!(h.query_by_label("Align WCS (3-2-1)").is_none(), "the walk of 22 Dec: no origin acts on an operation page outside an origin pick");
     // The status (#5955: a kit toast over the view) and the Debug info door.
     let status = h.state().state.status.clone();
-    assert!(status.starts_with("generated Contour1"), "seed status: {status}");
+    assert!(status.starts_with("Contour1 is "), "seed status: {status}");
     // #1696: the Report door stands beside it. The window it opens stays
     // closed by the next pin (no floating window open by default).
     assert!(h.get_by_label("Report an issue").rect().min.y > 600.0, "the Report door is on the status strip");
@@ -234,6 +229,29 @@ fn shell_structure_light() {
     if let Err(e) = skeleton {
         std::panic::resume_unwind(e);
     }
+}
+
+/// The release-lane goldens `settings_appearance_en.png` /
+/// `settings_appearance_zh.png`'s intent (cut lane, #255): the Settings window
+/// opens on Appearance with the language row, reading `English` in the source
+/// language and `简体中文` (the CJK face's glyphs) once the language is
+/// switched - a text swap, not a second window.
+#[test]
+fn settings_appearance_language_structure() {
+    let _g = snapshot_guard();
+    let mut harness = shell_harness();
+    harness.run();
+    harness.get_by_role_and_label(egui::accesskit::Role::Button, crate::egui_app::settings_drop::SETTINGS).click();
+    harness.run_steps(4);
+    harness.run_steps(2);
+    let texts = painted(&harness);
+    assert!(texts.iter().any(|(t, _)| t == "English"), "the row reads English: {texts:?}");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::ZhCn);
+    harness.run_steps(2);
+    let texts = painted(&harness);
+    assert!(texts.iter().any(|(t, _)| t == "简体中文"), "the row reads 简体中文: {texts:?}");
+    camcraft_i18n::set_lang(camcraft_i18n::Lang::En);
+    harness.run_steps(1);
 }
 
 /// #2397: `egui_tool_editor.png`'s intent, split in two. Properties keeps
@@ -467,72 +485,49 @@ fn setup_page_workholding_rpm_row_structure() {
     assert_eq!(camcraft_app::setup_workholding::of(&st.world, Some("Setup1")), None);
 }
 
-/// #948: at the default 1280 px window every ribbon button reads whole
-/// (no elided galley, the "Milli..." clash gone: the four section doors
-/// say four different things), and the group captions are painted again
-/// under the cells they name. Text and coarse placement only.
+/// #948: every ribbon button reads whole (no elided galley), once, and the
+/// group captions are painted under the buttons they name, left to right.
+/// Text and coarse placement only.
 #[test]
 fn ribbon_labels_whole_and_captions_painted() {
     let _g = snapshot_guard();
-    // #5889: the button labels paint from an 800-point window.
-    let mut h = Harness::builder().with_size(Vec2::new(1920.0, 1080.0)).build_ui_state(frame, ShellUi::seeded());
-    h.run_steps(3);
-    // (text, top-left, elided) of every painted galley, in paint order.
-    fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2, bool)>) {
-        match shape {
-            egui::Shape::Text(t) => {
-                out.push((t.galley.text().to_owned(), t.pos, t.galley.elided));
+    for (size, more) in [(Vec2::new(1366.0, 768.0), 1), (Vec2::new(1920.0, 1080.0), 0)] {
+        let mut h = Harness::builder().with_size(size).build_ui_state(frame, ShellUi::seeded());
+        h.run_steps(3);
+        // (text, top-left, elided) of every painted galley, in paint order.
+        fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Pos2, bool)>) {
+            match shape {
+                egui::Shape::Text(t) => {
+                    out.push((t.galley.text().to_owned(), t.pos, t.galley.elided));
+                }
+                egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+                _ => {}
             }
-            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
-            _ => {}
         }
-    }
-    // #5500: each workflow tab shows its own groups; check two of them.
-    use crate::ribbon_tabs::WorkTab;
-    let tabs: [(WorkTab, &[&str], &[&str]); 2] = [
-        (
-            WorkTab::Setup,
-            &["New", "Model", "Open", "Save", "Save As", "Setups", "Stock", "Origin", "Tools", "Undo", "Redo", "Panels", "Theme"],
-            &["File", "Setup", "Edit", "View"],
-        ),
-        (
-            WorkTab::Ops(camcraft_app::operation::Section::Mill2D),
-            &["Face", "Contour", "Pocket", "Generate", "Regenerate stale", "Regenerate all", "Delete", "Frame", "Paths"],
-            &["Create", "Toolpath", "Inspect", "Output"],
-        ),
-    ];
-    for (tab, words, captions) in tabs {
-        panes::select_tab(&mut h.state_mut().state, tab);
-        h.run_steps(2);
         let mut all = Vec::new();
         for s in &h.output().shapes {
             walk(&s.shape, &mut all);
         }
-        let tab_y = at(&painted(&h), "Browser").y;
-        let ribbon: Vec<_> = all.iter().filter(|(_, p, _)| p.y < tab_y).cloned().collect();
+        let top = h.get_by_role_and_label(egui::accesskit::Role::Button, "Tools").rect().top();
+        let dock_y = at(&painted(&h), "Browser").y;
+        let ribbon: Vec<_> = all.iter().filter(|(_, p, _)| p.y > top && p.y < dock_y).cloned().collect();
         assert!(!ribbon.is_empty(), "the ribbon paints text");
         for (t, _, elided) in &ribbon {
-            assert!(!elided, "{tab:?}: ribbon text {t:?} is elided at 1920 px");
+            assert!(!elided && !t.contains('\u{2026}'), "{size:?}: ribbon text {t:?} is cut");
         }
-        // Every button is identifiable: each cell word once.
-        for w in words {
-            let n = ribbon.iter().filter(|(t, _, _)| t.replace('\n', " ") == *w).count();
-            assert_eq!(n, 1, "{tab:?}: ribbon button {w:?} must be painted exactly once, found {n}");
+        let times = |w: &str| ribbon.iter().filter(|(t, _, _)| t.replace('\n', " ") == w).count();
+        for w in ["Tools", "Face", "Contour", "Pocket", "Adaptive", "Slot", "Chamfer", "Bore", "Thread", "3D Pocket", "3D Finish", "Generate", "Simulate", "Post"] {
+            assert_eq!(times(w), 1, "{size:?}: ribbon button {w:?} must be painted exactly once");
         }
-        // The group names stand under the cells, left to right.
-        let caps: Vec<(&str, egui::Pos2)> = captions
-            .iter()
-            .map(|c| match ribbon.iter().rev().find(|(t, _, _)| t == c) {
-                Some((_, p, _)) => (*c, *p),
-                None => panic!("{tab:?}: caption {c:?} missing; ribbon: {ribbon:?}"),
-            })
-            .collect();
-        let first_y = ribbon.iter().find(|(t, _, _)| t == words[0]).map(|(_, p, _)| p.y).unwrap_or(0.0);
-        for (c, p) in &caps {
-            assert!(p.y > first_y, "{tab:?}: caption {c:?} sits under the cell labels");
-        }
-        for pair in caps.windows(2) {
-            assert!(pair[0].1.x < pair[1].1.x, "{tab:?}: captions run left to right: {pair:?}");
+        assert_eq!(times("More"), more, "{size:?}: the More buttons");
+        // The group names stand under the buttons, left to right.
+        let first_y = ribbon.iter().find(|(t, _, _)| t == "Tools").map(|(_, p, _)| p.y).unwrap_or(0.0);
+        let mut last = f32::NEG_INFINITY;
+        for c in ["Setup", "2D", "Drill", "3D", "Probe", "Run"] {
+            let x = ribbon.iter().filter(|(t, p, _)| t == c && p.y > first_y + 4.0).map(|(_, p, _)| p.x).next();
+            let x = x.unwrap_or_else(|| panic!("{size:?}: caption {c:?} missing; ribbon: {ribbon:?}"));
+            assert!(x > last, "{size:?}: captions run left to right at {c:?}");
+            last = x;
         }
     }
 }

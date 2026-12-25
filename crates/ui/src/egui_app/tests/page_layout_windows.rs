@@ -371,7 +371,7 @@ fn layout_window_settings() {
     let tabs: Vec<&str> = Section::ALL.iter().map(|s| s.label()).collect();
     assert_stack_in(&h, window(&h), title, &tabs);
     let pages: [(Section, &[&str]); 9] = [
-        (Section::Appearance, &["Colour theme", "Colour vision", "UI scale", settings::RESET]),
+        (Section::Appearance, &["Colour theme", "Colour vision", settings::LANGUAGE, "UI scale", settings::RESET]),
         (Section::Graphics, &["Line width", "Anti-aliasing", "Show origin names", settings::RESET]),
         (Section::Device, &["Adapter", "Backend", "Sample counts", settings::OK]),
         (Section::Tools, &["Import tool holders", settings::RESET]),

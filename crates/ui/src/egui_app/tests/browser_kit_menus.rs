@@ -260,7 +260,7 @@ fn a_pick_on_a_fixtures_row_activates_that_setup() {
     assert!(matches!(order.get(1), Some(CommandKind::BuiltinViseDialog(_))), "then the dialog");
 }
 
-/// Review of 21 Dec, 10.1: Simulate reads the document at the press, so the
+/// Simulate reads the document at the press, so the
 /// open page's edits go first, one undo step. Post and the two Regenerate
 /// commands take them when they run (`op_draft_tests`).
 #[test]

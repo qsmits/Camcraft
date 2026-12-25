@@ -7,13 +7,25 @@
 use camcraft_app::units::{self, Unit};
 use flecs_ecs::prelude::World;
 
+/// The step a shown size is rounded to, in mm (the walk of 22 Dec): a
+/// tessellated model's 59.9989 shows as 60.000, not 59.999. Display only:
+/// no stored number and no posted output reads it.
+pub(super) const SHOWN_STEP_MM: f64 = 0.01;
+
+/// A length (mm) as the page shows it: rounded to `SHOWN_STEP_MM`, then
+/// written with three decimals in `u`.
+pub(super) fn shown_len(v: f64, u: Unit) -> String {
+    let snapped = (v / SHOWN_STEP_MM).round() * SHOWN_STEP_MM;
+    units::len(if snapped.is_finite() { snapped } else { v }, u, 3)
+}
+
 /// The two readout lines - size, then extents - or `None` with no model
 /// geometry in the document.
 pub(super) fn part_size_lines(world: &World, u: Unit) -> Option<[String; 2]> {
     // #326: the part as the active setup holds it.
     let b = camcraft_app::stock_fit::part_bounds(world, camcraft_app::setup::active(world).as_deref())?;
     let (lo, hi) = (b.min, b.max);
-    let s = |v: f64| units::len(v, u, 3);
+    let s = |v: f64| shown_len(v, u);
     let size = format!(
         "Models: {} x {} x {} {}",
         s(hi.x - lo.x),
@@ -51,6 +63,17 @@ mod tests {
         assert_eq!(extents, "X -10.000 .. 30.000   Y -5.000 .. 15.000   Z 0.000 .. 12.500", "{extents}");
         let [inch, _] = part_size_lines(&world, Unit::Inches).expect("a model");
         assert!(inch.starts_with("Models: 1.57480 x 0.78740 x 0.49213"), "{inch}");
+    }
+
+    /// The walk of 22 Dec: tessellation noise does not reach the screen; a
+    /// real size keeps its digits to the hundredth.
+    #[test]
+    fn a_shown_size_drops_the_tessellation_noise() {
+        assert_eq!(shown_len(59.998_9, Unit::Millimeters), "60.000");
+        assert_eq!(shown_len(63.999_2, Unit::Millimeters), "64.000");
+        assert_eq!(shown_len(49.719_3, Unit::Millimeters), "49.720");
+        assert_eq!(shown_len(12.5, Unit::Millimeters), "12.500");
+        assert_eq!(shown_len(f64::NAN, Unit::Millimeters), units::len(f64::NAN, Unit::Millimeters, 3));
     }
 
     /// #1538: a 5 in vise closed on the stock is workholding, not a

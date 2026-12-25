@@ -102,6 +102,8 @@ fn judge(t: &Toolpath, model: &[Triangle], stock: &[Triangle]) -> Vec<Warning> {
         cone_holes: &[],
         corner_reliefs: &[],
         plunge_stepdown: None,
+        // #5447: no ramp limit stated, so the ramp law stays silent.
+        max_ramp_deg: None,
         level_stepdown: None,
         thin_stock: None,
         cap_solids: &[],

@@ -11,7 +11,7 @@ use crate::state::{State, UiTarget};
 use camcraft_app::operation::{OpParams, SinkerBurnOp};
 
 fn failed(op: &str, cause: String) -> IssueRow {
-    IssueRow { level: Level::Failed, cause, fix: Fix::Open(op.to_owned()), op: Some(op.to_owned()) }
+    IssueRow { level: Level::Failed, cause, fix: Fix::Open(op.to_owned()), op: Some(op.to_owned()), say: Default::default() }
 }
 
 /// The rows of the open EDM operation page, if any.

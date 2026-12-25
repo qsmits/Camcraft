@@ -86,14 +86,14 @@ other values, edit a copy of the machine file: see
 
 ## Model, stock and work offset
 
-1. **Import the model.** Click {{ <icon name="folder-open" /> }} **Model** and pick
+1. **Import the model.** Choose **File** > **Import model…** and pick
    `examples/models/first-continuous-4axis-part.obj`. An OBJ file has no
    unit and CamCraft reads its numbers as millimetres. The model's axis is
    the X axis. Its free end is at X 0 and the axis goes through Y 0, Z 0.
-2. **Set the stock.** Click {{ <icon name="tree-stock" /> }} **Stock** in the ribbon. Choose **Box**. Type
-   **Length (X)** 2, **Width (Y)** 0.75 and **Height (Z)** 0.75, then
-   **X center** -1, **Y center** 0 and **Z bottom** -0.375. Click
-   **Apply**. The box is the 2 in of bar that is out of the jaws. A
+2. **Set the stock.** Open the menu of the **Setup** group (click its name under the buttons) and choose {{ <icon name="tree-stock" /> }} **Stock**. Choose **Box** and **Fixed size**. Type
+   **Length (X)** 2, **Width (Y)** 0.75 and **Height (Z)** 0.75, then,
+   under Advanced, **X center** -1, **Y center** 0 and **Z bottom** -0.375.
+   Each value applies when you leave its field. The box is the 2 in of bar that is out of the jaws. A
    Cylinder stock always stands along Z, so it cannot be a bar along X.
 3. **Check the work offset.** Click {{ <icon name="tree-wcs" /> }} **Origin**. Keep **X origin**,
    **Y origin** and **Z origin** at 0.
@@ -123,7 +123,7 @@ points of the pass. Rotary Parallel also plans with a flat end mill or a
 bull-nose tool, but such a program cannot post yet: the stock it leaves is
 not measured. For a part that you want to cut, use the ball-nose tool.
 
-Click {{ <icon name="tools" /> }} **Tools**, then **New tool…**. Set **Type** to **Ball nose** and
+Click {{ <icon name="tools" /> }} **Tools**, then **New...** and **New tool…**. Set **Type** to **Ball nose** and
 type these values:
 
 | Field | T1 |
@@ -145,7 +145,7 @@ goes down the free end face to the A centreline. See
 
 ## The operation
 
-Add a {{ <icon name="op-rotary-parallel" /> }} **Rotary Parallel** from the **Multi-axis** workflow tab. Set its
+Add a {{ <icon name="op-rotary-parallel" /> }} **Rotary Parallel** from the **Multi-axis** group of the ribbon. Set its
 **Tool** to `BN 1/8`, the ball-nose end mill, and its **Source** to the model,
 `first-continuous-4axis-part`. Click **Rename**, type `Journal` and choose
 **Apply name**. Then set these values:

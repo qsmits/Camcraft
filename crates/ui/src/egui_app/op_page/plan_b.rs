@@ -176,5 +176,5 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
 /// names the state; the reason is in the Issues card, once. Skips a
 /// machine misfit (#5489): that is not a tool problem.
 pub(crate) fn feeds_warn(os: Option<&OperationState>) -> Option<String> {
-    os.filter(|o| o.word == Word::Blocked && !o.misfit).map(|_| "Blocked - see Issues".to_owned())
+    os.filter(|o| o.word == Word::Blocked && !o.misfit).map(|_| format!("{} - see Issues", Word::Blocked.text()))
 }

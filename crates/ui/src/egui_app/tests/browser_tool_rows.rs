@@ -15,7 +15,8 @@ use egui_kittest::kittest::Queryable;
 use super::tool_library_editor::{H, library_window};
 use super::*;
 use crate::egui_app::browser_kit;
-use crate::egui_app::tool_library_dialog::frame::{APPLY, DELETE};
+use crate::egui_app::tool_library_dialog::frame::APPLY;
+use crate::egui_app::tool_library_dialog::item_actions::REMOVE;
 
 const TOOL: &str = "EM-0600-4FL";
 const FIFTEEN: usize = 15;
@@ -76,7 +77,8 @@ fn fifteen_tools_build_no_browser_row_per_tool() {
 fn the_window_is_the_one_door_to_open_edit_and_delete() {
     let mut h = shell_harness();
     h.run_steps(2);
-    let _ = fifteen_tools(&mut h);
+    let names = fifteen_tools(&mut h);
+    let tool = names.iter().find(|name| name.as_str() != TOOL).expect("an unused tool").as_str();
 
     // The door from the Browser stays.
     open_view_menu(&mut h);
@@ -85,32 +87,26 @@ fn the_window_is_the_one_door_to_open_edit_and_delete() {
     assert!(h.state().state.tool_library.is_some(), "the View menu opens the tool library window");
 
     // Open: the row's click's access.
-    h.state_mut().state.open_tool_in_library(TOOL);
+    h.state_mut().state.open_tool_in_library(tool);
     h.run_steps(3);
     let opened = h.state().state.tool_library.as_ref().and_then(|v| v.open_tool()).map(str::to_owned);
-    assert_eq!(opened.as_deref(), Some(TOOL), "the window opens the tool in its editor");
+    assert_eq!(opened.as_deref(), Some(tool), "the window opens the tool in its editor");
     let editable = {
         let window = library_window(&h);
         window.query_by_role_and_label(Role::Button, APPLY).is_some()
     };
     assert!(editable, "the editor's Apply is the edit door");
     assert!(
-        h.state().state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).map(|e| e.draft.name.as_str()) == Some(TOOL),
+        h.state().state.tool_library.as_ref().and_then(|v| v.editor.as_ref()).map(|e| e.draft.name.as_str()) == Some(tool),
         "the editor's draft is the tool's, ready to edit"
     );
 
     // Delete: the door Properties' page had, now in the window.
-    {
-        let window = library_window(&h);
-        window.get_by_role_and_label(Role::Button, DELETE).scroll_to_me();
-    }
-    h.run_steps(3);
-    library_window(&h).get_by_role_and_label(Role::Button, DELETE).click();
-    h.run_steps(3);
-    let confirm = format!("Delete {TOOL}");
+    super::tool_library_editor::click_window_button(&mut h, REMOVE);
+    let confirm = format!("Delete {tool}");
     assert!(h.query_by_label(&confirm).is_some(), "the delete asks first, naming the tool");
-    assert!(model::find_by_name(&h.state().state.world, TOOL).is_some(), "one click deletes nothing");
+    assert!(model::find_by_name(&h.state().state.world, tool).is_some(), "one click deletes nothing");
     h.get_by_label(&confirm).click();
     h.run_steps(3);
-    assert!(model::find_by_name(&h.state().state.world, TOOL).is_none(), "the confirm deletes the tool");
+    assert!(model::find_by_name(&h.state().state.world, tool).is_none(), "the confirm deletes the tool");
 }

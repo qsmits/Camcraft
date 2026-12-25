@@ -16,6 +16,13 @@ use super::*;
 use crate::egui_app::op_page;
 use crate::egui_app::op_tabs::SEC_PASSES;
 
+#[path = "page_look.rs"]
+mod page_look;
+#[path = "page_reads.rs"]
+mod page_reads;
+#[path = "typed_leaves.rs"]
+mod typed_leaves;
+
 type H = Harness<'static, ShellUi>;
 
 const OP: &str = "Contour1";
@@ -244,4 +251,95 @@ fn the_geometry_group_holds_the_picks_with_no_second_header() {
     assert!(texts.iter().any(|t| t == "Click selects:"), "the picks are on the page: {texts:?}");
     assert!(!texts.iter().any(|t| t == "SELECTION"), "no second group header: {texts:?}");
     assert!(!says(&h, "Esc closes this page"), "nothing pending: no line");
+}
+
+/// A window of the key-owner list (#8476) is open over the page: Esc is the
+/// window's, and the edits of the page behind it stay.
+#[test]
+fn esc_with_a_holder_window_open_does_not_drop_the_edits_behind_it() {
+    let (mut lost, mut opened) = (Vec::new(), 0);
+    for (title, open) in crate::egui_app::suites::key_owner_tests::OPENERS.iter() {
+        let mut h = passes();
+        type_and_enter(&mut h, "0.7");
+        esc(&mut h); // the field gives the keys back
+        assert_eq!(draft(&h), 0.7, "{title}: the edit is on the page");
+        open(&mut h.state_mut().state);
+        h.run_steps(3);
+        // A window that took the pane to another page, or that closed itself
+        // for the tool that this document lacks, is no window over this one.
+        if draft(&h) != 0.7
+            || h.state().state.pane_target() != UiTarget::Operation(OP.into())
+            || crate::egui_app::panes::window_on_top(&h.state().state).is_none()
+        {
+            continue;
+        }
+        esc(&mut h);
+        if draft(&h) != 0.7 {
+            let st = &h.state().state;
+            lost.push(format!("{title}: draft {}, stored {}, page {:?}, status {:?}", draft(&h), stored(&h), st.pane_target(), *st.status));
+        }
+        opened += 1;
+    }
+    assert!(lost.is_empty(), "Esc over these windows dropped the edit of the page: {lost:?}");
+    assert!(opened >= 10, "only {opened} windows were tried over the page");
+}
+
+/// Drawing a row writes nothing. A tab count of 100 is
+/// clamped by its row, and Save or Close with no touch of a control must not
+/// commit the 99.
+#[test]
+fn opening_passes_changes_no_number_of_the_document() {
+    let mut h = shell_harness();
+    {
+        let st = &mut h.state_mut().state;
+        let mut params = model::find_by_name(&st.world, OP).and_then(|e| model::operation_of(&st.world, &e)).expect("op").params;
+        let OpParams::Contour { tab_count, .. } = &mut params else { panic!("a contour") };
+        *tab_count = 100;
+        st.pending.push_back(CommandKind::EditOperationParams { name: OP.into(), params });
+        st.drain_actions();
+        crate::actions::target(st, UiTarget::Operation(OP.into()));
+        st.op_groups.show_only(camcraft_app::operation::OpType::Contour, SEC_PASSES);
+        st.op_tab = SEC_PASSES;
+    }
+    h.run_steps(5);
+    let count = |h: &H| {
+        let w = &h.state().state.world;
+        match model::find_by_name(w, OP).and_then(|e| model::operation_of(w, &e)).expect("op").params {
+            OpParams::Contour { tab_count, .. } => tab_count,
+            other => panic!("a contour, not {other:?}"),
+        }
+    };
+    assert!(!h.state().state.has_page_edits(), "a look is no edit");
+    let path = temp("look.camproj");
+    h.state_mut().state.pending.push_back(CommandKind::SaveProjectFile(path.clone()));
+    h.run_steps(4);
+    assert_eq!(count(&h), 100, "Save did not change the tab count");
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn the_action_bar_carries_the_four_verbs() {
+    use crate::egui_app::dialog_tests::{opened, page, pocket};
+    use egui_kittest::kittest::Queryable;
+    let mut harness = page(opened(pocket(camcraft_app::machining3d::Entry3D::Plunge)));
+    harness.run();
+    // Flow slice 19: Close, Apply and Generate in the footer; Clear toolpath
+    // and Delete operation in the page's menu.
+    for verb in ["Close", "Apply", "Generate"] {
+        assert!(harness.query_by_label(verb).is_some(), "the bar shows {verb}");
+    }
+    harness.get_by_label(op_page::MENU_NAME).click();
+    harness.run();
+    for verb in ["Clear toolpath", "Discard edits", "Delete operation"] {
+        assert!(harness.query_by_label(verb).is_some(), "the menu shows {verb}");
+    }
+    assert!(harness.query_by_label("Apply Parameters").is_none(), "the old footer is gone");
+    // Nothing generated and nothing edited: the reasons are hovers, not lines.
+    assert!(harness.query_by_label_contains("no parameter differs").is_none(), "no extra sentence");
+    harness.get_by_label("Delete operation").click();
+    harness.run();
+    assert!(
+        matches!(harness.state().pending.back(), Some(crate::state::CommandKind::DeleteOperation(n)) if n == "Op"),
+        "Delete rides its command"
+    );
 }

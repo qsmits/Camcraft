@@ -93,7 +93,7 @@ fn the_setup_machine_node_opens_the_window_and_keeps_the_properties_subject() {
     h.run_steps(3);
     assert_eq!(h.state().state.machines_pane.window.as_deref(), Some("Setup1"));
     assert_eq!(h.state().state.ui_target, before, "Properties keeps its subject");
-    assert!(h.query_by_label("This setup has its own machine").is_some(), "the setup's machine page is in the window");
+    assert!(h.query_by_label("A machine for this setup only").is_some(), "the setup's machine page is in the window");
     assert!(h.query_by_label("Change...").is_some());
     for page in crate::egui_app::machines_window::PAGES {
         h.get_by_role_and_label(egui::accesskit::Role::Tab, page);
@@ -138,7 +138,7 @@ fn layout_window_machines_setup() {
             .copied()
             .unwrap_or_else(|| panic!("Machines window: no widget labelled {a:?} in the left column"))
     };
-    let stack = ["This setup has its own machine", "Change...", "Load machine (.mch)"];
+    let stack = ["A machine for this setup only", "Change...", "Load machine (.mch)"];
     let tops: Vec<f32> = stack
         .iter()
         .map(|a| {

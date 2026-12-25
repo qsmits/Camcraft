@@ -10,6 +10,7 @@
 use camcraft_app::cl::Toolpath;
 use camcraft_app::commands::{AddTool, CreateOperation, GenerateOperation, History, ImportModel, SetStock, SetWcsOrigin};
 use camcraft_app::geometry::Point3;
+use camcraft_app::links::Link;
 use camcraft_app::machining2d::{AdaptiveMethod, PassStart};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::model;
@@ -121,7 +122,7 @@ fn v2_adaptive_refuses_each_feature_it_does_not_plan_by_name() {
             }
         };
     }
-    let cases: [(Edit, &str); 8] = [
+    let cases: [(Edit, &str); 10] = [
         (set!(method, AdaptiveMethod::Trochoidal), "does not plan the Trochoidal method"),
         (set!(entry, Entry3D::Plunge), "enters by a helix only"),
         (set!(entry, Entry3D::Ramp), "enters by a helix only"),
@@ -136,6 +137,22 @@ fn v2_adaptive_refuses_each_feature_it_does_not_plan_by_name() {
                 }
             },
             "helix pitch",
+        ),
+        (
+            |p| {
+                if let OpParams::Adaptive2D { links, .. } = p {
+                    links.level = Link::KeepDown;
+                }
+            },
+            "keep-down link between levels",
+        ),
+        (
+            |p| {
+                if let OpParams::Adaptive2D { links, .. } = p {
+                    links.pass = Link::KeepDown;
+                }
+            },
+            "keep-down link between passes",
         ),
     ];
     for (edit, want) in cases {

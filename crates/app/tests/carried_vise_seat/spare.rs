@@ -6,7 +6,7 @@ use super::alone::{holds, vise_at};
 use super::*;
 
 use camcraft_app::accessory::JawChuck;
-use camcraft_app::commands::{DeleteEntity, MoveFixture};
+use camcraft_app::commands::{DeleteEntity, MoveFixture, SetModJaw};
 
 const ROUND: StockShape = StockShape::Cylinder { diameter: 60.0, height: 29.0 };
 
@@ -155,6 +155,31 @@ fn a_carrier_counts_only_when_it_touches() {
     }
 }
 
+/// #8581: a step block carries only from below (`Below`) and a strap clamp presses
+/// only from above (`Above`). Touching a vertical side of the stock at X 32 leaves
+/// the parked vise held and stops the post.
+#[test]
+fn steel_that_touches_only_a_side_does_not_excuse_the_vise() {
+    type Placed<'a> = (&'a Accessory, f64, f64);
+    let step = Accessory::StepBlock { steps: 1, rise: 20.0, run: 40.0, width: 40.0 };
+    let clamp = Accessory::default_of("strap_clamp").expect("kind");
+    let cases: [(&str, &[Placed<'_>]); 3] = [
+        ("a step block on the side", &[(&step, 52.0, -20.0)]),
+        ("a strap clamp on the side", &[(&clamp, 32.0, 0.0)]),
+        ("a step block and a strap clamp on the side", &[(&step, 52.0, -20.0), (&clamp, 32.0, 0.0)]),
+    ];
+    for (what, placed) in cases {
+        let (world, mut h, low) = law::turned_over(RAW);
+        for &(a, x, y) in placed {
+            put(&world, &mut h, a, at(x, y, low));
+        }
+        let vise = vise_at(&world, &mut h, 300.0, 26.86, low);
+        assert!(held(&world, &vise), "{what}: {:?}", seat_check::findings(&world));
+        assert!(!spare(&world, &vise), "{what}: treated as spare");
+        assert!(posting::post_setup_unwritten(&world).is_err(), "{what}: it posts");
+    }
+}
+
 #[test]
 fn a_chuck_counts_only_with_the_bar_in_it() {
     let bar = StockShape::Cylinder { diameter: 80.0, height: 29.0 };
@@ -190,7 +215,100 @@ fn one_block_of_a_mod_vise_holds_nothing() {
             h.execute(&world, DeleteEntity::new(&world, &second).expect("one block"));
         }
         let vise = vise_at(&world, &mut h, 300.0, 26.86, low);
-        assert_eq!(held(&world, &vise), holds, "{blocks} blocks: {:?}", seat_check::findings(&world));
+        let found = seat_check::findings(&world);
+        assert_eq!(held(&world, &vise), holds, "{blocks} blocks: {found:?}");
+        let under = found.iter().find(|f| f.fixture == plate).expect("the plate is held");
+        assert_eq!(under.hang.is_none(), holds, "{blocks} blocks, 'Part hangs here': {under:?}");
+    }
+}
+
+/// Mod vise blocks 6 in apart, so that they stand clear of each other, on a plate that is
+/// `under` a stock 300 long: at each hole a whole pair, or only its fixed block.
+struct Blocks {
+    world: World,
+    h: History,
+    low: f64,
+    plate: String,
+    /// The adjustable blocks that stay.
+    adjustable: Vec<String>,
+}
+
+fn blocks(under: f64, holes: &[&str], pairs: bool) -> Blocks {
+    let row = modvise::preset("1 in grid 3/8-16").expect("preset");
+    let (fixed, adj) = (row.fixed(), row.adjustable());
+    let params = plate::preset("12 x 12 in").expect("preset").params();
+    let (world, mut h, low) = law::turned_over(StockShape::Box { dx: 300.0, dy: 53.72, dz: 60.0 });
+    let corner = |z: f64| at(-6.0 * 25.4, -26.86 - fixed.face_offset - 2.5 * 25.4, z);
+    let cmd = InsertPlate::new(&world, &params, Some("Setup2"), PlatePlacement::At(corner(low))).expect("plate");
+    let plate = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    let mut adjustable = Vec::new();
+    for hole in holes {
+        let cmd = PlaceModVisePair::new(&world, &plate, &fixed, &adj, hole, 0.0).expect("fits");
+        let second = cmd.names().1.to_owned();
+        h.execute(&world, cmd);
+        if pairs {
+            adjustable.push(second);
+        } else {
+            h.execute(&world, DeleteEntity::new(&world, &second).expect("drop adjustable"));
+        }
+    }
+    if under != 0.0 {
+        h.execute(&world, MoveFixture::new(&world, &plate, corner(low - under)).expect("down"));
+    }
+    Blocks { world, h, low, plate, adjustable }
+}
+
+const NO_GRIP: &str = "they do not grip it";
+
+/// #8580: two fixed blocks on the same side of the stock are two stops, not a grip.
+/// The parked vise stays held and the plate is refused without offering "Part hangs here".
+#[test]
+fn two_blocks_on_the_same_side_do_not_count_as_a_grip() {
+    for (pairs, grips) in [(false, false), (true, true)] {
+        let Blocks { world, mut h, low, plate, .. } = blocks(5.0, &["C3", "C9"], pairs);
+        let vise = vise_at(&world, &mut h, 500.0, 26.86, low);
+        let found = seat_check::findings(&world);
+        assert_eq!(held(&world, &vise), !grips, "pairs {pairs}, the parked vise: {found:?}");
+        let under = found.iter().find(|f| f.fixture == plate).expect("plate held");
+        assert_eq!(under.hang.is_some(), grips, "pairs {pairs}, 'Part hangs here': {under:?}");
+        assert_eq!(under.what.contains(NO_GRIP), !grips, "pairs {pairs}: {under:?}");
+        assert!(posting::post_setup_unwritten(&world).is_err(), "pairs {pairs}: a gap under the part must not post");
+    }
+}
+
+/// A plate at the stock carries the part. Fixed blocks on one side are then its
+/// locating stops: the setup posts. "Seat on the stock" gets there from a gap.
+#[test]
+fn stops_on_a_plate_that_carries_the_part_post() {
+    for (holes, pairs) in [(&[][..], false), (&["C3"], false), (&["C3", "C9"], false), (&["C3", "C9"], true)] {
+        let Blocks { world, .. } = blocks(0.0, holes, pairs);
+        assert!(holds(&world).is_empty(), "{holes:?}, pairs {pairs}: {:?}", holds(&world));
+        let post = posting::post_setup_unwritten(&world);
+        assert!(post.is_ok(), "{holes:?}, pairs {pairs}: {:?}", posting::verification_gate(&world));
+    }
+    let Blocks { world, mut h, plate, .. } = blocks(5.0, &["C3", "C9"], false);
+    assert!(posting::post_setup_unwritten(&world).is_err(), "5 mm under the part");
+    let cmd = SeatFixture::new(&world, &plate).expect("the plate goes up to the stock");
+    h.execute(&world, cmd);
+    assert!(posting::post_setup_unwritten(&world).is_ok(), "seated: {:?}", posting::verification_gate(&world));
+}
+
+/// Two whole pairs whose adjustable blocks stand off the stock: the opposite blocks are
+/// there, so the finding names their gaps only, and the way out is to fit them again.
+#[test]
+fn adjustable_blocks_that_stand_off_the_stock_are_named_by_their_gap() {
+    for under in [0.0, 5.0] {
+        let Blocks { world, mut h, plate, adjustable, .. } = blocks(under, &["C3", "C9"], true);
+        for name in &adjustable {
+            let jaw = fixture::def_of(&world, &model::find_by_name(&world, name).expect(name)).and_then(|d| d.mod_jaw).expect("jaw");
+            let slide = jaw.slide - 3.0;
+            h.execute(&world, SetModJaw::new(&world, name, jaw.with_slide(slide)).expect("backed off"));
+        }
+        let found = holds(&world);
+        let plate = found.iter().find(|f| f.fixture == plate).expect("plate held");
+        assert_eq!(plate.what.matches("stands 3.000 mm off the stock").count(), 2, "{under} under: {plate:?}");
+        assert!(!plate.what.contains(NO_GRIP) && plate.refusal.is_none() && plate.hang.is_none(), "{under} under: {plate:?}");
     }
 }
 

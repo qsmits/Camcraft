@@ -40,7 +40,7 @@ class GuideAfter1995(unittest.TestCase):
     def test_tools_page_covers_left_hand_taps_and_tool_library_pane(self):
         tools = read_page("set-up/tools.md")
         self.assertIn("left-hand tap", tools)
-        self.assertIn("**details** tab of the editor", tools)
+        self.assertIn("**details** section of the editor", tools)
         self.assertIn("tool library", tools)
 
     def test_tools_page_covers_pathpilot_and_hurco_tool_tables(self):

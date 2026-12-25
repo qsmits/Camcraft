@@ -223,3 +223,108 @@ fn an_inch_document_types_the_program_z_in_inches() {
     h.run_steps(3);
     assert!((stored(h.state())[2].offset - (25.4 - 38.1)).abs() < 1e-9, "{:?}", stored(h.state())[2]);
 }
+
+/// In inches, with a work zero that is no round number of inches, a click in
+/// the field and out again (Tab, Enter, Escape) keeps every bit of the stored
+/// height, as in millimetres.
+#[test]
+fn an_inch_document_keeps_every_bit_after_a_click_in_and_out() {
+    for zero in [25.4, 32.1, -17.3, 0.1 + 0.2, 1.0 / 3.0] {
+        let mut state = page(zero);
+        camcraft_app::units::set(&state.world, camcraft_app::units::Unit::Inches);
+        state.sync_ops_ui();
+        let mut h = heights_tab(state);
+        h.run();
+        let before = stored(h.state()).map(|z| z.offset.to_bits());
+        for leave in [Leave::Tab, Leave::Enter, Leave::Escape] {
+            for field in 0..3 {
+                click_in_and_out(&mut h, "Value", field, leave, "");
+            }
+        }
+        assert_eq!(stored(h.state()).map(|z| z.offset.to_bits()), before, "work zero {zero}");
+    }
+}
+
+/// The first shown inch number of a height gives its stored number
+/// again, through another edit too.
+#[test]
+fn the_first_inch_height_typed_back_is_the_stored_one() {
+    let mut state = page(25.4);
+    run(&mut state, CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
+    let mut h = heights_tab(state);
+    h.run();
+    let typed = |h: &mut Harness<'static, State>, text: &str| {
+        for act in [0, 1] {
+            let field = h.query_all_by_role_and_label(Role::SpinButton, "Value").nth(2).expect("the bottom");
+            if act == 0 { field.click() } else { field.type_text(text) }
+            h.run_steps(2);
+        }
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+    };
+    typed(&mut h, "-1.5");
+    assert!((stored(h.state())[2].offset + 12.7).abs() < 1e-6, "{:?}", stored(h.state()));
+    typed(&mut h, "-1.3937");
+    assert_eq!(stored(h.state())[2].offset.to_bits(), (-10.0f64).to_bits());
+}
+
+/// The unit or the work zero changes while a number is typed. The
+/// number would mean another place, so it is dropped with a word; the next one
+/// is taken in the new unit or from the new zero.
+#[test]
+fn a_typed_number_ends_when_its_unit_or_its_zero_changes() {
+    use crate::egui_app::fields::numeric::FRAME_CHANGED;
+    for (unit, next, want) in [(true, "-1", 32.0 - 25.4), (false, "-40", 22.0 - 40.0)] {
+        let mut h = heights_tab(page(32.0));
+        h.run();
+        let field = |h: &Harness<'static, State>, f: &dyn Fn(&egui_kittest::Node<'_>)| f(&h.query_all_by_role_and_label(Role::SpinButton, "Value").nth(2).expect("the bottom"));
+        field(&h, &|n| n.click());
+        h.run_steps(2);
+        field(&h, &|n| n.type_text("-40"));
+        h.run_steps(2);
+        if unit {
+            run(h.state_mut(), CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
+        } else {
+            zero_at(h.state_mut(), 22.0);
+        }
+        h.run_steps(3);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+        assert_eq!(stored(h.state())[2].offset, -10.0, "the typed number is dropped");
+        assert!(h.query_by_label(FRAME_CHANGED).is_some(), "and the field says why");
+        type_digits(&mut h, "Value", 2, next);
+        assert!((stored(h.state())[2].offset - want).abs() < 1e-9, "{:?}", stored(h.state()));
+        assert!(h.query_by_label(FRAME_CHANGED).is_none(), "the word goes with the next number");
+    }
+}
+
+/// The field of a height that is drawn and not edited writes nothing: a stored
+/// number with more digits than the field keeps every bit; an edit writes.
+#[test]
+fn an_untouched_shifted_field_keeps_the_stored_bits() {
+    let mut offset = 0.123_456_789_123_4_f64;
+    shifted_field(&mut offset, 32.1, |_| {});
+    assert_eq!(offset.to_bits(), 0.123_456_789_123_4_f64.to_bits());
+    shifted_field(&mut offset, 32.1, |typed| *typed = 1.0);
+    assert!((offset - 33.1).abs() < 1e-9, "a typed number is stored: {offset}");
+}
+
+/// Text under the caret stays when another writer (an
+/// agent, an undo) changes the field, and its number is the one that lands.
+#[test]
+fn a_typed_text_stays_when_another_writer_changes_the_field() {
+    let mut h = heights_tab(page(32.0));
+    h.run();
+    let bottom = |h: &Harness<'static, State>, f: &dyn Fn(&egui_kittest::Node<'_>)| f(&h.query_all_by_role_and_label(Role::SpinButton, "Value").nth(2).expect("the bottom"));
+    bottom(&h, &|n| n.click());
+    h.run_steps(2);
+    bottom(&h, &|n| n.type_text("-40"));
+    h.run_steps(2);
+    if let OpParams::Pocket { bottom_z, .. } = &mut h.state_mut().op_ui.params {
+        bottom_z.offset = -11.0;
+    }
+    h.run_steps(3);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    assert!((stored(h.state())[2].offset - (32.0 - 40.0)).abs() < 1e-9, "{:?}", stored(h.state()));
+}

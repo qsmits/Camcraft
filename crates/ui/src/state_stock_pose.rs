@@ -59,6 +59,51 @@ impl StockUi {
 }
 
 impl State {
+    /// The next `sync_setup_ui` reads the document again: the drafts of a
+    /// refused edit go.
+    pub(crate) fn drop_setup_drafts(&mut self) {
+        self.ui_synced_doc = self.doc_version.wrapping_sub(1);
+    }
+
+    /// The room between the stock and the parts, for the fields "Add sides",
+    /// "Add top" and "Add bottom". The first read of a stock also picks the
+    /// size mode: a box around the parts reads "Around the model", each other
+    /// stock "Fixed size". After that the mode is the user's.
+    pub(super) fn sync_stock_room(&mut self, setup: Option<&str>, stock_name: &str) {
+        let sides = camcraft_app::stock_fit::sides(&self.world, setup);
+        if let Some(sides) = sides {
+            self.stock_ui.fit_sides = sides;
+            if !sides[..4].iter().all(|s| s == &sides[0]) {
+                self.stock_ui.fit_per_side = true;
+            }
+        } else if !self.stock_ui.fit_per_side {
+            // This stock has no sides of its own, and the page shows one field
+            // for the four: the sides that another setup left in the draft
+            // are not used.
+            let side = self.stock_ui.fit_sides[0];
+            self.stock_ui.fit_sides[..4].fill(side);
+        }
+        // A lathe's bar about the parts reads its own room, so an edit of one
+        // field never changes another one.
+        let lathe = camcraft_app::part_in_spindle::work_kind(&self.world, setup) == camcraft_app::machine::Kind::Lathe;
+        let bar = if lathe { camcraft_app::stock_fit::bar(&self.world, setup) } else { None };
+        // A bar that is laid along X or Y reads no room back; its clamp stays
+        // what the draft had, or turning it back would give 0 mm to clamp.
+        if let Some((margin, clamp)) = bar {
+            self.stock_ui.fit_clamp = clamp;
+            self.stock_ui.fit_margin = margin;
+        }
+        if camcraft_app::setup::stock_entity(&self.world, setup).is_none() {
+            self.stock_ui.fit_read = None;
+            return;
+        }
+        let read = (self.history.identity(), stock_name.to_owned());
+        if self.stock_ui.fit_read.as_ref() != Some(&read) {
+            self.stock_ui.fixed = sides.is_none() && bar.is_none();
+            self.stock_ui.fit_read = Some(read);
+        }
+    }
+
     /// `CommandKind::SetStock`: the Stock page's shape at `pos` turned by
     /// `yaw_deg` about Z, through the app's finite-angle law (#6884).
     /// `quat_from_yaw` substitutes the identity for a non-finite angle, so

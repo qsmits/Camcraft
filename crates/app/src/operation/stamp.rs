@@ -235,18 +235,21 @@ fn stamp_full(
     if !skin_salt.is_empty() && crate::rest::thicker_leave_ahead(world, op_name, params) {
         h.write(skin_salt);
     }
-    // #5821: the 2D start-side air entry reads a model stock's whole
-    // silhouette; only those caches read Stale once.
+    // #5821: the 2D start-side air entry reads a model stock's whole silhouette.
     super::stamp_air_stock::write(world, setup, params, &mut h);
+    super::stamp_8755::write(world, op_name, setup, params, &mut h); // #8755: the setup probe on the stock that its setup stands on
     super::stamp_8118::write(params, &mut h); // #8118: the finishing march's run ends; the traverse-law salts (#2965 to #3100, #6021), in their old order
     traverse::write(world, setup, params, &mut h);
+    super::stamp_8367::write(params, &mut h); // #8367: the ridge under a vertical lead-in height
     super::stamp_8368::write(params, &mut h); // #8368: a 2D Contour's lower-level depth (Keep down ring link, bore-side stand-in dive)
     super::stamp_6124::write(src, params, &mut h); // #6124: whole-model 3D roughs
     super::stamp_6548::write(params, &mut h); // #6548: closed-ring stay-down
     super::stamp_6168::write(params, &mut h); // #6168: Rotary Offset uncut stock
     super::stamp_7026::write(params, &mut h); // #7026: contour seam arc
+    super::stamp_7122::write(params, &mut h); // #7122: a rest leg reads its coarse leg
     super::stamp_7117::write(params, &mut h); // #7117: tab rides
     super::stamp_8369::write(params, &mut h); // #8369: tab leads
+    super::stamp_8471::write(params, &mut h); // #8471: tabs with Blend turns
     super::stamp_7342::write(params, &mut h); // #7342: lean and shift
     super::stamp_7346::write(params, &mut h); // #7346: contour travel reach
     let stamp_face = matches!(params, OpParams::Face { .. });
@@ -259,13 +262,20 @@ fn stamp_full(
     super::stamp_8398::write(params, &mut h); // #8398: the bore side's straight Ramp chord meets at most one step of stock
     super::stamp_7498::write(params, &mut h); // #7498: the ladder's entry descent at the plunge feed
     super::stamp_6594::write(world, src, params, &mut h); // #6594: exact edge loops
+    super::stamp_8105::write_picks(src, params, &mut h); // #8105: the finish clip keeps arcs
     super::failure::lost_salt(params, &mut h); // #7072: lost-coverage notes
     super::stamp_7442::write(params, &mut h); // #7442: the 2D Chamfer entry from its retract plane
+    super::stamp_8407::write(world, tool_name, params, &mut h); // #8407: rows wider than the tip of the tool clears
+    super::stamp_8540::write(world, tool_name, params, &mut h); // #8540: a 2D Pocket stepover wider than the tip of the tool clears
     super::stamp_8136::write(world, tool_name, params, &mut h); // #8136: a Waterline stepover past one tool radius
     super::stamp_8127::write(world, tool_name, params, &mut h); // #8127: a Face whose tool's flat is narrower than its stepover or its diameter
     super::stamp_8134::write(world, tool_name, params, &mut h); // #8134: a V-Carve floor stepover that leaves ribs
     super::stamp_8135::write(world, tool_name, params, &mut h); // #8135: a Slot Undercut stepover that leaves strips
+    super::stamp_8271::write(world, tool_name, params, &mut h); // #8271: a Face whose flat is narrower than its tool states what stays
     super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
+    super::stamp_8330::write(params, &mut h); // #8330: a kept-down contour ramps along its rounded ring
+    super::stamp_8795::write(params, &mut h); // #8795: a stay-down arc whose chord the levels above cut
+    super::stamp_8488::write(src, params, &mut h); // #8488: 3D paths on picked faces - the face map of another facet order
     super::stamp_8137::write(params, &mut h); // #8137: every Trochoidal Slot - the cusp law reads the channel width too
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
@@ -274,12 +284,17 @@ fn stamp_full(
     }
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     super::stamp_8267::write(params, &mut h);
+    super::stamp_8444::write(params, &mut h);
+    super::stamp_8825::write(world, tool_name, setup, src, params, &mut h); // #8825, #8826: a Face under the stock bottom, or typed under its widest sweep
+    ring_feed::write(params, &mut h); // the feed law of 3D ring levels
     if let OpParams::WireContour(op) = params {
         super::wire_op::stamp_condition(world, setup, tool_name, op, &mut h);
+        wire_tab::write(world, setup, tool_name, op, &mut h); // a tab narrower than the wire (#8678)
     }
     sinker::write(world, op_name, setup, params, &mut h);
     params.stamp_with(world, setup, Some(src), &mut h);
     super::stamp_8208::write(params, &mut h); // #8208: the chord's own middle
+    super::stamp_8416::write(params, &mut h); // #8416: 3D Finish Ramp diagonal link exact clearance
     super::contour_sketch_pick::stamp_authored_direction(world, src, params, &mut h);
     if let OpParams::Deburr { exclude_edges, .. } | OpParams::MultiAxisDeburr { exclude_edges, .. } = params {
         super::deburr_picks::stamp_inputs(world, setup, src, exclude_edges, &mut h)?;
@@ -288,6 +303,7 @@ fn stamp_full(
     // sweep can hold an old path or a false gouge under `OpStatus::Ok`: Stale once.
     super::stamp_deburr_holder::salt(world, tool_name, params, &mut h);
     super::stamp_deburr::write(params, &mut h);
+    super::stamp_8191::write(params, &mut h); // #8191: the march's chord cap
     // #2848: a rotary op's picks named the whole model before. A path
     // cached under that reading is stale until the op is generated again.
     if matches!(src, SrcRef::Selection(_))
@@ -369,7 +385,7 @@ mod sinker;
 
 #[path = "stamp_source.rs"]
 mod source;
-pub(super) use source::write_sketch_digest;
+pub(crate) use source::write_sketch_digest;
 
 #[path = "stamp_status.rs"]
 mod status;
@@ -387,6 +403,11 @@ mod traverse;
 #[cfg(test)]
 #[path = "stamp_6549_tests.rs"]
 mod face_feed_tests;
+
+#[path = "stamp_wire_tab.rs"]
+mod wire_tab;
+#[path = "stamp_ring_feed.rs"]
+mod ring_feed;
 
 #[cfg(test)]
 #[path = "stamp_test_modules.rs"]

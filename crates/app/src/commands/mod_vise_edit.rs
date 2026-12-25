@@ -51,7 +51,7 @@ struct Edit {
     update: UpdateModel,
     prev: FixtureDef,
     next: FixtureDef,
-    moves: Vec<RiderMove>,
+    moves: super::turn_places::BodyMoves,
 }
 
 impl Edit {
@@ -59,7 +59,7 @@ impl Edit {
         let mut moves = mount::carry(world, name, mount::delta(before, after), &[]);
         moves.push(RiderMove { name: name.to_owned(), before, after });
         let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?;
-        Ok(Self { name: name.to_owned(), update, prev, next, moves })
+        Ok(Self { name: name.to_owned(), update, prev, next, moves: super::turn_places::BodyMoves::new(world, moves)? })
     }
 
     fn write(&self, world: &World, forward: bool) {
@@ -71,7 +71,7 @@ impl Edit {
         if let Some(e) = model::find_by_name(world, &self.name) {
             e.entity_view(world).set(if forward { self.next.clone() } else { self.prev.clone() });
         }
-        mount::write(world, &self.moves, forward);
+        self.moves.write(world, forward);
     }
 }
 
@@ -211,7 +211,7 @@ impl RefitModVise {
     /// Where the adjustable block lands (world).
     #[must_use]
     pub fn location(&self) -> Location {
-        self.edit.moves.last().map_or_else(Location::default, |m| m.after)
+        self.edit.moves.list().last().map_or_else(Location::default, |m| m.after)
     }
 
     /// A warning when the re-fitted steel sits in a part or the stock.

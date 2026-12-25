@@ -172,3 +172,57 @@ fn a_flip_carries_the_laid_bar_with_its_exact_section() {
     // Past the end of the bar: empty.
     assert!(turned.continuous_spans_at(24.0, 0.0).expect("exact read").is_empty());
 }
+
+/// #8559: because a laid bar keeps its history (#8363), the #8289 blank clip
+/// applies to `Body::volume`, keeping the computed volume near the exact
+/// cylinder volume and strictly below the unclipped cell volume.
+#[test]
+fn a_laid_bar_volume_clips_to_the_blank_near_exact_cylinder_volume() {
+    let (diameter, length) = (10.3_f64, 20.3_f64);
+    let radius = diameter * 0.5;
+    let exact = std::f64::consts::PI * radius * radius * length;
+    for along_x in [false, true] {
+        // Cell sizes where `(length / cell).fract() > 0.5` leave material cells
+        // straddling the bar's bounding rectangle, so the #8289 clip trims
+        // their area strictly.
+        for (cell, max_rel_err) in [(0.9_f64, 0.02), (0.5, 0.01), (0.3, 0.005)] {
+            let dex = Dexel::laid_cylinder(diameter, length, along_x, cell).expect("bar");
+            let body = Body::on_floor(dex.clone(), -1000.0);
+            let (bx0, bx1, by0, by1) = if along_x {
+                (0.0, length, -radius, radius)
+            } else {
+                (-radius, radius, 0.0, length)
+            };
+            let mut unclipped = 0.0;
+            let mut clipped = 0.0;
+            for iy in 0..dex.ny {
+                for ix in 0..dex.nx {
+                    let k = ix + iy * dex.nx;
+                    if body.empty_at(k) {
+                        continue;
+                    }
+                    let q = dex.center(ix, iy);
+                    let height = dex.top_at(k) - body.floor_at(k);
+                    let h = cell * 0.5;
+                    let wx = (q.x + h).min(bx1) - (q.x - h).max(bx0);
+                    let wy = (q.y + h).min(by1) - (q.y - h).max(by0);
+                    unclipped += height * cell * cell;
+                    clipped += height * wx * wy;
+                }
+            }
+            let vol = body.volume();
+            assert!((vol - clipped).abs() < 1e-7, "vol {vol} vs clipped {clipped}");
+            assert!(vol < unclipped, "clipped {vol} must stay below unclipped {unclipped}");
+            assert!(
+                (vol - exact).abs() < (unclipped - exact).abs(),
+                "clipped {vol} must be closer to exact {exact} than unclipped {unclipped}"
+            );
+            assert!(
+                (vol - exact).abs() <= exact * max_rel_err,
+                "cell {cell}: clipped {vol} vs exact {exact} (rel err {:.4})",
+                (vol - exact).abs() / exact
+            );
+        }
+    }
+}
+

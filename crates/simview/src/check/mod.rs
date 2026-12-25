@@ -15,7 +15,7 @@ pub mod inputs;
 pub mod job;
 mod limits;
 mod mechanical;
-mod model;
+pub(crate) mod model;
 mod posed;
 pub mod program;
 pub mod report;

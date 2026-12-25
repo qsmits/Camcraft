@@ -47,7 +47,9 @@ mod klartext_header_wrap;
 mod lathe_gcode_system;
 mod lathe_live_feed_cap;
 mod lathe_post_refusals;
+mod lathe_spindle_direction_change; // #8549: a change of direction inside an open section is refused
 mod linuxcnc_manual_load; // #7144: a hand-loaded tool gets stops, never M6
+mod linuxcnc_pallet_start_note; // #8617: the pallet start note and the end-on-first-pallet check
 mod linuxcnc_post;
 mod mach3_post;
 mod note_active_words; // #8170: one ACTIVE rule for note() on every guarded post
@@ -64,6 +66,7 @@ mod program_start_end_lines; // #7217: PathPilot recordVideo and start/end lines
 mod sinumerik_810m_coolant; // #7648: coolant Off needs no machine code
 mod sinumerik_810m_post;
 mod sinumerik_language; // #7076: siemens native cycle mode and CYCLE832 control
+mod sinumerik_lathe;
 mod sinumerik_tool_change; // #7077: a stated builder call replaces M6
 mod tinyg_realtime_comments;
 mod tip_comments; // #3372: the tool comment of a tip-formed tool says its tip

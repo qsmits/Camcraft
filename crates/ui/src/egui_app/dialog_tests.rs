@@ -124,31 +124,6 @@ fn on_row<'a>(h: &'a Harness<'static, State>, label: &str, role: Role) -> egui_k
 }
 
 #[test]
-fn the_action_bar_carries_the_four_verbs() {
-    let mut harness = page(opened(pocket(Entry3D::Plunge)));
-    harness.run();
-    // Flow slice 19: Close, Apply and Generate in the footer; Clear toolpath
-    // and Delete operation in the page's menu.
-    for verb in ["Close", "Apply", "Generate"] {
-        assert!(harness.query_by_label(verb).is_some(), "the bar shows {verb}");
-    }
-    harness.get_by_label(super::op_page::MENU_NAME).click();
-    harness.run();
-    for verb in ["Clear toolpath", "Discard edits", "Delete operation"] {
-        assert!(harness.query_by_label(verb).is_some(), "the menu shows {verb}");
-    }
-    assert!(harness.query_by_label("Apply Parameters").is_none(), "the old footer is gone");
-    // Nothing generated and nothing edited: the reasons are hovers, not lines.
-    assert!(harness.query_by_label_contains("no parameter differs").is_none(), "no extra sentence");
-    harness.get_by_label("Delete operation").click();
-    harness.run();
-    assert!(
-        matches!(harness.state().pending.back(), Some(CommandKind::DeleteOperation(n)) if n == "Op"),
-        "Delete rides its command"
-    );
-}
-
-#[test]
 fn a_heights_offset_edits_the_draft_and_apply_commits_it() {
     let mut state = opened(pocket(Entry3D::Plunge));
     state.op_tab = super::op_tabs::SEC_HEIGHTS;
@@ -352,7 +327,7 @@ fn a_setting_the_kind_ignores_is_said_not_swallowed() {
 fn the_status_banner_is_one_line() {
     let state = opened(pocket(Entry3D::Plunge));
     let (line, _, details) = super::op_page::status_text(&state, "Op");
-    assert_eq!(line, "Status: never generated");
+    assert_eq!(line, "Never generated");
     assert!(details.is_empty());
 }
 

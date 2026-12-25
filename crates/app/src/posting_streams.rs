@@ -123,6 +123,7 @@ impl PreparedStreams {
         #[cfg(test)]
         trace::record_stream_built(&unit.name);
 
+        camcraft_post::watch::check()?; // #7054: a stop between two operations
         let (name, e) = (&unit.name, &unit.entity);
         let op = model::operation_of(world, e)
             .ok_or_else(|| format!("{name}: lost its operation"))?;

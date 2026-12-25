@@ -1,6 +1,9 @@
 //! The rest-material model the verifier's laws share - per-plane island sections and column surface heights; our own conservative approximation, stated in `verify`'s module law (split from `engine.rs` by M13.7; structure only).
 
 use super::cut_index::CutIndex;
+#[path = "island_cache.rs"]
+mod island_cache;
+use island_cache::IslandCache;
 use super::laws::dist2_seg;
 use super::slab::Slabs;
 use super::slice_index::IndexedSlice;
@@ -49,12 +52,9 @@ pub(super) struct Rest<'c, 'a> {
     /// bodies' own sections. Fewer than two ranges: one body, the
     /// plain slice, byte for byte.
     bodies: &'c [std::ops::Range<usize>],
-    /// A model-driven path's islands per plane - the generator's own
-    /// `material_above` plus an exact Y-slab point index (#3615), so one law
-    /// has two readers (M2.1a). Cached by the plane's bits: the level ladder
-    /// repeats its planes across all three readers. `None` means the slice
-    /// failed; the first failure is kept so verify refuses once (#7677).
-    island_cache: RefCell<HashMap<u64, Option<Rc<IndexedSlice>>>>,
+    /// Bounded edge-budget cache of per-plane indexed slices (#3615, #7515).
+    /// `None` tombstones are never evicted so a failed slice fails closed once (#7677).
+    island_cache: IslandCache,
     failed_slice: Cell<Option<(usize, f64)>>,
     law_failed: Cell<bool>,
     /// The model's prismatic Z slabs (#3831, [`Slabs`]), found on the
@@ -150,7 +150,7 @@ impl<'c, 'a> Rest<'c, 'a> {
         Self {
             cx,
             bodies,
-            island_cache: RefCell::new(HashMap::new()),
+            island_cache: IslandCache::new(),
             slabs: OnceCell::new(),
             slab_cache: RefCell::new(HashMap::new()),
             flat,
@@ -211,9 +211,9 @@ impl<'c, 'a> Rest<'c, 'a> {
             return None;
         }
         let key = z.to_bits();
-        if let Some(hit) = self.island_cache.borrow().get(&key) {
+        if let Some(hit) = self.island_cache.get(key) {
             if hit.is_none() { self.note_failed(at, z); }
-            return hit.clone();
+            return hit;
         }
         let slab = self.slab_of(facets, z).filter(|_| !self.flat.contains(&key));
         let shared = slab.and_then(|k| self.slab_cache.borrow().get(&k).cloned());
@@ -225,7 +225,7 @@ impl<'c, 'a> Rest<'c, 'a> {
             if let Some(k) = slab { self.slab_cache.borrow_mut().entry(k).or_insert_with(|| s.clone()); }
             Some(s)
         });
-        self.island_cache.borrow_mut().entry(key).or_insert_with(|| fresh.clone());
+        self.island_cache.insert(key, fresh.clone(), slab.is_some());
         if fresh.is_none() { self.note_failed(at, z); }
         fresh
     }

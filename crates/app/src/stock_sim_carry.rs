@@ -44,6 +44,7 @@
 //!   machine, never the active setup's.
 
 pub(crate) use super::held::{Held, first_carried, first_held};
+use super::route::route;
 use super::{bores, carry_credits};
 use crate::stock_sim::{Body, CarryTurn, Planned, SimOp, stock_grid};
 
@@ -184,12 +185,17 @@ pub fn side_on_note(world: &flecs_ecs::prelude::World) -> Option<String> {
     for (_, e) in crate::setup::operation_order(world) {
         let Some(op) = crate::model::operation_of(world, &e) else { continue };
         let eff = crate::setup::effective(world, op.setup.as_deref());
-        let Some(before) = frame.replace(eff.clone()) else { continue };
-        if before == eff {
+        let before = frame.replace(eff.clone());
+        if before.as_ref() == Some(&eff) {
             continue;
         }
-        if matches!(entry(world, before.as_deref(), eff.as_deref()), Ok(Entry::Carry(t)) if t.re_read()) {
-            let (from, to) = (before.unwrap_or_default(), eff.unwrap_or_default());
+        let mut way = route(world, before.as_ref().and_then(Option::as_deref), eff.as_deref());
+        way.splice(0..0, before);
+        for step in way.windows(2) {
+            if !matches!(entry(world, step[0].as_deref(), step[1].as_deref()), Ok(Entry::Carry(t)) if t.re_read()) {
+                continue;
+            }
+            let (from, to) = (step[0].clone().unwrap_or_default(), step[1].clone().unwrap_or_default());
             let [x, y, z] = crate::setup_align::angles_of(crate::setup_relative::transform_between(world, &from, &to).ok());
             return Some(format!(
                 "the stock carried from setup '{from}' into setup '{to}' is turned X {x}°, Y {y}°, Z {z}° and read again along the new tool axis - its turned faces are read up to a cell and a half outside the real stock, never inside it, and a gouge cut before the turn is counted from the setup that cut it"
@@ -237,18 +243,26 @@ pub(crate) fn walk(
     // the implicit-setup law makes that the legacy `Stock` entity
     // exactly, so a single-setup document walks this identical to before.
     let first_eff = steps.first().cloned().unwrap_or_else(|| crate::setup::effective(world, None));
-    let first = planned.first().map_or(first_eff.as_deref(), |p| p.setup.as_deref());
+    // #8770: or of the setup that this one takes its stock from, when its copy
+    // of that block is old. An old copy is no stock on the machine.
+    let start = route(world, None, first_eff.as_deref()).into_iter().next().flatten();
+    let first = if start == first_eff { planned.first().map_or(first_eff.as_deref(), |p| p.setup.as_deref()) } else { start.as_deref() };
     let mut held = first_held(world, first, min_r)?;
-    let mut frame = first_eff.clone();
-    let mut origin = first_eff;
+    let mut frame = start.clone();
+    let mut origin = start;
     let mut block_start = 0usize;
     let mut left = None;
     let mut bore_credits = Vec::new();
     let mut spanned = false;
+    let of = steps.len();
     for (index, eff) in steps.into_iter().enumerate() {
+        if until.is_none() { // #7054: the program's own walk, a stop between two operations
+            camcraft_post::watch::enter(camcraft_post::watch::Stage::Stock { at: index + 1, of })?;
+        }
         // The ops already cut on the current block when this step is reached.
         let end = index.min(planned.len());
-        if eff != frame {
+        let way = if eff == frame { Vec::new() } else { route(world, frame.as_deref(), eff.as_deref()) };
+        for eff in way {
             let cut = &planned[block_start..end];
             spanned = true;
             match entry(world, frame.as_deref(), eff.as_deref())? {
@@ -356,7 +370,7 @@ pub fn incoming_body(world: &flecs_ecs::prelude::World, setup: &str) -> Result<B
 /// what the previous setup left stands untouched - the conservative
 /// clip for two setups that hold the part alike, not the carry (#317). A setup with no stock entity yet clips
 /// nothing; a rotated or from-model stock refuses, per the same law.
-fn clip_to_setup_stock(
+pub(crate) fn clip_to_setup_stock(
     held: &mut Held,
     world: &flecs_ecs::prelude::World,
     setup: Option<&str>,

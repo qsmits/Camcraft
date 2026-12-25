@@ -37,6 +37,9 @@ mod names;
 #[path = "op_draft_tool.rs"]
 mod tool;
 pub use tool::Kept;
+#[path = "op_draft_hold.rs"]
+mod hold;
+pub(crate) use hold::needs_the_page;
 pub(crate) use names::Mark;
 
 /// Fields edited on the operation page.
@@ -93,6 +96,9 @@ impl Fields {
     }
 }
 
+/// A door of the window that waits for the typed number.
+pub(crate) type HeldDoor = Box<dyn FnOnce(&mut State) + Send>;
+
 /// What the operation page keeps from one frame to the next. View state: never
 /// saved, never a command.
 #[derive(Default)]
@@ -102,10 +108,11 @@ pub(crate) struct PageState {
     pub left: Vec<OpUi>,
     /// Edits that Esc dropped, for the next Undo.
     pub discarded: Option<Discarded>,
+    pub speed_held: Option<(f64, String)>, // a speed held to the machine's maximum, and its note
     /// Unapplied fields held by the exact delete history entry.
     pub deleted: std::collections::HashMap<u64, OpUi>,
-    /// Simulate or Deviate, waiting for the new path of this operation.
-    pub then: Option<(String, Mode)>,
+    /// Simulate or Deviate, waiting for the new paths of these operations.
+    pub then: Option<(Vec<String>, Mode)>,
     /// "Pocket big: 2 edits applied", until the frame's commands have run.
     pub note: Option<String>,
     /// The operation and the field that the document refused, until its page
@@ -117,6 +124,12 @@ pub(crate) struct PageState {
     /// The next frame takes the keys from that field, so that its number gets
     /// to the draft before the command that waits for it.
     pub end_typing: bool,
+    /// Doors of the window (a ribbon cell, a menu row, a click on another
+    /// page) that were pressed while a number was typed: they run in the frame
+    /// after the field gave its number to the draft.
+    pub held: Vec<HeldDoor>,
+    /// The row whose text is no number, while its refusal line stands.
+    pub refused_text: Option<String>,
     /// Calls of an agent that wait for that number too.
     pub held_calls: Vec<(camcraft_app::mcp::Request, bool)>,
     /// The page drew this frame, so Esc is its key.
@@ -198,13 +211,9 @@ impl State {
         let ui = &self.op_ui;
         // A draft that was never read from its operation holds no edit.
         let Some(base) = ui.base.as_deref() else { return false };
-        let Some(op) = op_of(self, &ui.name) else { return false };
-        // The page never changes the kind: a draft of another kind is no edit
-        // of this operation.
-        if ui.params.kind() != op.params.kind() {
-            return false;
-        }
-        Fields::of_draft(ui) != *base
+        // The page cannot edit an absent operation, another one of its name, or another kind.
+        let kind = self.entity_of_draft(ui).and_then(|e| model::operation_of(&self.world, &e)).map(|op| op.params.kind());
+        kind == Some(ui.params.kind()) && Fields::of_draft(ui) != *base
     }
 
     /// The draft has edits, and they are for another kind of operation.
@@ -216,7 +225,7 @@ impl State {
     /// The edits of `draft` over the document as it is now, and how many
     /// controls they are. `None` when there is nothing to apply.
     fn edit_of_draft(&self, draft: &OpUi) -> Option<(PageEdit, usize)> {
-        let op = op_of(self, &draft.name)?;
+        let op = self.entity_of_draft(draft).and_then(|e| model::operation_of(&self.world, &e))?;
         let (now, mine) = (Fields::of(&op), Fields::of_draft(draft));
         let base = draft.base.as_deref()?;
         let target = if *base == now { mine } else { merge::onto(base, &mine, &now)? };
@@ -280,7 +289,7 @@ impl State {
             }
             (self.op_ui.base, self.op_ui.followed) = (Some(Box::new(now)), None);
         }
-        let line = format!("{}: {} applied", self.op_label(name), count(n));
+        let line = self.applied_line(name, n, edit);
         self.op_page.note = Some(line.clone());
         *self.status = line;
     }
@@ -306,8 +315,7 @@ impl State {
             self.op_synced = (String::new(), self.doc_version);
         }
         let label = self.op_label(&name);
-        let reason = crate::feedback::apply_refusal(op_of(self, &name).as_ref().map(|op| &op.params), &self.op_ui.params).unwrap_or_else(|| why.to_string());
-        let reason = reason.trim_end_matches('.');
+        let reason = self.refusal_words(&name, why);
         let what = if what.is_empty() { String::new() } else { format!("{what}: ") };
         self.refuse(ErrorScope::Operation, format!("{what}the edits of {label} are not applied - {reason}"));
     }
@@ -364,29 +372,6 @@ impl State {
         }
         true
     }
-}
-
-/// What the page's edits stand in the way of, for a command that reads the
-/// document or leaves it: the words of the refusal. `None` for a command that
-/// may run beside an open draft.
-///
-/// A command that writes the operation of the page itself is not here: the
-/// draft takes its change in (`mirror_operation`).
-pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'static str> {
-    use CommandKind as C;
-    Some(match action {
-        C::SaveProjectDialog | C::SaveProjectAsDialog | C::SaveProjectFile(_) | C::ResolveUnsaved(crate::unsaved::UnsavedChoice::Save) => "not saved",
-        C::PostProgramDialog | C::PostProgramFile(_) | C::PostProgramFolder(_) => "not posted",
-        C::ApplyPostDialog { post_path, per_op_dir, .. } if post_path.is_some() || per_op_dir.is_some() => "not posted",
-        C::ExportAgieInspection(_) | C::SetupSheetDialog | C::SetupSheetFile(_) | C::ToolListExportDialog(_) | C::ToolListExportFile { .. } | C::SheetReportExport { .. } => "not exported",
-        C::ExportStockDialog | C::ExportStockFile(_) => "not exported",
-        C::GenerateOperation(name) | C::GenerateOperationDraft(name) if name == page => "not generated",
-        C::RegenerateAll | C::RegenerateProgram => "not regenerated",
-        C::NewDocument | C::OpenProjectDialog | C::OpenProjectFile(_) | C::OpenProjectReadOnly(_) | C::OpenPicked(_) | C::OpenRecent(..) => "the document stays open",
-        C::ActivateDocument(_) | C::CloseDocument(_) | C::Quit => "the document stays open",
-        C::ChangeOperationKind { name, .. } if name == page => "the kind is not changed",
-        _ => return None,
-    })
 }
 
 #[cfg(test)]

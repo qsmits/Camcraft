@@ -62,6 +62,11 @@ pub(super) struct History {
     pub(super) entry: Option<Arc<History>>,
     /// XY reach index of `cuts`. Empty after a clone and after each change of `cuts`.
     pub(super) reach_cache: ReachCache,
+    /// A same-setup prior keeps no cut records (#8212): its grid tiles carry
+    /// the result of each cut. A history without records answers no exact
+    /// read - it acts as no history, and the readers fall back to the column
+    /// tops. `add_ops` still runs every refusal, but stores no cut.
+    pub(super) record: bool,
 }
 
 impl History {
@@ -80,6 +85,7 @@ impl History {
             side_hull: false,
             entry: None,
             reach_cache: ReachCache::default(),
+            record: true,
         }
     }
 
@@ -98,6 +104,7 @@ impl History {
             side_hull: false,
             entry: None,
             reach_cache: ReachCache::default(),
+            record: true,
         }
     }
 
@@ -122,6 +129,11 @@ impl History {
                 let length = (m.to.x - m.from.x).hypot(m.to.y - m.from.y).hypot(m.to.z - m.from.z);
                 if !(op.radius * op.radius).is_finite() || !(length * length).is_finite() {
                     return Err("exact side-on carry tool coordinates exceed finite geometric arithmetic".into());
+                }
+                // A record-free prior (#8212) validates each move and stores
+                // nothing: its tiles already carry the cut result.
+                if !self.record {
+                    continue;
                 }
                 let profile = Arc::new(Profile::new(op, *m, chord_tol));
                 if let Some(cot) = op.cone {

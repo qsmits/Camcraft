@@ -40,6 +40,18 @@ pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, 
     }
 }
 
+/// #5447: an entry the ramp law convicted as steeper than the tool's
+/// maximum ramp angle is re-read against what the program ahead SURELY
+/// left, on the same sure grid as the dives (#6260). No sure grid: the
+/// (advisory) findings stand.
+pub(super) fn acquit_ramps(path: &Toolpath, cx: &verify::VerifyContext, prior: &mut PriorCell, warns: &mut Vec<Warning>) {
+    if !warns.iter().any(|w| matches!(w, Warning::RampTooSteep { .. })) {
+        return;
+    }
+    let Some(dex) = prior.sure() else { return };
+    verify::acquit_ramp_by_prior(path, cx, &Columns::of_grid(dex), warns);
+}
+
 /// #1444: an undercut's Z-move and neck convictions re-read against
 /// what the program ahead SURELY left - a slot cut earlier for the neck,
 /// a pocket cut earlier for the entry - on the sure grid (#6260). No

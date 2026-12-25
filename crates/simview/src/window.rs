@@ -15,6 +15,9 @@ mod findings;
 mod program;
 mod scene;
 
+/// The colours of the machine's edges: the spindle side, the work side.
+pub use scene::{HEAD as MACHINE_HEAD, WORK as MACHINE_WORK};
+
 pub struct Window {
     path: String,
     job: Job,

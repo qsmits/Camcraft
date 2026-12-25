@@ -12,12 +12,14 @@
 //! A ball does not care (its swing turns a sphere); a flat tool does.
 //!
 //! So a turn whose arc passes the pole is cut there into three moves:
-//! the arc up to a pose a picometre short of the pole on the first side,
-//! a move that does not travel and turns by two picometres across it
-//! (its `B` flips where `cos A` is 1e-12, so the letters turn nothing),
-//! and the arc on from the far side. The pieces are the proved motion
-//! itself (tip on the same line, pose on the same circle, to 1e-12 rad),
-//! so no proof is repeated. A turn whose letters still leave its circle
+//! the arc up to a pose 1e-8 rad short of the pole on the first side,
+//! a move that does not travel and turns by 2e-8 rad across it (its `B`
+//! flips where `cos A` is 1e-8 and `A` reads the pole exactly, so the
+//! letters turn nothing), and the arc on from the far side. The pieces
+//! are the proved motion itself (tip on the same line, pose on the same
+//! circle, to 1e-12 rad), so no proof is repeated. Why 1e-8 rad and not
+//! less: `rotary_shaped_letters.rs` (#8171) has the reason, a bar tilted
+//! about Y (#8554). A turn whose letters still leave its circle
 //! (the `B` wrap at 180 degrees, met by a part turned about Y) is refused
 //! by name.
 //!
@@ -41,8 +43,11 @@ const ON_CIRCLE: f64 = 1e-7;
 /// A pole stands on the arc when the arc's angle through it is longer
 /// than the arc by this much or less, rad.
 const ON_POLE: f64 = 1e-9;
-/// How far short of the pole the arc stops on each side, rad.
-const SHORT: f64 = 1e-12;
+/// How far short of the pole the arc stops on each side, rad: far
+/// enough that `atan2` reads the cut pose's `B` to float precision on a
+/// bar tilted about Y (#8554), near enough that the letters there turn
+/// nothing. The same value as in `rotary_shaped_letters.rs`.
+const SHORT: f64 = 1e-8;
 /// The points of a turn its letters are compared at.
 const PROBES: usize = 16;
 

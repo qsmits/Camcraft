@@ -8,6 +8,8 @@
 //! - **A known chord is the allowance.** A mesh that was imported with a known
 //!   error can be that much nearer. With an error that nobody knows, steel in the
 //!   stock is a warning: it is not known, and no depth is said.
+//! - **A large known error is said.** Over [`SAID_ERROR`] it hides that much steel
+//!   in the stock, so "clear" is no answer then.
 //!
 //! Provenance: our own geometry over `held_stock`; the scan for a stock from a
 //! model is that of `fixture_carried`.
@@ -24,6 +26,9 @@ use crate::stock_sim::{SCAN_WORK_BUDGET, ScanWork};
 use crate::{model, model_fidelity};
 
 const IN_THE_STOCK: &str = "fixture_in_the_stock";
+/// A known mesh error over this is said where it is the allowance, mm. The limit
+/// itself is not over it: an import with exactly 0.1 stays quiet.
+const SAID_ERROR: f64 = 0.1;
 
 /// The fixtures that stand inside the uncut stock of `s`, past a touch. What has
 /// a hold in `out` is not named twice.
@@ -59,6 +64,7 @@ fn found_in(world: &World, s: &Scene, t: &Steel) -> Option<(Level, &'static str,
     }
     let Some(facets) = model::world_facets(world, &e) else { return unchecked("its mesh cannot be read") };
     match met(s, &facets, tol + chord) {
+        Met::Clear if chord > SAID_ERROR + 1e-9 => unchecked(&format!("its mesh is known to {chord:.3} mm only")),
         Met::Clear => None,
         Met::Inside => Some((Level::Hold, IN_THE_STOCK, format!("a part of it stands inside {stock}: move it, or change the stock"))),
         Met::Spent => Some((Level::Hold, IN_THE_STOCK, format!("whether it stands inside {stock} is not known: the check spent its work budget. Simplify its mesh"))),

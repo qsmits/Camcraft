@@ -10,17 +10,12 @@ impl State {
     /// Dismiss the current properties page without changing the document.
     /// Clear selection so pane_target cannot reopen a selected operation.
     pub(crate) fn close_property_editor(&mut self) {
-        // #8276: a closed Stock page opens again on the document's values.
-        if matches!(self.pane_target(), UiTarget::Stock) && !self.read_stock_ui() {
-            self.stock_ui.reset_stock();
-        }
         self.ui_target = UiTarget::None;
         // The edits of an operation page are applied, not dropped. A selected
         // operation would still be the page here: the draft knows its own.
         if self.has_page_edits() {
             self.op_page.left.push(self.op_ui.clone());
         }
-        self.new_tool_form = false;
         self.pending.push_back(CommandKind::Select(None));
         self.op_ui.name.clear();
         self.op_ui.base = None;
@@ -52,10 +47,15 @@ impl State {
             *self.status = format!("copy failed: '{name}' is not an operation");
             return;
         };
+        let meta = model::operation_meta_of(&self.world, &entity);
+        if meta.setup_work_offset_probe {
+            *self.status = format!("copy refused: '{name}' is managed by Setup 'Probe work offset'");
+            return;
+        }
         let label = model::operation_label(&self.world, name, &entity);
         self.operation_clipboard = Some(OperationClipboard {
-            label: label.clone(), operation,
-            needs_review: model::operation_meta_of(&self.world, &entity).needs_review,
+            places: camcraft_app::commands::turn_places::Places::copy(&self.world, &operation), label: label.clone(), operation,
+            needs_review: meta.needs_review,
         });
         *self.status = format!("copied operation {label}");
     }
@@ -66,6 +66,35 @@ impl State {
         let Some(note) = self.op_page.note.take() else { return };
         if self.feedback.is_none() && !self.status.contains(&note) {
             *self.status = format!("{note} - {}", self.status.as_str());
+        }
+    }
+
+    /// The edits of the page of `name` go in before something is read from it;
+    /// the words of a refusal stop the reader.
+    pub(crate) fn flush_page_of(&mut self, name: &str, what: &str) -> Result<(), String> {
+        if self.op_ui.name == name && !self.flush_open_page(what) {
+            return Err(self.status.to_string());
+        }
+        Ok(())
+    }
+
+    /// Why the document refuses the edits of the open page, in the numbers of
+    /// the page where its own sentence has others.
+    pub(super) fn refusal_words(&self, name: &str, why: &camcraft_app::commands::CommandError) -> String {
+        let live = model::find_by_name(&self.world, name).and_then(|e| model::operation_of(&self.world, &e));
+        let words = crate::feedback::apply_refusal(live.as_ref().map(|op| &op.params), &self.op_ui.params)
+            .or_else(|| crate::feedback::face_order(&self.world, live.as_ref()?.setup.as_deref(), &self.op_ui))
+            .unwrap_or_else(|| why.to_string());
+        words.trim_end_matches('.').to_owned()
+    }
+
+    /// The line of an applied edit. A speed that was held to the machine's
+    /// maximum stays said after the apply, while it is the speed applied.
+    pub(super) fn applied_line(&mut self, name: &str, n: usize, edit: &camcraft_app::commands::PageEdit) -> String {
+        let line = format!("{}: {} applied", self.op_label(name), super::count(n));
+        match self.op_page.speed_held.take() {
+            Some((rpm, note)) if edit.spindle_rpm == Some(Some(rpm)) => format!("{line} - {note}"),
+            _ => line,
         }
     }
 

@@ -6,7 +6,8 @@
 //! Provenance: our own pins over the repo's own plate fixture.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use camcraft_app::commands::{AlignPartToSetup, History, ImportModel, UpdateModel};
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
@@ -20,9 +21,36 @@ use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 use serde_json::{Value, json};
 
-fn plate() -> String {
-    let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/models/plate/interface_plate_y.step");
-    p.display().to_string()
+static PLATE_IMPORT_COUNT: AtomicUsize = AtomicUsize::new(0);
+static CACHED_PLATE: OnceLock<ImportModel> = OnceLock::new();
+
+/// Shared read-only STEP import of `interface_plate_y.step` (#8679): imported
+/// once per test binary so parallel tests do not re-parse the plate under load.
+fn cached_plate() -> &'static ImportModel {
+    CACHED_PLATE.get_or_init(|| {
+        PLATE_IMPORT_COUNT.fetch_add(1, Ordering::Relaxed);
+        let p: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/models/plate/interface_plate_y.step");
+        ImportModel::new(&p).expect("the plate reads")
+    })
+}
+
+/// Fresh `ImportModel` built from the cached read-only plate import, under
+/// `name`. Every field that `ImportModel::apply` writes is copied/cloned so
+/// each test gets its own isolated world state.
+pub(super) fn plate_import(name: &str) -> ImportModel {
+    let base = cached_plate();
+    ImportModel::from_mesh(name, base.mesh().clone())
+        .with_fidelity(base.coarse_mm())
+        .with_file_tolerance(base.file_tolerance())
+        .with_coarse_cause(base.coarse_cause())
+        .with_facet_budget(base.facet_budget())
+        .with_hole(base.hole().map(str::to_owned))
+        .with_step_source(base.step_source().map(str::to_owned))
+        .with_source(base.source().cloned())
+        .with_source_faces(base.source_faces())
+        .with_brep_faces(base.brep_faces())
+        .with_threads(base.threads())
 }
 
 /// One live tool call: whether it failed, and its answer (or its text).
@@ -38,15 +66,18 @@ fn call(world: &World, history: &mut History, name: &str, args: Value) -> (bool,
 /// of the same name (the live tool needs the user's approval for a path, so the
 /// test runs the command that the tool runs).
 fn import_again(world: &World, history: &mut History) {
-    let next = ImportModel::new(Path::new(&plate())).expect("the plate reads");
-    let update = UpdateModel::new(world, "part", next.mesh().clone()).expect("update").with_step_source(next.step_source().map(str::to_owned)).with_threads(next.threads());
+    let next = cached_plate();
+    let update = UpdateModel::new(world, "part", next.mesh().clone())
+        .expect("update")
+        .with_step_source(next.step_source().map(str::to_owned))
+        .with_threads(next.threads());
     history.execute(world, update);
 }
 
 fn plate_without_record() -> (World, History) {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
+    h.execute(&world, plate_import("part"));
     let e = model::find_by_name(&world, "part").expect("the model");
     put_raw(&world, &e, None);
     assert!(matches!(read(&world, &e), Read::Missing));
@@ -111,7 +142,7 @@ fn detect_holes_says_threads_not_checked_for_a_model_with_no_record() {
 fn holes_name_no_thread_when_the_facet_ranges_are_void() {
     let world = new_world();
     let mut h = History::default();
-    h.execute(&world, ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part"));
+    h.execute(&world, plate_import("part"));
     let e = model::find_by_name(&world, "part").expect("the model");
     let same = camcraft_app::geometry::Mesh::from_shared(model::facets_of(&world, &e).expect("facets"));
     h.execute(&world, UpdateModel::new(&world, "part", same).expect("update").keeping_fidelity());
@@ -137,8 +168,7 @@ fn plate_with_ready_threads() -> (World, History) {
 /// The same, with a scan state that the caller names.
 fn plate_with_record(state: ScanState) -> (World, History) {
     let world = new_world();
-    let first = ImportModel::new(Path::new(&plate())).expect("the plate reads").renamed("part");
-    let rec = first.threads().expect("the import scanned");
+    let rec = cached_plate().threads().expect("the import scanned");
     let finds = rec
         .threads
         .iter()
@@ -149,9 +179,7 @@ fn plate_with_record(state: ScanState) -> (World, History) {
             f
         })
         .collect();
-    let cmd = ImportModel::new(Path::new(&plate()))
-        .expect("the plate reads")
-        .renamed("part")
+    let cmd = plate_import("part")
         .with_threads(Some(Arc::new(ThreadRecord::of_scan(&ThreadScan { state, assumed_mm: None, finds }))));
     let mut h = History::default();
     h.execute(&world, cmd);
@@ -253,6 +281,23 @@ fn a_model_whose_holes_moved_after_the_scan_names_no_hole_and_its_operations_say
     let notes = row["modeled_thread_notes"].as_array().expect("one note");
     assert_eq!((notes.len(), notes[0]["threads_checked"].as_str()), (1, Some("not_checked")), "{row}");
     assert!(notes[0].get("thread").is_none(), "the operation names no thread either: {row}");
+}
+
+#[test]
+fn cached_plate_import_is_reused_and_isolated_across_worlds() {
+    let world_a = new_world();
+    let mut ha = History::default();
+    ha.execute(&world_a, plate_import("part"));
+    let entity_a = model::find_by_name(&world_a, "part").expect("model in world_a");
+    put_raw(&world_a, &entity_a, None);
+    assert!(matches!(read(&world_a, &entity_a), Read::Missing));
+
+    let world_b = new_world();
+    let mut hb = History::default();
+    hb.execute(&world_b, plate_import("part"));
+    let entity_b = model::find_by_name(&world_b, "part").expect("model in world_b");
+    assert!(matches!(read(&world_b, &entity_b), Read::Record { ranges_valid: true, .. }));
+    assert_eq!(PLATE_IMPORT_COUNT.load(Ordering::Relaxed), 1, "plate is imported once per test binary");
 }
 
 #[path = "detect_threads_notes.rs"]

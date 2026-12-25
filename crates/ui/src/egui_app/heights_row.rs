@@ -118,6 +118,20 @@ pub(super) fn shifted_field<R>(offset: &mut f64, shift: f64, draw: impl FnOnce(&
     r
 }
 
+/// [`shifted_field`] on the page. The number that the field showed first gives
+/// the stored one again after other edits (an inch text has fewer digits than
+/// the stored number), and a typed text ends when the work zero moves under it.
+pub(super) fn height_number<R>(ui: &mut Ui, u: units::Unit, offset: &mut f64, shift: f64, draw: impl FnOnce(&mut Ui, &mut f64) -> R) -> R {
+    use super::fields::{numeric, origin};
+    let shown = |v: f64| match u {
+        units::Unit::Millimeters => denoised(v - shift).to_string(),
+        units::Unit::Inches => format!("{:.4}", units::to_display(v - shift, u)),
+    };
+    origin::kept(ui, offset, origin::Slot::Height, shift.to_bits(), shown, |ui, offset| {
+        numeric::in_frame(ui, shift.to_bits(), |ui| shifted_field(offset, shift, |v| draw(ui, v)))
+    })
+}
+
 /// The world Z `z_world` as the pages print it: "Z +25.000", the program Z
 /// in the setup's work offset, or "world Z +25.000" where no work offset may
 /// be claimed ([`program_z`]). The sign always shows, as on the control.
@@ -232,7 +246,7 @@ pub(super) fn height_row(
             combo(ui, "h_kind", &mut idx, &HeightReference::KIND_LABELS)
                 .on_hover_text(format!("{} - {SETUP_OFFSET_HINT}", setup_offset_text(world, setup)));
             let shift = field_shift(world, setup, tilt, h);
-            let field = shifted_field(&mut h.offset, shift, |v| num_narrow(ui, u, v).rect);
+            let field = height_number(ui, u, &mut h.offset, shift, |ui, v| num_narrow(ui, u, v).rect);
             if let Some(key) = key {
                 super::layout::field_mark::paint(ui, key, field);
             }

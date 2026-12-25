@@ -16,6 +16,7 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
             cause,
             fix: Fix::ChooseOffset(name),
             op: None,
+            say: Default::default(),
         });
     }
 }

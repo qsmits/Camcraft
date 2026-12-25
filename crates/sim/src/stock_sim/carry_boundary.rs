@@ -118,6 +118,13 @@ impl Body {
         self.dex.history.is_some()
     }
 
+    /// Whether the columns are only a hull of the stock: no history, or a side-on turn
+    /// that was not read exactly (a stock mesh, or past the budget of the read).
+    #[must_use]
+    pub fn is_hull(&self) -> bool {
+        self.dex.history.as_ref().is_none_or(|h| h.side_hull && !h.active)
+    }
+
     /// Whether grid column `k` needs continuous history rather than the
     /// rasterized column (for open-mesh/cylinder stocks, padded edge
     /// columns, or side turns including the budget fallback).
@@ -139,12 +146,13 @@ impl Body {
     }
 
     /// Material Z intervals at `(x, y)` in the current frame, reading
-    /// continuous history when retained.
+    /// continuous history when retained. A record-free prior (#8212)
+    /// keeps no receipts: it acts as no history, and the columns answer.
     ///
     /// # Errors
     /// Continuous history ray errors or exhausted budgets.
     pub fn continuous_spans_at(&self, x: f64, y: f64) -> Result<Vec<(f64, f64)>, String> {
-        if let Some(h) = &self.dex.history {
+        if let Some(h) = self.dex.history.as_ref().filter(|h| h.record) {
             return h.spans(x, y);
         }
         Ok(match self.dex.col(Point2::new(x, y)) {

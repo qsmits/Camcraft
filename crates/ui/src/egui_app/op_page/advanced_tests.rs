@@ -8,7 +8,7 @@ use egui_kittest::kittest::Queryable;
 
 use camcraft_app::operation::{OpType, seed_params};
 
-use crate::egui_app::op_tabs::{SEC_FEEDS, SEC_PASSES};
+use crate::egui_app::op_tabs::{SEC_FEEDS, SEC_HEIGHTS, SEC_PASSES};
 use crate::egui_app::test_harness::Harness;
 use crate::state::State;
 
@@ -42,6 +42,26 @@ fn corner_and_order_rows_of_a_pocket_wait_behind_advanced() {
     h.get_by_label(ADVANCED).click();
     h.run();
     assert!(h.query_by_label("Arc turns at corners and links").is_some());
+}
+
+#[test]
+fn the_plunge_feed_of_a_face_waits_behind_advanced() {
+    let mut h = page(OpType::Face, SEC_FEEDS);
+    assert!(h.query_by_label("Plunge feed").is_none(), "the plunge feed is folded");
+    h.get_by_label(ADVANCED).click();
+    h.run();
+    assert!(h.query_by_label("Plunge feed").is_some(), "Advanced opens it");
+}
+
+#[test]
+fn the_retract_and_the_arc_turns_of_a_contour_wait_behind_advanced() {
+    for (sec, row) in [(SEC_HEIGHTS, "Retract"), (SEC_PASSES, "Arc turns at corners")] {
+        let mut h = page(OpType::Contour, sec);
+        assert_eq!(h.query_all_by_label(row).count(), 0, "{row} is folded");
+        h.get_by_label(ADVANCED).click();
+        h.run();
+        assert!(h.query_all_by_label(row).count() > 0, "Advanced opens {row}");
+    }
 }
 
 #[test]

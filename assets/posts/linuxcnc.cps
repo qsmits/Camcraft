@@ -30,6 +30,7 @@ workOffsetIndex = true; // reads PARAM WorkOffset as the 1-based offset number (
 workOffsetMax = 9;      // LinuxCNC G-code reference: G54-G59.3 select coordinate systems 1-9
 coolantModes = true;    // reads PARAM Coolant (#112/#150)
 afterModes = true;      // reads PARAM AfterOperation (stop / optional stop) and PARAM SetupChange; a trip home is refused by name
+palletChange = true;    // reads PARAM Pallet (#5556); M60 only after a retract, and only between the two named pallets of a shuttle
 floatingTapping = true; // a floating-holder tap posts as G84 (LinuxCNC: not spindle-synchronized)
 uprightReturn = true;   // #6743: on an A machine each section lifts Z and writes its A (A0 upright) before its first X/Y traverse (indexFor); pinned by upright_after_tilt.rs
 manualToolChange = ["manual"]; // #4548: on a manual machine it writes its own stop after each T<n> M6 (manualStop)
@@ -583,6 +584,18 @@ function onParameter(name, value) {
   else if (name === "OriginY" && has(value)) orgY = Number(value);
   else if (name === "OriginZ" && has(value)) orgZ = Number(value);
   else if (name === "WcsFlip") wcsFlip = String(value || "");
+  else if (name === "Pallet") {
+    // Stated includes 0 and "0". has() would drop a name: isFinite("P1") is false.
+    // String(value || "") would drop 0.
+    if (value !== null && value !== undefined && String(value) !== "") {
+      curPallet = String(value);
+      curPalletSet = true;
+      // #8617: the last name stated before a section is the pallet that
+      // section runs on. The start note is written at that section
+      // (onSection), not here: a program may state two names before one
+      // section, and the note must name the pallet the section runs on.
+    }
+  }
 }
 
 function onSpindleSpeed() {
@@ -773,7 +786,56 @@ function unloadManual(lift) {
   loadedTool = null;
 }
 
-function onSection() { seatKnown = false; startPreamble(); }
+var curPallet = "", lastPallet = "";
+var curPalletSet = false, lastPalletSet = false, hadPalletSection = false;
+var shuttleA = "", shuttleB = ""; // the two names a two-pallet shuttle may hold
+var startPallet = "", startPalletNote = false; // #8617: the pallet the first section runs on (full name), and the note that says it
+function onSection() {
+  // M60 has no pallet number. Write it only after the retract, and only for a
+  // change between the two named pallets. Each other case is refused by name.
+  if (hadPalletSection && curPalletSet !== lastPalletSet) {
+    var from = lastPalletSet ? lastPallet : "(none)";
+    var to = curPalletSet ? curPallet : "(none)";
+    throw new Error("pallet change requested between setups (" + from + " -> " + to + "), but only some sections name a pallet");
+  }
+  if (curPalletSet && lastPalletSet && curPallet !== lastPallet) {
+    if (shuttleA === "") shuttleA = lastPallet;
+    if (curPallet !== shuttleA && curPallet !== shuttleB) {
+      if (shuttleB === "") shuttleB = curPallet;
+      else throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but a two-pallet shuttle already names " + shuttleA + " and " + shuttleB);
+    }
+    if (typeof machine === "undefined" || !machine.palletChanger) {
+      throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but the machine has no pallet changer");
+    } else if (retractMode() === "none") {
+      throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but Retract is set to None");
+    } else if (!liftZ()) {
+      throw new Error("pallet change requested between setups (" + lastPallet + " -> " + curPallet + "), but no safe Z retract is stated");
+    } else {
+      block(["M60"]);
+      loadedTool = null;
+    }
+  }
+  // #8617: the start note names the pallet to load at cycle start, once, on
+  // a pallet-changer machine, at the first section that states one. It names
+  // the pallet THIS section runs on - the last PARAM Pallet stated before it -
+  // so two stated names before one section do not mislead. Only the note is
+  // cleaned (a parenthesis would end the comment early and its other text
+  // becomes program words); startPallet keeps the full name for the end
+  // comparison in onClose.
+  if (!startPalletNote && curPalletSet && !hadPalletSection
+      && typeof machine !== "undefined" && machine.palletChanger) {
+    startPallet = curPallet;
+    startPalletNote = true;
+    note("LOAD PALLET " + clean(startPallet) + " AT CYCLE START");
+  }
+  hadPalletSection = true;
+  lastPalletSet = curPalletSet;
+  if (curPalletSet) lastPallet = curPallet;
+  curPallet = "";
+  curPalletSet = false;
+  seatKnown = false;
+  startPreamble();
+}
 function onSectionEnd() { endPreamble(); wcsFlip = ""; hopZ = null; clearZ = null; }  // #1028: the next section states its own hop
 
 // ------------------------------------------------------- the 4th axis
@@ -1726,6 +1788,18 @@ function onClose() {
   var u = endUnitsWord();
   if (u) block([u]);
   writeEndProgramLines();
-  block([optStr("programEnd", "M30") === "M2" ? "M2" : "M30"]);
+  // #8617: M30 shuttles the pallet once, M2 does not. The program must end on
+  // the pallet it started on: under M2 the machine holds the last stated
+  // pallet, under M30 the other pallet of the two-pallet shuttle. A program
+  // that ends anywhere else is refused by name, never posted silently.
+  var endWord = optStr("programEnd", "M30") === "M2" ? "M2" : "M30";
+  if (startPalletNote && hadPalletSection) {
+    var endName = lastPallet;
+    if (endWord === "M30") endName = shuttleB === "" ? "" : (lastPallet === shuttleA ? shuttleB : shuttleA);
+    if (endName !== startPallet) {
+      throw new Error("the program does not end on its first pallet: after the " + endWord + " end the machine holds " + (endName === "" ? "another pallet" : endName) + ", but its first pallet is " + startPallet + " - M30 shuttles the pallet, M2 does not");
+    }
+  }
+  block([endWord]);
   if (optBool("percentDelimiters", false)) writeln("%");
 }

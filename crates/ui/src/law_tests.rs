@@ -572,10 +572,10 @@ mod path_tests {
         let ink = crate::egui_app::colorvision::palette_of(&state.session_prefs).arrow;
         assert!(arrows.iter().all(|v| v[3..6] == ink), "every arrow wears the arrow colour");
         // One vertex pair per move minimum: every move's own segment made it.
-        assert!(lines.iter().all(|v| v[3] <= 1.0 && v[4] <= 1.0 && v[5] <= 1.0));
-        let green = lines.iter().any(|v| v[3..6] == FEED_RGB);
-        let blue = lines.iter().any(|v| v[3..6] == RAPID_RGB);
-        let red = lines.iter().any(|v| v[3..6] == PLUNGE_RGB);
+        assert!(lines.iter().all(|v| crate::viewport::ink_of(v).iter().all(|c| *c <= 1.0)));
+        let green = lines.iter().any(|v| crate::viewport::ink_of(v) == FEED_RGB);
+        let blue = lines.iter().any(|v| crate::viewport::ink_of(v) == RAPID_RGB);
+        let red = lines.iter().any(|v| crate::viewport::ink_of(v) == PLUNGE_RGB);
         assert!(green && blue && red, "feed, rapid and plunge each show: {green} {blue} {red}");
     }
 
@@ -588,7 +588,7 @@ mod path_tests {
         use camcraft_app::schema::ColorVision;
         let mut state = state_with_generated_path();
         select(&mut state, Some("Face1"));
-        let has = |state: &State, c: [f32; 3]| toolpath_lines(state).iter().any(|v| v[3..6] == c);
+        let has = |state: &State, c: [f32; 3]| toolpath_lines(state).iter().any(|v| crate::viewport::ink_of(v) == c);
         assert!(has(&state, FEED_RGB) && has(&state, PLUNGE_RGB), "Off: the house colours");
         state.pending.push_back(CommandKind::SelectColorVision(ColorVision::Deutan));
         state.drain_actions();
@@ -616,13 +616,13 @@ mod path_tests {
         let lines = toolpath_lines(&state);
         assert!(!lines.is_empty(), "the toggle draws unselected paths");
         assert!(
-            lines.iter().all(|v| v[3] < 0.5 && v[4] < 0.5 && v[5] < 0.5),
+            lines.iter().all(|v| crate::viewport::ink_of(v).iter().all(|c| *c < 0.5)),
             "everything behind the selection is dimmed"
         );
         select(&mut state, Some("Face1"));
         let bright = toolpath_lines(&state)
             .iter()
-            .any(|v| v[3..6] == FEED_RGB || v[3..6] == RAPID_RGB || v[3..6] == PLUNGE_RGB);
+            .any(|v| [FEED_RGB, RAPID_RGB, PLUNGE_RGB].contains(&crate::viewport::ink_of(v)));
         assert!(bright, "the selected one draws at full strength");
     }
 

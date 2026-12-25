@@ -283,6 +283,20 @@ mod tests {
     }
 
     #[test]
+    fn a_side_turn_past_the_exact_read_leaves_a_hull() {
+        let mut dex = Dexel::block(0.0, 0.0, 4.0, 4.0, 2.0, 1.0).expect("block");
+        dex.history = Some(std::sync::Arc::new(History::block(0.0, 0.0, 4.0, 4.0, 2.0, 1.0)));
+        let n = dex.nx * dex.ny;
+        let mut body = Body::from_parts(dex, vec![0.0; n], false).expect("body");
+        assert!(!body.is_hull(), "with its history");
+        let side = crate::stock_sim::SideTurn::from_matrix([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]], [0.0; 3]);
+        body.dex.history = body.history_through(&side.expect("a side turn"));
+        assert!(body.is_hull(), "the history rides along unread");
+        body.dex.history = None;
+        assert!(body.is_hull(), "no history");
+    }
+
+    #[test]
     fn blank_xy_is_refused_when_the_history_frame_is_not_the_identity() {
         let hist = History::block(0.8, 0.0, 3.2, 2.0, 2.0, 1.0);
         let grid = || {

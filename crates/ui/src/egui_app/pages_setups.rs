@@ -13,27 +13,6 @@ use super::*;
 pub(super) fn setups_page(ui: &mut Ui, state: &mut State) {
     let names = camcraft_app::setup::names(&state.world);
     let active = camcraft_app::setup::active(&state.world);
-    if names.is_empty() {
-        ui.label(
-            "No setups in this document: the one global stock and the \
-             G54 WCS act as the first setup.",
-        );
-        ui.add_space(6.0);
-        if ui.button("Create first setup").clicked() {
-            state.pending.push_back(CommandKind::CreateSetup {
-                name: None,
-                datum_from: None,
-            });
-        }
-        super::super::guided_setup::entry(ui, state);
-        ui.separator();
-        // Workholding and the tool list of the implicit first setup live
-        // under its Fixtures and Tool list nodes in the browser (#1197),
-        // the same place as in a document with setups.
-        ui.label(super::super::setup_pages::WORKHOLDING_POINTER);
-        sheet_footer(ui, state);
-        return;
-    }
     for name in &names {
         let is_active = active.as_deref() == Some(name.as_str());
         ui.horizontal(|ui| {
@@ -46,7 +25,13 @@ pub(super) fn setups_page(ui: &mut Ui, state: &mut State) {
                 ui.label("(active)");
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("Delete").clicked() {
+                let only = state.only_setup_refusal(name);
+                let delete = ui.add_enabled(only.is_none(), egui::Button::new("Delete").small());
+                let delete = match &only {
+                    Some(why) => delete.on_disabled_hover_text(why),
+                    None => delete,
+                };
+                if delete.clicked() {
                     state
                         .pending
                         .push_back(CommandKind::DeleteSetup(name.clone()));
@@ -81,15 +66,7 @@ pub(super) fn setups_page(ui: &mut Ui, state: &mut State) {
     ui.horizontal(|ui| {
         ui.checkbox(&mut state.setups_ui.datum, "Carry stock and WCS over");
         if ui.button("New setup").clicked() {
-            let datum_from = if state.setups_ui.datum {
-                active.clone()
-            } else {
-                None
-            };
-            state.pending.push_back(CommandKind::CreateSetup {
-                name: None,
-                datum_from,
-            });
+            state.pending.push_back(CommandKind::AddSetup { carry: state.setups_ui.datum });
             state.setups_ui.datum = false;
         }
     });

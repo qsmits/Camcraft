@@ -168,8 +168,31 @@ pub fn post_per_op_for_post_with_options(
     cps: &str,
     extra: Option<&BTreeMap<String, OptionValue>>,
 ) -> Result<Vec<PostedFile>, String> {
+    Ok(per_op_for_post(world, dir, program, post, cps, extra)?)
+}
+
+/// [`post_per_op_for_post_with_options`] with the findings of a refusal (#5859).
+pub(super) fn per_op_for_post(
+    world: &World,
+    dir: &Path,
+    program: &str,
+    post: &PostRef,
+    cps: &str,
+    extra: Option<&BTreeMap<String, OptionValue>>,
+) -> Result<Vec<PostedFile>, Refusal> {
     let script = |_: &str| Some((Some(super::post_ref_label(post)), cps.to_owned()));
-    Ok(post_per_op_with(world, (dir, PerOpMode::Write), program, ScriptPost::Explicit(post), extra, script)?)
+    post_per_op_with(world, (dir, PerOpMode::Write), program, ScriptPost::Explicit(post), extra, script)
+}
+
+/// A native job is one directory, not one file for each operation.
+pub(super) const NATIVE: &str = "Choose One program to create an Agie Wire EDM job directory";
+
+/// #3012: a by-part pattern folder posts an operation in several sections;
+/// one file per operation cannot hold that order. `verify` asks here too (#8606).
+pub(super) fn repeated<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    let mut seen = std::collections::HashSet::new();
+    let dup = names.into_iter().find(|n| !seen.insert(*n))?;
+    Some(format!("{dup}: a by-part pattern folder posts it once per copy - post one program, or set the folder to by tool"))
 }
 
 /// The per-op post with each op's script chosen by its effective setup
@@ -191,19 +214,10 @@ fn post_per_op_with(
     // #8435: validate stream inputs before the gate, but build each
     // operation's record stream only after the gate passes so all
     // operations' streams are never held during stock simulation.
-    let prepared = prepare_streams(world, true)?;
+    let prepared = prepare_streams(world, true).map_err(|why| Refusal::of_walk(world, why))?;
     let units = prepared.units();
-    // #3012: a by-part pattern folder posts an operation in several
-    // sections; one file per operation cannot hold that order.
-    if let Some(dup) = units
-        .iter()
-        .enumerate()
-        .find_map(|(i, u)| units[..i].iter().find(|m| m.name == u.name).map(|m| m.name.as_str()))
-    {
-        return Err(format!(
-            "{dup}: a by-part pattern folder posts it once per copy - post one program, or set the folder to by tool"
-        )
-        .into());
+    if let Some(why) = repeated(units.iter().map(|u| u.name.as_str())) {
+        return Err(why.into());
     }
     // Each op's setup and script, resolved once - and the lathe door
     // (#1190) before anything else is judged: a turning dialect opens
@@ -223,7 +237,7 @@ fn post_per_op_with(
             ScriptPost::Anonymous => false,
         };
         if native {
-            return Err("Choose One program to create an Agie Wire EDM job directory".into());
+            return Err(NATIVE.into());
         }
         let (label, cps) = script(&effective).ok_or_else(|| format!("{name}: no post resolved for its setup"))?;
         crate::lathe_voice::at_post(world, [name.as_str()], &cps, label.as_deref())?;
@@ -255,7 +269,7 @@ fn post_per_op_with(
     }));
     report.add_first(crate::posting::GateProblemKind::PostServes, unserved);
     if !report.problems.is_empty() {
-        return Err(format!("post blocked - {}", report.problems.join("; ")).into());
+        return Err(Refusal::by_gate("post blocked", &report));
     }
     // #5769: each op's first traverse is judged in the order of the
     // script that writes its file. Build and drop one stream per op.
@@ -267,6 +281,7 @@ fn post_per_op_with(
         let name = &unit.name;
         let records = prepared.build_unit(world, unit, &script_text)?;
         let index = k + 1;
+        camcraft_post::watch::enter(camcraft_post::watch::Stage::File { at: index, of: units.len() })?; // #7054
         let setups = [setup.clone().unwrap_or_default()];
         let id = super::document_program_id_for_op(world, index, &setups, Some(name))?;
         let ext = engine::extension_of(&cps).map_err(|e| format!("post engine: {}", e.shown()))?;
@@ -290,7 +305,7 @@ fn post_per_op_with(
         let out = engine::run_program_with(&cps, &mch, &records, &options, &id)
             .map_err(|e| format!("{name}: post engine: {}", e.shown()))?;
         if out.swallowed > 0 {
-            return Err(crate::post_refusal_groups::block_swallowed(name, &out).into());
+            return Err(Refusal::by_swallowed(name, &out));
         }
         if !out.warnings.is_empty() {
             return Err(Refusal::by_warnings(name, &out, String::new()));
@@ -298,7 +313,7 @@ fn post_per_op_with(
         let line_pos = viewer_map(&records, &out);
         let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &setups, post_ref.as_ref(), Some(&cps));
         let mismatch = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps);
-        let (warnings, warning_kinds) = super::gate_kind::posted_warnings(mismatch, out.notices, bake, crate::chip_pair::warning_texts(world, Some(std::slice::from_ref(name))), crate::seat_check::said(world, &setups), crate::fixture_clearance::warnings_for_setups(world, &setups));
+        let (warnings, warning_kinds) = super::gate_kind::posted_warnings(mismatch, out.notices, bake, crate::chip_pair::warning_texts(world, Some(std::slice::from_ref(name))), crate::seat_check::said(world, &setups), crate::fixture_clearance::warnings_for_setups(world, &setups), crate::tool_body::drill_chuck::texts(world, Some(std::slice::from_ref(name))));
         files.push(PostedFile {
             path: dir.join(format!("{}.{ext}", file_stem(program, index, name))),
             op: name.clone(),

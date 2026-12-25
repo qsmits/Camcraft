@@ -151,3 +151,22 @@ fn stock_chain_box_strip_tolerance_pins_span_and_gap() {
         }
     }
 }
+
+#[test]
+fn a_same_setup_rest_mask_keeps_no_cut_records() {
+    stock_sim::with_carry_engine(Backend::Column, || {
+        let world = blank();
+        add_op(&world, 0, ToolKind::EndMill, TOOL_RADIUS, vec![pass(-1.0, 0.5), pass(0.0, 0.5)]);
+        add_op(&world, 1, ToolKind::EndMill, TOOL_RADIUS, vec![]);
+        let name = op_name(1);
+        let mask = prior_state(&world, &name, None, TOOL_RADIUS).unwrap().grid.expect("a cutting op ahead gives a mask");
+        // #8212: the mask is a same-setup prior. Its tiles carry the
+        // result of each cut ahead; the receipts of those cuts have no
+        // reader and are dropped. The batch reading of the same world
+        // keeps them, so its charge is strictly the larger. The two
+        // passes are not a box strip, so no box cap strips either grid.
+        let (batched, _) = batch(&world, &name, TOOL_RADIUS, false);
+        assert!(mask.prior_cache_bytes() < batched.prior_cache_bytes(),
+            "the rest mask kept cut records");
+    });
+}

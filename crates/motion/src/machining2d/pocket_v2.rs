@@ -185,13 +185,39 @@ fn steps(plan: &PocketPlan, clearing: &KernelRegion, heights: Heights, choice: &
     geometry(Plan::new(steps))
 }
 
-/// The V2 path of a 2D Pocket of `walls` (one outline with no island):
-/// for each level a helix, the offset rings from the inside out and the
-/// finish laps; between levels the tool goes to the clearance plane. The
-/// top of the stock must not stand above Top of Part: the caller checks it.
+/// The V2 path of a 2D Pocket of `walls`: each pocket outline is a piece
+/// with its own entry (#7791). The top of the stock must not stand above Top
+/// of Part: the caller checks it.
 pub fn pocket_v2(p: &PocketParams, walls: &Region, corner_relief: &CornerRelief) -> Result<Toolpath, GenError> {
     p.validate()?;
     supported(p, corner_relief)?;
+    let mut paths = Vec::new();
+    for piece in pieces::of(walls)? {
+        paths.push(if piece.loops().len() > 1 { with_islands(p, &piece)? } else { one_pocket(p, &piece)? });
+    }
+    pieces::joined(paths, p.clearance_z)
+}
+
+/// The path of one outline with islands (`islands`), on the walls moved in by
+/// the stock to leave. The move may close no passage: neither an island nor a
+/// part of the pocket is lost without a word.
+fn with_islands(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenError> {
+    kind_of(p, walls)?;
+    if p.stock_to_leave <= 0.0 {
+        return islands::pocket(p, walls);
+    }
+    let left = geometry(walls.offset(-p.stock_to_leave))?;
+    let outer = left.loops().iter().filter(|l| l.area() > 0.0).count();
+    if outer != 1 || left.loops().len() != walls.loops().len() {
+        return Err(refuse("does not plan a pocket where the stock to leave closes a passage between an island and a wall: lower the stock to leave"));
+    }
+    islands::pocket(p, &left)
+}
+
+/// The path of one outline with no island: for each level a helix, the
+/// offset rings from the inside out and the finish laps; between levels the
+/// tool goes to the clearance plane.
+fn one_pocket(p: &PocketParams, walls: &Region) -> Result<Toolpath, GenError> {
     one_outline(walls)?;
     // #7793: the stock to leave is planned on the walls moved in by it; the
     // recipe keeps the tool disc off those walls. The guards read the walls
@@ -272,9 +298,23 @@ fn one_outline(walls: &Region) -> Result<(), GenError> {
     Ok(())
 }
 
+#[path = "pocket_v2_islands.rs"]
+mod islands;
+#[path = "pocket_v2_islands_check.rs"]
+mod islands_check;
+#[path = "pocket_v2_islands_line.rs"]
+mod islands_line;
 #[path = "pocket_v2_links.rs"]
 mod links;
+#[path = "pocket_v2_pieces.rs"]
+mod pieces;
 
 #[cfg(test)]
 #[path = "pocket_v2_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "pocket_v2_pieces_tests.rs"]
+mod pieces_tests;
+#[cfg(test)]
+#[path = "pocket_v2_islands_tests.rs"]
+mod islands_tests;

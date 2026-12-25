@@ -88,6 +88,7 @@ fn a_vise_at_the_raw_block_has_a_row_that_seats_it_and_the_check_does_not_pass()
     let fix = Fix::SeatFixture(name.clone());
     let row = rows::collect(&st).into_iter().find(|r| r.fix == fix).expect("the row");
     assert!(row.level == Level::Failed && row.cause.contains("2.000 mm up"), "{row:?}");
+    assert!(row.say.stops, "the post refuses a hold of the seat, so the count says it stops the post: {row:?}");
     let (verdict, cause) = fixture_verdict(&st);
     assert!(verdict == Verdict::Failed && cause.contains(&name), "{cause}");
     assert_eq!(z(&st, &name), -2.0, "nothing moves before the button");

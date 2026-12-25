@@ -68,6 +68,7 @@ mod program;
 mod tool_change;
 mod tool_number;
 mod manual_load;
+mod pallet;
 pub mod trunnion_config;
 mod trunnion_dogleg;
 mod trunnion_frame;

@@ -25,7 +25,8 @@ pub(crate) struct Mark {
 }
 
 /// The rows of the tab pages that a changed field names.
-const ROWS: [(&str, &str, usize); 7] = [
+const ROWS: [(&str, &str, usize); 8] = [
+    ("floor_stock", "Floor stock", SEC_HEIGHTS),
     ("side", "Side", SEC_GEO),
     ("stepdown", GenError::STEPDOWN_FIELD, SEC_HEIGHTS),
     ("stepover", "Stepover", SEC_PASSES),
@@ -36,10 +37,11 @@ const ROWS: [(&str, &str, usize); 7] = [
 ];
 
 /// The rows of the heights carry these keys on every page.
-const HEIGHTS: [(&str, &str); 4] = [
+const HEIGHTS: [(&str, &str); 5] = [
     ("clearance_z", GenError::CLEARANCE_FIELD),
     ("retract_z", GenError::RETRACT_FIELD),
     ("top_z", field_mark::TOP),
+    ("cut_z", field_mark::CUT),
     ("bottom_z", GenError::BOTTOM_FIELD),
 ];
 

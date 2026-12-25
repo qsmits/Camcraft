@@ -80,6 +80,7 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         | Warning::UndercutLift { at }
         | Warning::StrategyFallback { at, .. }
         | Warning::FluteShort { at, .. }
+        | Warning::RampTooSteep { at, .. }
         | Warning::EntryNotRecommended { at, .. }
         | Warning::EntryStandIn { at, .. }
         | Warning::PlungeIntoStock { at }

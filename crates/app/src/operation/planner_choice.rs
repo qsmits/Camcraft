@@ -47,7 +47,7 @@ pub fn set_planner_choice(world: &World, v2: bool) {
 /// The kinds of `PHASE1_KINDS` that the V2 planner plans (#8181). Each
 /// other one is refused by name under V2 and keeps its v1 path current. A
 /// unit test in `generate::v2` holds it equal to the kinds with a V2 arm.
-pub const V2_PLANNED: [OpType; 3] = [OpType::Contour, OpType::Pocket, OpType::Adaptive2D];
+pub const V2_PLANNED: [OpType; 6] = [OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::TrochoidalSlot, OpType::Face];
 /// The note of a V2 path (#7774). The post refuses an operation whose path
 /// holds it, until the switch PR of the kind (**Path kernel on main**).
 pub const V2_EXPERIMENTAL: &str = "experimental (DEBUGGING V2 PATHS):";
@@ -90,15 +90,16 @@ impl Planner {
 
     /// The V2 planner plans `params` on this planner (#8181): the engine is
     /// V2, the kind is in [`V2_PLANNED`], and V2 does not refuse a setting
-    /// of a 2D Pocket by itself (#7786): the V2 Contour needs a roughing with
-    /// stock to leave, which only v1 plans. The stamp digests it, so a path
-    /// of the other planner reads Stale after a change of the choice.
+    /// of a 2D Pocket by itself (#7786, for example conventional milling,
+    /// #7795, which only v1 plans). The stamp digests it, so a path of the
+    /// other planner reads Stale after a change of the choice.
     #[must_use]
     pub fn plans_v2(self, params: &super::OpParams) -> bool {
         let kind = params.kind();
         self.engine() == PlannerEngine::New
             && V2_PLANNED.contains(&kind)
-            && (!matches!(kind, OpType::Pocket | OpType::Adaptive2D) || super::generate::v2::pocket::settings_planned(params))
+            && (!matches!(kind, OpType::Pocket | OpType::Adaptive2D | OpType::Offset2D) || super::generate::v2::pocket::settings_planned(params))
+            && (kind != OpType::TrochoidalSlot || super::generate::v2::trochoid::settings_planned(params))
     }
 
     /// The named refusal of `kind` under this planner. It names what

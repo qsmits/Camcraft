@@ -66,6 +66,35 @@ fn a_turn_past_the_pole_is_cut_there_and_its_letters_keep_the_circle() {
     }
 }
 
+/// A bar tilted about Y still turns through the pole, but its ends read
+/// `B` = the tilt, not exactly 0 or 180: a cut pose too near the pole
+/// reads `B` off by float noise there, its pieces leave the circle, and
+/// the turn was refused as a `B` wrap (#8554, the twin of #8171's pin).
+/// Each turn is cut, and keeps the circle.
+#[test]
+fn a_turn_past_the_pole_of_a_bar_tilted_about_y_is_cut_there() {
+    let mut wrong = Vec::new();
+    for tilt in [2.0, 7.0, 20.0, -12.0] {
+        let (s, c) = ((tilt * DEG).sin(), (tilt * DEG).cos());
+        let tilted = move |d: f64| {
+            let p = about_x(d);
+            [p[0] * c + p[2] * s, p[1], p[2] * c - p[0] * s]
+        };
+        // Short turns and the long ones (to 170 degrees), where the cut
+        // pose's `B` noise weighs the most.
+        for (d0, d1, pieces) in [(-7.5, 7.5, 4), (187.5, 172.5, 4), (-5.0, 10.0, 4), (187.5, 180.0, 3), (-20.0, 20.0, 4), (-45.0, 45.0, 4), (-85.0, 85.0, 4), (260.0, 100.0, 4)] {
+            let moves = turn(d0, d1, tilted);
+            assert!(off_circle(&moves) > 0.05, "{tilt} deg, {d0} -> {d1}: the letters leave the circle uncut");
+            match walk_letters("Rotary Flow", moves) {
+                Ok(out) if out.len() == pieces && off_circle(&out) < 1e-7 => {}
+                Ok(out) => wrong.push(format!("{tilt} deg, {d0} -> {d1}: {} moves, {} rad off", out.len(), off_circle(&out))),
+                Err(e) => wrong.push(format!("{tilt} deg, {d0} -> {d1}: {e}")),
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} of 32 turns are not cut at the pole:\n{}", wrong.len(), wrong.join("\n"));
+}
+
 #[test]
 fn a_turn_the_letters_follow_is_left_whole() {
     for (d0, d1) in [(172.5, 180.0), (7.5, 0.0), (-82.5, -90.0), (90.0, 97.5)] {
@@ -95,9 +124,12 @@ fn each_piece_ends_its_tip_and_its_pose_at_one_share_of_the_turn() {
         assert_eq!(out.len(), 4, "{d0} -> {d1}: {out:#?}");
         let line = m.to - m.from;
         for p in &out[1..] {
+            // The pose stops SHORT before (after) the pole where the tip
+            // stands on it: a share of SHORT / t between them, no more.
             let tip = (p.to - m.from).dot(line) / line.dot(line);
             let pose = angle(a, p3(p.axis.unwrap())) / angle(a, b);
-            assert!((tip - pose).abs() < 1e-9, "{d0} -> {d1}: the tip ends at {tip}, the pose at {pose}: {p:?}");
+            let slack = SHORT / angle(a, b) + 1e-12;
+            assert!((tip - pose).abs() < slack, "{d0} -> {d1}: the tip ends at {tip}, the pose at {pose}: {p:?}");
         }
         let pole = (0.0 - d0) / (d1 - d0);
         let pole = if d0 > 90.0 { (180.0 - d0) / (d1 - d0) } else { pole };

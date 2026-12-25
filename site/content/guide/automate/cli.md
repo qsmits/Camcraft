@@ -110,7 +110,8 @@ USAGE:
     camcraft-cli version
 ...
 A clean run prints its logs, then the last verb's JSON answer on
-stdout; refusals print on stderr. Exit: 0 stood, 1 refused, 2 usage.
+stdout; refusals print on stderr. A refused post also prints its
+findings as one JSON line on stdout. Exit: 0 stood, 1 refused, 2 usage.
 $ echo $?
 2
 ```
@@ -223,8 +224,8 @@ mode `"add"`, `"update"` or `"replace"`, optional `holders`, optional
 `format` (`"auto"`, `"camtools"`, `"pathpilot"` or `"hurco"`), and
 optional `units` (`"mm"` or `"inch"`). `exportTools` also takes optional
 `format` and `units` (or detects PathPilot `.csv` and Hurco `.TCM` from
-the path extension). Its result has `warnings`: each tool that a Hurco
-`.TCM` file leaves the gauge length out for.
+the path extension). A Hurco `.TCM` export refuses a tool whose holder
+states no gauge length (export such a tool to `.camtools`).
 Read [Tools and tool libraries](@/guide/set-up/tools.md) before replacing a
 library. That page explains the supported formats, tool numbers and
 import refusals. Export a copy before a replacement when you need to
@@ -267,7 +268,17 @@ the file with `cam.save(null, { overwrite: true })`.
 | 3 | `--ui` only: no running window answered (or link files are stale or unproved); nothing ran | live-window lane |
 | 4 | `--ui` only: the window is busy with another call; nothing ran | live-window lane |
 
-Refusals print on stderr, and a refused post writes no file.
+Refusals print on stderr, and a refused post writes no file. When the program
+gate or a warning refuses the post, stdout also gets one JSON line:
+`reason` (the text on stderr) and `findings`. Each finding has `op`, `move`,
+`kind`, `message` and `blocks_post`, as the `verify` tool gives them; a gate
+problem also has `gate_kind`. `kind` is `null` for a text of the post script.
+A refusal with only a text, such as the ones below, prints no JSON.
+
+With `-o`, the JSON answer of `process` has `post_findings`: the warnings of
+the post that was written, which block nothing. In a job script, `cam.post`
+returns them as `findings`, and the error of a refused `cam.post` has
+`findings` too.
 
 ```sh
 # posting a document with no operations (scratch/refuse.js: import box.step, then cam.post)

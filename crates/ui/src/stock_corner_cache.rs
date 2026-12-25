@@ -30,6 +30,7 @@ struct Slot {
     stamp: Stamp,
     by_setup: HashMap<String, Read>,
     off_lines: HashMap<String, Option<String>>,
+    origin_words: HashMap<(String, [u64; 3], u8), String>,
     computes: u64,
 }
 
@@ -46,6 +47,7 @@ impl Default for CornerCache {
                 stamp: Stamp { identity: u64::MAX, top: Some(u64::MAX), docs: u64::MAX },
                 by_setup: HashMap::new(),
                 off_lines: HashMap::new(),
+                origin_words: HashMap::new(),
                 computes: 0,
             }),
         }
@@ -91,11 +93,51 @@ pub(crate) fn read(state: &State, setup: Option<&str>) -> Read {
     if slot.stamp != stamp {
         slot.by_setup.clear();
         slot.off_lines.clear();
+        slot.origin_words.clear();
         slot.stamp = stamp;
     }
     slot.computes += 1;
     slot.by_setup.insert(key, found.clone());
     found
+}
+
+/// The cached `origin_words` line for `setup` (`None`: active) and `pos`,
+/// so still frames of the Work zero header do not call `held_stock::rough`
+/// through `has_material` on every frame (#8577).
+#[must_use]
+pub(crate) fn origin_words(
+    state: &State,
+    setup: Option<&str>,
+    unit: camcraft_app::geometry::units::Unit,
+    len: &dyn Fn(f64) -> String,
+) -> String {
+    let key = camcraft_app::setup::effective(&state.world, setup)
+        .unwrap_or_else(|| setup.unwrap_or("").to_owned());
+    let pos = camcraft_app::setup::wcs_entity(&state.world, setup)
+        .and_then(|e| camcraft_app::model::transform_of(&state.world, &e))
+        .map_or([0.0_f64; 3], |l| [l.pos.x, l.pos.y, l.pos.z]);
+    let wkey = (key.clone(), pos.map(f64::to_bits), unit as u8);
+    let stamp = stamp_of(state);
+    {
+        let slot = state.stock_corners.lock_slot();
+        if slot.stamp == stamp
+            && let Some(cached) = slot.origin_words.get(&wkey)
+        {
+            return cached.clone();
+        }
+    }
+    let found = read(state, setup);
+    let words = camcraft_app::setup_origin::origin_words_with(&state.world, setup, &found, len);
+    let mut slot = state.stock_corners.lock_slot();
+    if slot.stamp != stamp {
+        slot.by_setup.clear();
+        slot.off_lines.clear();
+        slot.origin_words.clear();
+        slot.stamp = stamp;
+    }
+    slot.computes += 1;
+    slot.origin_words.insert(wkey, words.clone());
+    words
 }
 
 /// The cached Issues row cause for `name`'s stored work zero, computed once
@@ -117,6 +159,7 @@ pub(crate) fn off_line(state: &State, name: &str) -> Option<String> {
     if slot.stamp != stamp {
         slot.by_setup.clear();
         slot.off_lines.clear();
+        slot.origin_words.clear();
         slot.stamp = stamp;
     }
     slot.off_lines.insert(name.to_owned(), cause.clone());
@@ -199,6 +242,11 @@ mod tests {
         assert_eq!(super::computes(&state), n, "a still frame computes nothing");
         assert_eq!(first.min.z, second.min.z);
         assert_eq!(first.max.z, second.max.z);
+        let u = state.units();
+        let _ = super::origin_words(&state, None, u, &|v| camcraft_app::units::len(v, u, 2));
+        let nw = super::computes(&state);
+        let _ = super::origin_words(&state, None, u, &|v| camcraft_app::units::len(v, u, 2));
+        assert_eq!(super::computes(&state), nw, "a still origin_words read computes nothing");
     }
 
     /// Replacing the stock is a new input. The history step moves and

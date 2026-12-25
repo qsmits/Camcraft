@@ -6,6 +6,9 @@
 
 use super::*;
 
+#[path = "sheet_block.rs"]
+mod sheet_block;
+
 /// #7859: the same class one hop earlier - a `FromPrevious` setup that still
 /// holds an unused saved stock block must not read its own block for its
 /// heights: the sim ignores that block, so the carried origin box is the

@@ -7,7 +7,7 @@
 //! centre of a picked circular edge). Every change is a command:
 //! `SetWcs` for the fields, turns and box points, `SetWcsCircle` for the
 //! circle centre (the app's shared `pick::circle_centre` reads the
-//! circle) - the page only drafts and queues. `SetWcsFlip` for a flip.
+//! circle). A committed field queues `SetWcs` (`setup_commit`). `SetWcsFlip` for a flip.
 //!
 //! Provenance: behaviour specced from published CAM setup practice; the
 //! layout is our own over the `layout` form helpers; no vendor material.
@@ -90,6 +90,7 @@ pub(super) fn wcs_page(ui: &mut Ui, state: &mut State) {
         );
     }
     super::wcs_footer::bake_yaw_warning(ui, state, active.as_deref());
+    super::wcs_lathe_zero::proposal_row(ui, state, u, active.as_deref());
     group(ui, "Origin and orientation", None, |ui| origin_fields(ui, state, u, is_mill));
     group(ui, "Quarter turns", None, |ui| quarter_turns(ui, state, is_mill));
     group(ui, "Anchor on", None, |ui| anchor_section(ui, state));
@@ -98,7 +99,7 @@ pub(super) fn wcs_page(ui: &mut Ui, state: &mut State) {
 
 /// Label | field rows, one grid so the fields share one column.
 fn origin_fields(ui: &mut Ui, state: &mut State, u: Unit, is_mill: bool) {
-    let w = &mut state.wcs_ui;
+    let w = &mut state.wcs_ui; let was = [w.x, w.y, w.z, w.roll_deg, w.pitch_deg, w.yaw_deg].map(f64::to_bits);
     prop_grid(ui, "wcs_origin_grid", |ui| {
         for (label, v) in [("X origin", &mut w.x), ("Y origin", &mut w.y), ("Z origin", &mut w.z)] {
             grid_row(ui, label, |ui| num(ui, u, v));
@@ -116,6 +117,7 @@ fn origin_fields(ui: &mut Ui, state: &mut State, u: Unit, is_mill: bool) {
             });
         }
     });
+    w.edited |= [w.x, w.y, w.z, w.roll_deg, w.pitch_deg, w.yaw_deg].map(f64::to_bits) != was; // `setup_commit` lands it
     if is_mill {
         ui.label(RichText::new(MILL_TILT_HINT).small().weak());
     }
@@ -175,8 +177,6 @@ fn quarter_turns(ui: &mut Ui, state: &mut State, is_mill: bool) {
         }
     }
     flip_row(ui, state, size3);
-    // #870: typed values apply from the footer's one "Set origin"
-    // button (wcs_footer), so Level has the row to itself.
     let size1 = Vec2::new(cell_w(ui, avail, 1), BUTTON_H);
     if even_row(ui, &["Level"], size1).is_some() {
         state.wcs_ui.roll_deg = 0.0;
@@ -255,9 +255,17 @@ fn anchor_section(ui: &mut Ui, state: &mut State) {
     }
 }
 
+fn missing_anchor_text(state: &State) -> String {
+    let active = setup::active(&state.world);
+    match crate::stock_corner_cache::read(state, active.as_deref()) {
+        camcraft_app::stock_corner::Read::Unknown(why) => why,
+        _ => "Import a model or set stock to anchor the origin on a point.".to_owned(),
+    }
+}
+
 fn box_anchor(ui: &mut Ui, state: &mut State) {
     let Some((_, what)) = interact::anchor_reference(state) else {
-        ui.label("Import a model or set stock to anchor the origin on a point.");
+        ui.label(missing_anchor_text(state));
         return;
     };
     let chosen = SOURCES[state.wcs_ui.anchor_source.min(1)];

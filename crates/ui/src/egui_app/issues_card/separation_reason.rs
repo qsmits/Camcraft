@@ -65,6 +65,7 @@ pub(crate) fn gap(state: &State) -> Option<Arc<IssueRow>> {
             cause: g.cause,
             fix: Fix::SetSeparation(g.setup),
             op: None,
+            say: Default::default(),
         })
     });
     *slot = Some((inputs, g.clone()));

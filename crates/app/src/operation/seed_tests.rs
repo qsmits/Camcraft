@@ -65,3 +65,109 @@ fn a_tool_radius_under_the_snap_takes_the_tool_radius() {
     seed_helix_for_tool(&mut p, 10.0);
     assert_eq!(helix_of(&p), Some(2.0));
 }
+
+fn stepover_of(p: &OpParams) -> Option<f64> {
+    match p {
+        OpParams::Pocket { stepover, .. }
+        | OpParams::Pocket3D { stepover, .. }
+        | OpParams::RotaryOffset { stepover, .. }
+        | OpParams::MultiAxisRough { stepover, .. } => Some(*stepover),
+        _ => None,
+    }
+}
+
+/// #8798: a new 3D Pocket, Rotary Offset or Multi-Axis Rough starts with a
+/// stepover at or below the row limit of its tool, for every catalog tool
+/// that the kind accepts, without changing larger tools.
+#[test]
+fn seeded_stepover_is_never_refused_for_any_accepted_catalog_tool() {
+    let world = crate::world::new_world();
+    let tools = catalog();
+    let kinds = [OpType::Pocket3D, OpType::RotaryOffset, OpType::MultiAxisRough];
+    let mut failures = Vec::new();
+    for kind in kinds {
+        let info = &KindInfo::ALL[kind.ordinal()];
+        let accepted: Vec<_> = tools.iter().filter(|(_, t)| info.tool_kinds.contains(&t.kind)).collect();
+        assert!(!accepted.is_empty(), "{kind:?} accepts no catalog tool");
+        for must_cover in ["Router ball nose 3 mm", "Router ball nose 1/8 in", "BN-0300"] {
+            assert!(
+                accepted.iter().any(|(n, _)| *n == must_cover),
+                "{kind:?} did not include {must_cover}"
+            );
+        }
+        for (name, tool) in accepted {
+            let mut params = seed_params(kind.ordinal());
+            seed_for_tool(&world, &mut params, tool);
+            let step = stepover_of(&params).expect("spaced roughing kind has a stepover");
+            if !(step.is_finite() && step > 0.0 && step <= tool.diameter) {
+                failures.push(format!("{kind:?} + {name} (d={}): stepover {step} outside (0, {}]", tool.diameter, tool.diameter));
+            }
+            if let Err(err) = super::super::waterline_reach::check(tool, &params) {
+                failures.push(format!("{kind:?} + {name}: {err}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "seeded stepover refused:\n{}", failures.join("\n"));
+
+    // Larger tools keep the 3.0 mm default stepover unchanged; small balls
+    // clamp to their row limit (1.8 mm for 3 mm, 1.905 mm for 1/8 in).
+    for (kind, name, want) in [
+        (OpType::Pocket3D, "EM-0600-4FL", 3.0),
+        (OpType::Pocket3D, "BN-0600", 3.0),
+        (OpType::RotaryOffset, "BN-0600", 3.0),
+        (OpType::MultiAxisRough, "BN-0600", 3.0),
+        // A 3D Pocket starts at half the diameter, under that limit.
+        (OpType::Pocket3D, "Router ball nose 3 mm", 1.5),
+        (OpType::RotaryOffset, "Router ball nose 3 mm", 1.8),
+        (OpType::MultiAxisRough, "Router ball nose 3 mm", 1.8),
+        (OpType::Pocket3D, "Router ball nose 1/8 in", 1.588),
+        (OpType::RotaryOffset, "Router ball nose 1/8 in", 1.905),
+        (OpType::MultiAxisRough, "Router ball nose 1/8 in", 1.905),
+    ] {
+        let tool = tools.iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
+        let mut params = seed_params(kind.ordinal());
+        seed_for_tool(&world, &mut params, tool);
+        assert_eq!(stepover_of(&params), Some(want), "{kind:?} + {name} stepover");
+    }
+}
+
+/// The tool's own numbers never go over what its tip clears (#8540, #8798):
+/// a new 2D or 3D Pocket generates with each catalog tool of its kinds, and
+/// with a ball, a bull nose and a body with a lead angle.
+#[test]
+fn the_numbers_of_the_tool_stay_inside_the_reach_of_its_tip() {
+    let world = crate::world::new_world();
+    let tools = catalog();
+    let of = |name: &str| tools.iter().find(|(n, _)| *n == name).map(|(_, t)| t.clone()).expect("catalog tool");
+    let mut bull = of("EM-0600-4FL");
+    (bull.kind, bull.corner_r) = (crate::tools::ToolKind::BullNose, 1.5);
+    let mut lead = bull.clone();
+    lead.diameter = 42.0;
+    let facts = camcraft_tools::milling_cutter::IndexableFacts {
+        nominal_diameter: 30.0,
+        max_diameter: 42.0,
+        diameter_basis: camcraft_tools::milling_cutter::DiameterBasis::Max,
+        lead_angle_deg: Some(45.0),
+        apmx: 6.0,
+        max_ramp_angle_deg: None,
+        insert_grade: None,
+        body_material: None,
+        occupied_seats: 3,
+        engaged_edges_per_insert: 1,
+    };
+    lead.corner_r = 12.0;
+    lead.indexable = Some(facts);
+    let mut all: Vec<(String, crate::tools::Tool)> = tools.iter().map(|(n, t)| ((*n).to_owned(), t.clone())).collect();
+    all.extend([("a bull nose".to_owned(), bull), ("a lead angle".to_owned(), lead)]);
+    for kind in [OpType::Pocket, OpType::Pocket3D] {
+        for (name, tool) in all.iter().filter(|(_, t)| KindInfo::ALL[kind.ordinal()].tool_kinds.contains(&t.kind)) {
+            let mut params = seed_params(kind.ordinal());
+            seed_for_tool(&world, &mut params, tool);
+            let step = stepover_of(&params).expect("a stepover");
+            assert!(step > 0.0 && step <= 0.5 * tool.diameter + 1e-3, "{kind:?} + {name}: {step}");
+            if let Err(why) = super::super::waterline_reach::check(tool, &params) {
+                panic!("{kind:?} + {name}: {why}");
+            }
+        }
+    }
+}

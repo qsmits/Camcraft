@@ -20,7 +20,7 @@ use egui_kittest::kittest::NodeT;
 
 const LABEL: &str = crate::egui_app::settings_moved::IMPORT_HOLDERS;
 const LINK: &str = crate::egui_app::settings_moved::LINK_HOLDERS;
-const IMPORT: &str = crate::egui_app::tool_library_dialog::list_header::IMPORT;
+const IMPORT: &str = crate::egui_app::tool_library_dialog::item_actions::IMPORT;
 const TOOL: &str = "Lib6";
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {

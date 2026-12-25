@@ -171,6 +171,21 @@ fn a_stock_as_thick_as_the_checks_cell_is_known() {
 }
 
 #[test]
+fn rounding_in_stock_thickness_still_reports_at_most_a_cell_thick() {
+    for (name, zlo, zhi, cell) in [
+        ("play-round-09.nc", 0.45_f64, 1.35_f64, 0.9_f64),
+        ("play-round-18.nc", 0.9_f64, 2.7_f64, 1.8_f64),
+    ] {
+        let mut a = args(&tmp(name, &program("")), TOOLS);
+        a.stock = [-40.0, -20.0, zlo, 40.0, 20.0, zhi];
+        a.cell = Some(cell);
+        let p = Playback::new(seed(&a).expect("seeds"));
+        assert_eq!(p.cell(), cell, "{name}");
+        assert!(p.at_most_a_cell_thick(), "{name}: hi-lo={} vs cell={}", zhi - zlo, p.cell());
+    }
+}
+
+#[test]
 fn a_stock_as_thick_as_the_volume_limits_cell_is_known() {
     let p = about_zero("play-as-volume.nc", [1000.0, 1000.0, 1.0], None);
     assert_eq!(p.cell(), 1.0);

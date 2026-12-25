@@ -1,6 +1,5 @@
 //! #7786: 2D Pocket on the V2 path planner, read against its wall (no
-//! gouge), its floor (no uncut stock) and the old planner; an island and each
-//! other feature that V2 does not plan is refused by name and leaves no path.
+//! gouge), its floor (no uncut stock) and the old planner; each feature that V2 does not plan is refused by name and leaves no path.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
 //! Gate map (#7786): covers app::operation (generate/v2, generate/v2/pocket,
@@ -27,7 +26,7 @@ use super::{FACETS, FLOOR, OP, POCKET_R, TOOL, cached, floor_pick, wall_point};
 /// The radius of the tool, the top of the part and the stock.
 pub(super) const R: f64 = 3.0;
 pub(super) const TOP: f64 = 8.0;
-const ISLE_X: f64 = 8.0;
+const ISLE_X: f64 = 3.0;
 
 /// A 40x40x8 block with one blind round pocket down to [`FLOOR`], with a
 /// round island of radius `island` at X [`ISLE_X`] standing to the top when
@@ -265,10 +264,6 @@ fn v2_pocket_refuses_each_feature_it_does_not_plan_by_name() {
         assert!(!planned(&world), "{want}: the stamp does not wait for a V2 path");
     }
     assert!(planned(&job(0.0, TOP, |_| {}).0), "the pocket that V2 plans is stamped by the choice");
-    // An island is refused, never cut into.
-    let (world, mut h) = job(4.0, TOP, |_| {});
-    let e = v2(&world, &mut h).expect_err("an island");
-    assert!(e.contains("does not plan islands yet"), "{e}");
 }
 
 /// The stamp counts the pocket of `world` as planned by V2 (#8181).
@@ -279,6 +274,8 @@ pub(super) fn planned(world: &World) -> bool {
 
 #[path = "planner_compare_pocket_frames.rs"]
 mod frames;
+#[path = "planner_compare_islands.rs"]
+mod islands;
 #[path = "planner_compare_pocket_stock.rs"]
 mod stock;
 
@@ -366,3 +363,5 @@ fn v2_pocket_refuses_a_dxf_sketch_source_by_name() {
 
 #[path = "planner_compare_pocket_stamp.rs"]
 mod stamp;
+#[path = "planner_compare_offset.rs"]
+mod offset;

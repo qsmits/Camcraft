@@ -9,6 +9,7 @@ pub use camcraft_cl::cl;
 pub mod active_program;
 pub mod cli;
 pub mod cli_exports;
+mod cli_run;
 pub mod cli_skill;
 pub mod cli_ui;
 pub mod clock;
@@ -57,6 +58,7 @@ pub mod fixture_carried;
 pub mod fixture_clash;
 pub mod fixture_housing;
 pub mod fixture_locate;
+pub mod fixture_stack;
 pub mod fixture_struck;
 pub mod fixture_turning;
 pub mod fixture_view;
@@ -262,6 +264,7 @@ pub mod stock_sim;
 // #1094: the model that is only the stock's source is not the part.
 pub mod stock_source;
 pub mod stock_material;
+pub mod stock_proposal;
 // #1538: fit-to-models measures the parts, never the fixtures.
 pub mod stock_fit;
 // #1094: the geometry fingerprint a raw-stock-only mark is checked by.
@@ -275,13 +278,17 @@ pub mod stock_play_worker;
 // #1666: the radius the stock sweeps about the lathe's spindle axis.
 pub mod stock_turn;
 pub mod stock_view;
+/// Flow v2 slice 35: the user's own tool library file.
+pub mod my_tools;
 pub mod tool_library;
 pub mod tool_picker_inputs;
 pub mod tool_table;
+pub mod tool_unused;
 pub mod tool_list;
 pub mod tool_list_export;
 pub mod tool_holder_read;
 // #221: the number a tool posts as, and the clash law.
+pub mod tool_machines;
 pub mod tool_numbers;
 mod tool_reservations;
 pub use camcraft_tools::tools;
@@ -351,6 +358,7 @@ pub mod sim_lathe_body;
 // #6895: test documents for the crates above app (feature `testkit`).
 #[cfg(any(test, feature = "testkit"))]
 pub mod testkit;
+pub mod request;
 pub mod units;
 pub use camcraft_sim::verify;
 // #645: the viewport view preferences (#727's name toggle), per user.

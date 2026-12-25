@@ -23,6 +23,12 @@ mod f0_carried_engine_agreement;
 mod f0_carried_fixture_guards;
 #[path = "../carried_fixture_shape.rs"]
 mod f0_carried_fixture_shape;
+#[path = "../carried_fixture_one_piece.rs"]
+mod f0_carried_fixture_one_piece;
+#[path = "../carried_fixture_open_clearance.rs"]
+mod f0_carried_fixture_open_clearance;
+#[path = "../carried_fixture_open_rib.rs"]
+mod f0_carried_fixture_open_rib;
 #[path = "../carried_fixture_side_contact.rs"]
 mod f0_carried_fixture_side_contact;
 #[path = "../carried_fixture_side_exact.rs"]
@@ -71,6 +77,8 @@ mod f0_circular_stay_down;
 mod f0_clearance_in_stock;
 #[path = "../cli.rs"]
 mod f0_cli;
+#[path = "../cli_post_findings.rs"]
+mod f0_cli_post_findings;
 #[path = "../climb_direction.rs"]
 mod f0_climb_direction;
 #[path = "../coarse_contain.rs"]

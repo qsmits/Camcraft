@@ -4,6 +4,7 @@
 
 mod bore_carried_ramp;
 mod bore_helix;
+mod bore_island_plunge;
 mod bore_pass_start;
 mod bore_ramp_angle;
 mod bore_rings;

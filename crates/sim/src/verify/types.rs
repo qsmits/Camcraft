@@ -231,6 +231,13 @@ pub struct VerifyContext<'a> {
     /// law silent and every stored verdict byte-identical, the same
     /// discipline as `finish_tol` and `model`.
     pub plunge_stepdown: Option<f64>,
+    /// The tool's maximum ramp angle in degrees (#5447), the steepest a
+    /// feed may go down into stock: the ramp law (d5) judges every
+    /// descending feed against it. `None` - a tool that states no
+    /// limit, and every context that reads none - keeps the law silent
+    /// and every stored verdict byte-identical, the same discipline as
+    /// `plunge_stepdown`.
+    pub max_ramp_deg: Option<f64>,
     /// #5811: the op's source is open drawn centre-line chains, so the
     /// path runs the drawing's own centre-lines. Two runs may cross each
     /// other - a plus-shaped slot, a grid of oil grooves, a slot with a
@@ -305,6 +312,7 @@ impl Default for VerifyContext<'_> {
             lathe_axis: None,
             corner_reliefs: &[],
             plunge_stepdown: None,
+            max_ramp_deg: None,
             open_centerline: false,
             level_stepdown: None,
             thin_stock: None,

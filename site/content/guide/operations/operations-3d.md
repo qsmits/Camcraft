@@ -110,19 +110,23 @@ ladder at half the step for what the levels leave standing. **Feed
 optimization** slows heavier bites below the programmed feed (never
 above it).
 
-**The widest stepover.** Zigzag and Auto take a stepover up to the tool
-diameter. Waterline takes less, because a wider one can leave a post in the
-middle of the pocket. The limit depends on the tip of the tool:
+**The widest stepover.** A wider stepover than the tip of the tool clears
+leaves ridges between the rows of Zigzag and Auto, or a post in the middle of
+the rings of Waterline. Thus the limit depends on the tip, and rings take half
+the stepover of rows:
 
-| Tool | Widest Waterline stepover |
-|---|---|
-| Square end mill | half the diameter |
-| Bull-nose | half the flat: the diameter less two corner radii, halved |
-| Ball nose | 0.3 of the diameter, which leaves ridges of at most a tenth of the diameter |
-| Indexable mill with a lead angle below 90 degrees | half the flat at the tip: 24.2 mm for the 45-degree face mill, although its stated diameter is 60 mm |
+| Tool | Zigzag and Auto | Waterline |
+|---|---|---|
+| Square end mill | the diameter | half the diameter |
+| Bull-nose | the flat (the diameter less two corner radii) or 0.6 of the diameter, the larger one | half of that |
+| Ball nose | 0.6 of the diameter | 0.3 of the diameter |
+| Indexable mill with a lead angle below 90 degrees | the flat at the tip: 48.4 mm for the 45-degree face mill, although its stated diameter is 60 mm | half the flat at the tip: 24.2 mm |
+
+A ball nose, or a bull-nose with a large corner radius, leaves at its limit
+ridges of at most a tenth of its diameter.
 
 A wider stepover is refused by name ("stepover ... mm leaves bands the tool
-cannot reach (at most ... mm for the Waterline strategy: ...)"). Rotary
+cannot reach (at most ... mm for the ... strategy: ...)"). Rotary
 Offset and Multi-Axis Rough have the same limits.
 
 When **3D Adaptive** falls back to Offset rings, it raises an
@@ -191,7 +195,7 @@ or a straight plunge (note
 When **Entry** is **Plunge** with a centre-cutting tool, or when the full disc
 is proved clear, the restart plunges without a note.
 
-If the tool has **Centre cutting (may plunge into solid)** turned off, a pass
+If the tool has **Centre cutting** turned off, a pass
 restart inside a level also checks whether earlier cutting moves at or below
 that depth cleared the tool's core (within half the tool radius, or a quarter
 of the tool diameter, of the restart axis). When the core is still in solid,

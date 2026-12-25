@@ -2,8 +2,8 @@
 //! refuses a stepover that leaves posts between the rings, and nothing
 //! posts. The limit is half the flat at the tip: half the diameter of a
 //! square end mill, less for a bull-nose or a mill with a lead angle. A
-//! ball has no flat: its ridge is held to a tenth of its diameter. Zigzag
-//! keeps the limit of one diameter.
+//! ball has no flat: its ridge is held to a tenth of its diameter. #8407:
+//! the rows of Zigzag and Auto take two times the limit of the rings.
 //!
 //! Provenance: the issue's own repro; no vendor material.
 //!
@@ -114,9 +114,9 @@ fn a_wide_waterline_stepover_is_refused_and_does_not_post() {
             assert!(why.contains(&want), "{kind:?} {tool}: {why}");
             holds_the_post(&world, &format!("{kind:?}-{tool}-{step}"));
         }
-        // At the limit, and for rows up to the diameter, the stepover is
+        // At the limit, and for rows up to two times it, the stepover is
         // not what stops an operation.
-        for (how, step) in [(PocketStrategy::Waterline, most), (PocketStrategy::Zigzag, 6.0), (PocketStrategy::Auto, 6.0)] {
+        for (how, step) in [(PocketStrategy::Waterline, most), (PocketStrategy::Zigzag, 2.0 * most), (PocketStrategy::Auto, 2.0 * most)] {
             let (world, _h) = job(tool, 24.0, part(), rough(kind, how, step));
             let why = GenerateOperation::new(&world, "O").err().map(|e| e.to_string()).unwrap_or_default();
             assert!(!why.contains("stepover"), "{kind:?} {tool} {how:?} at {step}: {why}");
@@ -127,17 +127,17 @@ fn a_wide_waterline_stepover_is_refused_and_does_not_post() {
 /// The highest point (mm) that the 6 mm tool with corner radius `r` leaves
 /// on the floor of a slab `w` mm wide, read from the cutting moves at the
 /// floor and the shape of the tip.
-fn ridge(w: f64, step: f64, r: f64) -> f64 {
+fn ridge(how: PocketStrategy, w: f64, step: f64, r: f64) -> f64 {
     let (world, _h) = {
         let world = camcraft_app::world::new_world();
         let mut h = History::default();
         h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -w * 0.5, 0.0), Point3::new(20.0, w * 0.5, 10.0))));
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 40.0, dy: w, dz: 14.0 }, Location::default()).expect("stock"));
-        // The square end mill lays the same rings and takes each step up to
-        // 3 mm, so the path at a step that the shaped tool refuses is read too.
+        // The square end mill lays the same passes and takes each step up to
+        // its own limit, so the path at a step that the shaped tool refuses is read too.
         let t = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
         h.execute(&world, AddTool::new(&world, "T", t).expect("tool"));
-        h.execute(&world, CreateOperation::new(&world, "O", "T", part(), rough(OpType::Pocket3D, PocketStrategy::Waterline, step)).expect("op"));
+        h.execute(&world, CreateOperation::new(&world, "O", "T", part(), rough(OpType::Pocket3D, how, step)).expect("op"));
         h.execute(&world, GenerateOperation::new(&world, "O").expect("generates"));
         (world, h)
     };
@@ -165,7 +165,7 @@ fn ridge(w: f64, step: f64, r: f64) -> f64 {
 #[test]
 fn the_limit_leaves_no_post_and_half_the_diameter_does() {
     let widths = [27.0, 28.0, 29.3, 30.0, 31.1, 32.0];
-    let most = |step: f64, r: f64| widths.iter().map(|w| ridge(*w, step, r)).fold(0.0, f64::max);
+    let most = |step: f64, r: f64| widths.iter().map(|w| ridge(PocketStrategy::Waterline, *w, step, r)).fold(0.0, f64::max);
     // A 6 mm ball: half the diameter leaves a post near its whole radius.
     assert!(most(3.0, 3.0) > 1.5, "{}", most(3.0, 3.0));
     assert!(most(1.8, 3.0) <= 0.6 + 1e-6, "{}", most(1.8, 3.0));
@@ -180,7 +180,7 @@ fn the_limit_leaves_no_post_and_half_the_diameter_does() {
 fn a_bull_nose_with_a_large_corner_radius_shares_the_ball_limit_without_a_jump() {
     let base = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
     let widths = [27.0, 28.0, 29.3, 30.0, 31.1, 32.0];
-    let worst = |step: f64, r: f64| widths.iter().map(|w| ridge(*w, step, r)).fold(0.0, f64::max);
+    let worst = |step: f64, r: f64| widths.iter().map(|w| ridge(PocketStrategy::Waterline, *w, step, r)).fold(0.0, f64::max);
 
     for (tag, corner_r) in [("r2.5", 2.5), ("r2.999", 2.999)] {
         let tool = Tool { corner_r, ..base.clone() };
@@ -243,4 +243,75 @@ fn a_waterline_stepover_over_the_tip_width_is_refused_on_a_face_mill() {
     let (world, _h) = job_with("FM-0500-SEHT", mill.clone(), 24.0, part(), rough(OpType::Pocket3D, PocketStrategy::Waterline, 24.0));
     let why = GenerateOperation::new(&world, "O").err().map(|e| e.to_string()).unwrap_or_default();
     assert!(!why.contains("stepover"), "24 mm is under the tip-width limit: {why}");
+}
+
+#[test]
+fn rows_wider_than_the_tip_clears_are_refused_and_do_not_post() {
+    for (kind, tool, rings) in LIMITS.into_iter().filter(|(_, tool, _)| *tool != "EM-0600-4FL") {
+        let most = 2.0 * rings;
+        for (how, name) in [(PocketStrategy::Zigzag, "Zigzag"), (PocketStrategy::Auto, "Auto")] {
+            for step in [most + 0.1, 6.0] {
+                let (world, _h) = job(tool, 24.0, part(), rough(kind, how, step));
+                let why = refusal(&world);
+                let want = format!("stepover {step:.3} mm leaves bands the tool cannot reach (at most {most:.3} mm for the {name} strategy");
+                assert!(why.contains(&want), "{kind:?} {tool}: {why}");
+                holds_the_post(&world, &format!("{kind:?}-{tool}-{name}-{step}"));
+            }
+        }
+    }
+    // Rows of a square end mill clear the floor up to the diameter.
+    let (world, _h) = job("EM-0600-4FL", 14.0, part(), rough(OpType::Pocket3D, PocketStrategy::Zigzag, 6.0));
+    GenerateOperation::new(&world, "O").expect("one diameter is in the limit of a square end mill");
+}
+
+/// #8445 with #8407: the rows of a bull-nose with a narrow flat take two
+/// times the ball limit, not the narrow flat, and the text gives that reason.
+#[test]
+fn rows_of_a_bull_nose_with_a_large_corner_radius_share_the_ball_limit() {
+    let base = catalog().into_iter().find(|(n, _)| *n == "EM-0600-4FL").map(|(_, t)| t).expect("catalog");
+    for (tag, corner_r) in [("r2.5", 2.5), ("r2.999", 2.999)] {
+        let tool = Tool { corner_r, ..base.clone() };
+        let (world, mut h) = job_with(tag, tool, 14.0, part(), rough(OpType::Pocket3D, PocketStrategy::Zigzag, 3.7));
+        let why = refusal(&world);
+        assert!(why.contains("at most 3.600 mm for the Zigzag strategy") && why.contains("ridges under 0.600 mm"), "{tag}: {why}");
+        holds_the_post(&world, &format!("bull-nose-rows-{tag}"));
+        regenerates(&world, &mut h, rough(OpType::Pocket3D, PocketStrategy::Zigzag, 3.6));
+        let left = [27.0, 29.3, 31.1].iter().map(|w| ridge(PocketStrategy::Zigzag, *w, 3.6, corner_r)).fold(0.0, f64::max);
+        assert!(left <= 0.6 + 1e-6, "{tag}: a ridge of {left} mm at 3.6 mm");
+    }
+}
+
+#[test]
+fn the_row_limit_leaves_no_ridge_and_the_diameter_does() {
+    let most = |step: f64, r: f64| [27.0, 29.3, 31.1].iter().map(|w| ridge(PocketStrategy::Zigzag, *w, step, r)).fold(0.0, f64::max);
+    // A 6 mm bull-nose with a 1 mm corner radius: nothing stands at 4 mm.
+    assert!(most(6.0, 1.0) > 0.7, "{}", most(6.0, 1.0));
+    assert!(most(4.0, 1.0) <= 1e-6, "{}", most(4.0, 1.0));
+    // A 6 mm ball: at 3.6 mm the ridge is a tenth of the diameter.
+    assert!(most(6.0, 3.0) > 1.5, "{}", most(6.0, 3.0));
+    assert!(most(3.6, 3.0) <= 0.6 + 1e-6, "{}", most(3.6, 3.0));
+}
+
+/// The cutting moves of `tool` over a round plate, 28 mm across.
+fn round_moves(tool: &str, how: PocketStrategy, step: f64) -> Vec<(Point3, Point3)> {
+    let world = camcraft_app::world::new_world();
+    let mut h = History::default();
+    h.execute(&world, ImportModel::from_mesh("part", camcraft_app::geometry::cylinder(28.0, 10.0, 96)));
+    h.execute(&world, SetStock::new(&world, StockShape::Cylinder { diameter: 28.0, height: 14.0 }, Location::default()).expect("stock"));
+    let t = catalog().into_iter().find(|(n, _)| *n == tool).map(|(_, t)| t).expect("catalog");
+    h.execute(&world, AddTool::new(&world, tool, t).expect("tool"));
+    h.execute(&world, CreateOperation::new(&world, "O", tool, part(), rough(OpType::Pocket3D, how, step)).expect("op"));
+    h.execute(&world, GenerateOperation::new(&world, "O").expect("generates"));
+    let e = model::find_by_name(&world, "O").expect("op");
+    model::toolpath_of(&world, &e).expect("a path").path.moves.iter().map(|m| (m.from, m.to)).collect()
+}
+
+#[test]
+fn auto_lays_the_rows_of_zigzag_on_a_round_outline_too() {
+    use PocketStrategy::{Auto, Waterline, Zigzag};
+    // Thus Auto has the limit of the rows, not the limit of the rings.
+    for (tool, step) in [("EM-0600-4FL", 2.5), ("BN-0600", 1.8), ("BN-0600", 2.5)] {
+        assert_eq!(round_moves(tool, Auto, step), round_moves(tool, Zigzag, step), "{tool} at {step}");
+    }
+    assert_ne!(round_moves("EM-0600-4FL", Auto, 2.5), round_moves("EM-0600-4FL", Waterline, 2.5));
 }

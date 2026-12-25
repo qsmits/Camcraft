@@ -7,7 +7,7 @@ use super::*;
 use crate::geo2d::Loop as Ring;
 use crate::links::Links;
 
-fn params(strategy: PocketStrategy) -> PocketParams {
+pub(super) fn params(strategy: PocketStrategy) -> PocketParams {
     PocketParams {
         tool_diameter: 6.0,
         stepover: 2.0,
@@ -30,7 +30,7 @@ fn params(strategy: PocketStrategy) -> PocketParams {
     }
 }
 
-fn circle(x: f64, r: f64) -> Vec<Point2> {
+pub(super) fn circle(x: f64, r: f64) -> Vec<Point2> {
     (0..128).map(|i| f64::from(i) * std::f64::consts::TAU / 128.0).map(|a| Point2::new(x + r * a.cos(), r * a.sin())).collect()
 }
 
@@ -49,10 +49,9 @@ fn refusal(strategy: PocketStrategy, loops: Vec<Vec<Point2>>) -> String {
 #[test]
 fn walls_that_the_rings_do_not_plan_are_refused_by_name() {
     let ring = PocketStrategy::Waterline;
-    let two = refusal(ring, vec![circle(-20.0, 15.0), circle(20.0, 15.0)]);
-    assert!(two.contains("V2 pocket plans one pocket outline at a time"), "{two}");
-    let island = refusal(ring, vec![circle(0.0, 15.0), circle(0.0, 4.0)]);
-    assert!(island.contains("V2 pocket does not plan islands yet"), "{island}");
+    // The tool does not fit between the island and the wall.
+    let island = refusal(ring, vec![circle(0.0, 15.0), circle(0.0, 10.0)]);
+    assert!(island.contains("V2 pocket does not plan a"), "{island}");
     let sharp = refusal(ring, vec![square(15.0)]);
     assert!(sharp.contains("V2 pocket is refused"), "{sharp}");
     let auto = refusal(PocketStrategy::Auto, vec![square(15.0)]);
@@ -190,12 +189,15 @@ fn the_stock_to_leave_hides_no_pocket_and_no_island() {
     };
     let ring = |x: f64, r: f64| Ring::new(circle(x, r)).expect("loop");
     let hole = |x: f64, r: f64| Ring::new(circle(x, r).into_iter().rev().collect()).expect("loop");
-    refused(Region::new(vec![ring(-20.0, 15.0), ring(20.0, 2.0)]).expect("region"), "one pocket outline at a time");
-    refused(Region::new(vec![ring(0.0, 15.0), hole(8.0, 4.0)]).expect("region"), "does not plan islands yet");
+    refused(Region::new(vec![ring(-20.0, 15.0), ring(20.0, 2.0)]).expect("region"), "the stock to leave fills the pocket");
+    refused(Region::new(vec![ring(0.0, 15.0), hole(8.0, 4.0)]).expect("region"), "closes a passage");
     // Two squares joined by a bar 2 mm wide: the stock splits it in two.
     let dumbbell = [(-22.0, -10.0), (-2.0, -10.0), (-2.0, -1.0), (2.0, -1.0), (2.0, -10.0), (22.0, -10.0), (22.0, 10.0), (2.0, 10.0), (2.0, 1.0), (-2.0, 1.0), (-2.0, 10.0), (-22.0, 10.0)];
     let outline = Ring::new(dumbbell.iter().map(|&(x, y)| Point2::new(x, y)).collect()).expect("loop");
     refused(Region::new(vec![outline]).expect("region"), "the stock to leave splits");
+    let full = PocketParams { stock_to_leave: 15.0, ..p };
+    let e = pocket_v2(&full, &Region::new(vec![ring(0.0, 15.0)]).expect("region"), &CornerRelief::default()).expect_err("fills the pocket").to_string();
+    assert!(e.contains("the stock to leave fills the pocket"), "{e}");
 }
 
 /// Each move of `path` starts where the one before it ends.

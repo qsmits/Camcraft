@@ -26,6 +26,7 @@ use camcraft_sim::stock_sim::auto_cell;
 use crate::check::args::Args;
 use crate::check::frames::{shift, shifted, span};
 use crate::check::{read_inputs, Inputs};
+use crate::playback::Rig;
 
 /// A program ready to play: the inputs of `FieldPlay::from_seed` and the
 /// NC line of each move it plays.
@@ -35,6 +36,8 @@ pub struct PlaySeed {
     /// The 1-based NC line of each played move, in playing order (the
     /// moves of all ops, one after the other, as `PlayIndex` counts them).
     pub lines: Vec<usize>,
+    /// The machine to pose at the playhead, or why there is none.
+    pub machine: Result<Rig, String>,
 }
 
 impl PlaySeed {
@@ -82,7 +85,7 @@ fn cuboid(lo: Point3, hi: Point3) -> Vec<Triangle> {
 /// The bad input of [`read_inputs`], and each move the seed cannot place,
 /// named by its NC lines.
 pub fn seed(a: &Args) -> Result<PlaySeed, String> {
-    let Inputs { program, job, .. } = read_inputs(a)?;
+    let Inputs { program, job, machine, .. } = read_inputs(a)?;
     let name = &a.program;
     // A sim job (#2588) gives the stock and the tools; a seed never plays the empty box.
     let (tools, stock_box) = match &job {
@@ -144,5 +147,6 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         rest: Vec::new(),
         clock: monotonic,
     };
-    Ok(PlaySeed { inputs, lines })
+    let machine = Rig::new(machine.as_ref(), program.sections.first().and_then(|s| s.origin));
+    Ok(PlaySeed { inputs, lines, machine })
 }

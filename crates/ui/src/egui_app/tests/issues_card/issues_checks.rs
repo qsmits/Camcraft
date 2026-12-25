@@ -27,7 +27,8 @@ fn a_check_that_did_not_run_is_not_shown_as_passed() {
     assert_eq!(travel.verdict, Verdict::DidNotRun, "{travel:?}");
     assert!(travel.cause.starts_with("No machine"), "{travel:?}");
     open_card(&mut h);
-    h.get_by_label("Checks").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().filter(|t| t.ends_with("did not run")).count() >= 2, "the words show: {texts:?}");
@@ -41,7 +42,8 @@ fn a_failed_check_is_named_in_the_tab_label() {
     let mut h = seeded();
     open_card(&mut h);
     assert!(h.query_by_label("Checks \u{b7} 1 failed").is_some(), "the label names the failure");
-    h.get_by_label("Checks \u{b7} 1 failed").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().any(|t| t.ends_with(" failed")), "the row says failed: {texts:?}");
@@ -58,7 +60,8 @@ fn a_clean_program_shows_collision_passed_in_the_tab() {
     assert_eq!(rows[0].verdict, Verdict::Passed, "{rows:?}");
     assert_eq!(rows[2].verdict, Verdict::DidNotRun, "no machine, no fixture check: {rows:?}");
     open_card(&mut h);
-    h.get_by_label("Checks").click();
+    crate::egui_app::issues_card::CardTab::Checks.set_open(&h.ctx);
+    h.run_steps(2);
     h.run_steps(3);
     let texts: Vec<String> = painted(&h).into_iter().map(|(t, _)| t).collect();
     assert!(texts.iter().any(|t| t.ends_with(" passed")), "the passed row shows: {texts:?}");
@@ -216,12 +219,12 @@ fn a_program_gouge_issue_opens_the_operation_in_another_setup() {
     assert_eq!(tone("Contour2"), Some(crate::egui_app::tree_state::Tone::Quiet));
 
     open_card(&mut h);
-    h.query_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, &row.cause)
+    h.query_by_role_and_label(egui::accesskit::Role::DisclosureTriangle, row.title())
         .expect("the Issues row carries the full attribution")
         .click();
     h.run_steps(3);
     assert!(painted(&h).iter().any(|(text, _)| text.contains(attribution)), "the Issues details show the earlier setup");
-    h.get_by_label("Show warnings").click();
+    h.get_by_label("Open operation").click();
     h.run_steps(3);
     let st = &h.state().state;
     assert_eq!(st.pane_target(), UiTarget::Operation("Contour1".into()));
@@ -238,7 +241,12 @@ fn a_program_gouge_issue_opens_the_operation_in_another_setup() {
     assert!(reason.contains(attribution), "{reason}");
     h.get_by_label("Show refusal").click();
     h.run_steps(3);
-    assert!(h.query_by_label(&reason).is_some(), "Details shows the exact gated text: {reason}");
+    let said = crate::egui_app::post_refusal::words::shop_text(&reason);
+    assert!(h.query_by_label(&said).is_some(), "Details shows the reason: {said}");
+    assert!(h.query_by_label(&reason).is_none(), "the words of the gate are folded");
+    h.get_by_label("Gate report").click();
+    h.run_steps(2);
+    assert!(h.query_by_label(&reason).is_some(), "the exact gated text is in the report: {reason}");
     h.get_by_label("OK").click();
     h.run_steps(3);
 

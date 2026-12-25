@@ -24,12 +24,16 @@ mod urdf_mill;
 mod viewer;
 // #2587: the 3D playback, with no UI and in the window.
 mod playback;
+// #2587: the machine at the playhead.
+mod machine_pose;
 #[cfg(feature = "window")]
 mod window;
 #[cfg(feature = "window")]
 mod window_contrast;
 #[cfg(feature = "window")]
 mod window_playback;
+#[cfg(feature = "window")]
+mod window_machine;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

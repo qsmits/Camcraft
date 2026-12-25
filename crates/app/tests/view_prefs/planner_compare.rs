@@ -7,7 +7,7 @@
 //! `planner_compare::adaptive`.
 //! Provenance: our own tests, specced from the issue's "Done means".
 //!
-//! Gate map (#7754, #7774, #7785, #7777, #7779, #7781, #7775, #7776, #8193, #8182): covers app::operation (generate/v2,
+//! Gate map (#7754, #7774, #7785, #7777, #7779, #7781, #7775, #7776, #8193, #8182, #8184): covers app::operation (generate/v2,
 //! run_job, generate/v2/contour, planner_choice, post_hold, kept_rejudge),
 //! app::posting (posting_review), app::rest (ahead), app::stock_sim,
 //! app::stock_play.
@@ -54,7 +54,7 @@ fn job(kind: OpType) -> (World, History) {
     let mut params = operation::seed_params(kind.ordinal());
     if let OpParams::Contour { top_z, bottom_z, .. }
     | OpParams::Pocket { top_z, bottom_z, .. }
-    | OpParams::Offset2D { top_z, bottom_z, .. } = &mut params
+    | OpParams::Pocket3D { top_z, bottom_z, .. } = &mut params
     {
         *top_z = Height::fixed(10.0);
         // One shallow level keeps the debug run short.
@@ -94,7 +94,7 @@ fn both(kind: OpType) -> (Planned, Planned) {
 #[test]
 fn one_job_on_both_planners_gives_the_v1_path_and_the_v2_refusal() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
-    let kind = OpType::Offset2D;
+    let kind = OpType::Pocket3D;
     let (old, new) = both(kind);
     let Planned::Path(old) = old else { panic!("{kind}: v1 generates: {old:?}") };
     assert!(!old.moves.is_empty(), "{kind}: v1 cuts");
@@ -309,18 +309,18 @@ fn v2_contour_of_a_pocket_roughed_only_by_a_smaller_end_mill_is_refused_by_name(
     assert!(cached(&world).is_none(), "a refusal leaves no toolpath");
 }
 
-/// #7777: each pick and blend option that V2 does not plan yet (#8183:
-/// the Ramp and the Helix entry plan, `planner_compare_entry.rs`). On the roughed pocket the old planner plans it, and V2 refuses it
+/// #7777: each pick option that V2 does not plan yet (#8183: the Ramp and
+/// the Helix entry plan, `planner_compare_entry.rs`; #8184: the blends
+/// plan, `planner_compare_square.rs`). On the roughed pocket the old planner plans it, and V2 refuses it
 /// by name: never a path that drops the option.
 #[test]
-fn each_entry_pick_and_blend_option_plans_on_v1_and_is_refused_by_name_on_v2() {
+fn each_pick_option_plans_on_v1_and_is_refused_by_name_on_v2() {
     assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
     let (world, _h) = pocket_job(Some(TOOL), pocket_block());
     let e = model::find_by_name(&world, OP).expect("op");
     let base = model::operation_of(&world, &e).expect("operation");
     type Edit = fn(&mut OpParams);
-    let cases: [(Edit, &str); 2] = [
-        (|p| if let OpParams::Contour { blend_turns, .. } = p { *blend_turns = true }, "turning-point blends"),
+    let cases: [(Edit, &str); 1] = [
         (
             |p| {
                 if let OpParams::Contour { picks, .. } = p {

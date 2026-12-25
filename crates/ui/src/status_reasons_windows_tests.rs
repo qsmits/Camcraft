@@ -158,6 +158,6 @@ fn the_tool_refusal_row_exists_only_while_a_surface_shows_its_word() {
     state.refuse(crate::state::ErrorScope::Tool, "tool not updated: boom-6300".into());
     let row = |s: &State| rows::collect(s).into_iter().any(|r| r.fix == Fix::ToolLibrary("refusal".into()));
     assert!(!row(&state), "no tool window and no tool page: no word, so no row");
-    state.new_tool_form = true;
-    assert!(row(&state), "the tool page shows the word: the row exists");
+    state.open_tool_library();
+    assert!(row(&state), "the tool library shows the word: the row exists");
 }

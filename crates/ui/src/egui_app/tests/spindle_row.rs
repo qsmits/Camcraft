@@ -157,6 +157,8 @@ fn clamped_operation_spindle_speed_keeps_note_and_skips_noop_undo() {
     );
     apply(&mut h);
     assert_eq!(h.state().state.history.done_len(), done_before + 1, "one command for the edit");
+    let status = h.state().state.status.to_string();
+    assert!(status.contains("1 edit applied") && status.contains("held to the machine's maximum 6000"), "the note stays with the apply: {status}");
     let op = camcraft_app::model::find_by_name(&h.state().state.world, &op_name)
         .and_then(|e| camcraft_app::model::operation_of(&h.state().state.world, &e))
         .expect("op");

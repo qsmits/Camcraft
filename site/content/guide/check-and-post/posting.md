@@ -44,6 +44,7 @@ or machine configuration. Check its travel, tools and clearance before use.
 | Fanuc Lathe | `fanuc-lathe.cps` | Fanuc turning | No control-specific file; generic `lathe.mch` template |
 | Haas Lathe | `haas-lathe.cps` | Haas turning (`classic` and `ngc` variants; drafted, air cut required) | No control-specific file; generic `lathe.mch` template |
 | Tormach PathPilot Lathe | `tormach-lathe.cps` | PathPilot turning | `tormach-8l.mch`, `tormach-15l-slant-pro.mch`, `tormach-15lx-slant-pro.mch` |
+| Siemens Sinumerik Lathe | `sinumerik-lathe.cps` | Siemens Sinumerik 808D and 801T turning, Siemens mode (drafted; not verified on a machine) | None dedicated; generic `lathe.mch` template |
 | Centroid CNC12 Lathe | `centroid-lathe.cps` | Centroid CNC12 / Acorn 2-axis turning (state: drafted; not verified on a machine) | None dedicated; generic `lathe.mch` template |
 | Doosan Puma Lathe | `doosan-puma-lathe.cps` | Doosan / DN Solutions Puma turning (FANUC system A, 2-axis X/Z single turret, main spindle); drafted | None dedicated; state all required machine properties before posting |
 | Tormach PathPilot Plasma | `tormach-plasma.cps` | PathPilot plasma | `tormach-1300pl.mch` |
@@ -84,7 +85,7 @@ change, the next press of **Post…** or **Apply** writes nothing. The dialog
 loads the settings again and names the ones that changed. Your own choices
 in the dialog stay. Check the values, then press again.
 
-The post runs its checks in the background: a card at the bottom of the view shows the file name, the time and **Cancel post**. Nothing is written until all checks have passed. **Cancel post** writes nothing, and a file from an earlier post stays. If you change the document while the post runs, nothing is written: press **Post…** again. A second post stops the first one and waits until it has ended.
+The post runs its checks in the background: a card at the bottom of the view shows the file name, the time, **Cancel post**, the step in work (for example "checking stock, operation 3 of 12") and a progress bar. Nothing is written until all checks have passed. **Cancel post** stops the work and writes nothing, and a file from an earlier post stays. If you change the document while the post runs, nothing is written: press **Post…** again. A second post stops the first one and waits until it has ended.
 
 The scope label at the top right of the Post dialog names the selected
 post and, when applicable, its setup. **Hover** over that label to see
@@ -220,6 +221,25 @@ path in the label. Check this path when two scripts have similar names.
   the first cutting edge, for example `T12 D1 M6`. Each G53 retract, the
   program end included, is `G0 G53 Z.. D0`.
 - **Siemens 810M:** an arc in G18 or G19 writes its plane axes first.
+- **Siemens Sinumerik Lathe (808D and 801T, drafted):** one turning post
+  (`sinumerik-lathe.cps`) supports Sinumerik 808D and Sinumerik 801T in
+  Siemens mode. Both variants write `;` comments without reserved
+  characters, no `%` line, `N` sequence numbers, `CR=` arcs split at
+  quadrants, `G75` tool change moves, `G96 S LIMS=` with `G97` before
+  threads and tool changes, `G4 F` dwells alone in their block, and `M2`
+  at program end. The 808D variant writes `G290`, `DIAMON`, `G710`/`G700`,
+  `CYCLE81`–`CYCLE85`, `CYCLE840`, and `CYCLE99` (or `G33`). The 801T
+  variant writes `G23`, `G71`, plain moves for drilling, and `G33`
+  threading passes. Both variants refuse the 808D ISO dialect (`G291`),
+  Sinumerik 802 controls, `LCYC` output on 801T, live tooling, and frame
+  commands. Both rows stay **drafted** until a user with the machine runs
+  an air cut and reports the result through the **Machine support report**
+  form before the row says **supported**.
+
+  | Variant | Control | Status |
+  |---|---|---|
+  | `808d` | Siemens Sinumerik 808D turning (Siemens mode) | drafted |
+  | `801t` | Siemens Sinumerik 801T turning (Siemens mode) | drafted |
 - **Mach3:** extended work offsets G59 P7 to P254 are written. The
   sequence numbers stay inside the Mach3 limit, and the header sets the
   G64 path mode.

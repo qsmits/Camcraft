@@ -71,7 +71,7 @@ pub(crate) use stock_state::reset as reset_stock_chain;
 pub(crate) use stock_state::tests as stock_chain_test_fixtures;
 pub use pilots::{drills_ahead, turned_ahead, DrillAhead, TurnedAhead};
 pub use staged::{prior_simulations, stage as stage_prior, StagedPrior};
-pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, crosses_setup, carried_stock_body, entered_body};
+pub use across::{REST_CARRY_REFUSAL, carried_digest, carried_stock_block, crosses_setup, cuts_ahead, clipped_digest, standing_stock, bounds_in, carried_stock_body, entered_body};
 pub use carried_cache::{CAP as CARRIED_CACHE_CAP, clear as clear_carried_cache, computes as carried_body_computes};
 use across::{carried_grid, chain_of};
 use ahead::{ahead_of, digest_of, Ahead};
@@ -385,8 +385,17 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
     } else {
         stock_state::load_moves(world, &mut first);
         for (_, ops) in &mut carried { stock_state::load_moves(world, ops); }
-        let held = if crosses { Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?) }
-            else { stock_sim::carry::first_held(world, setup, min_r)? };
+        let held = if crosses {
+            Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?)
+        } else {
+            // A same-setup prior keeps no cut records (#8212): only a
+            // carried stock crosses a setup, and a carried stock is above.
+            let mut held = stock_sim::carry::first_held(world, setup, min_r)?;
+            if let Held::Plain(stock_sim::Stock::Column(dex)) = &mut held {
+                dex.drop_cut_records();
+            }
+            held
+        };
         stock_state::Source::Batch(Box::new(held))
     };
     let entry_top = setup_sure::carried_top(stock_sim::stock_bounds(world, origin.as_deref()), carried.iter().map(|(t, _)| t));

@@ -31,6 +31,9 @@ pub struct SetStock {
     /// #1700: the copied model's hole when it was imported incomplete
     /// (`mesh_open`), carried beside the sentinel for the same reason.
     hole: Option<String>,
+    /// The stock is a proposal of the window that nobody confirmed
+    /// (`stock_proposal`). Off for each stock that a person states.
+    proposed: bool,
     /// Stock's state before this command; `None` means the command creates
     /// the stock entity, so its inverse removes it.
     prev: Option<Prev>,
@@ -49,10 +52,18 @@ struct Prev {
     hole: Option<String>,
     file_tolerance: bool,
     coarse_cause: crate::schema::CoarseCause,
+    proposed: bool,
     copied: bool,
 }
 
 impl SetStock {
+    /// This stock as a proposal: no operation generates from it until a
+    /// `SetStock` without the mark states the stock.
+    #[must_use]
+    pub(crate) fn into_proposal(self) -> Self {
+        Self { proposed: true, ..self }
+    }
+
     /// Validates against the world now. `location` places the stock; for
     /// `FromModel`, an identity `location` means "adopt the source's
     /// placement" so the copy sits exactly on the model it came from.
@@ -60,6 +71,13 @@ impl SetStock {
         let active = crate::setup::active(world);
         let stock_name = crate::setup::stock_entity_name(world, active.as_deref());
         Self::prepare(world, stock_name, active.as_deref(), shape, location)
+    }
+
+    /// The stock of the setup that `declared` names, not of the active one.
+    pub(crate) fn for_declared(world: &World, declared: Option<&str>, shape: StockShape, location: Location) -> Result<Self, CommandError> {
+        let setup = crate::setup::effective(world, declared);
+        let stock_name = crate::setup::stock_entity_name(world, declared);
+        Self::prepare(world, stock_name, setup.as_deref(), shape, location)
     }
 
     /// Prepare block stock for a setup that has not been created yet.
@@ -173,6 +191,7 @@ impl SetStock {
                     hole: crate::mesh_open::hole_of(world, &entity),
                     file_tolerance: crate::model_fidelity::file_tolerance_of(world, &entity),
                     coarse_cause: crate::model_fidelity::cause_of(world, &entity),
+                    proposed: crate::stock_proposal::is_proposed(world, &entity),
                     copied: entity
                         .entity_view(world)
                         .has(crate::schema::CopiedStock),
@@ -190,6 +209,7 @@ impl SetStock {
             file_tolerance,
             coarse_cause,
             hole,
+            proposed: false,
             prev,
         })
     }
@@ -210,6 +230,7 @@ impl Command for SetStock {
         entity
             .entity_view(world)
             .set(StockDef { shape: self.shape.clone() });
+        crate::stock_proposal::land_entity(world, &entity, self.proposed);
         entity
             .entity_view(world)
             .remove(world.component::<crate::schema::CopiedStock>());
@@ -247,6 +268,7 @@ impl Command for SetStock {
                 crate::model_fidelity::set_with_reason(world, &entity, prev.coarse_mm, prev.file_tolerance, prev.coarse_cause);
                 crate::mesh_open::set(world, &entity, prev.hole.as_deref());
                 view.set(StockDef { shape: prev.shape.clone() });
+                crate::stock_proposal::land_entity(world, &entity, prev.proposed);
                 if prev.copied {
                     view.add(crate::schema::CopiedStock);
                 } else {

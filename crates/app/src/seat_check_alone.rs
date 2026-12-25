@@ -67,10 +67,14 @@ fn is_chuck(t: &Steel) -> bool {
     t.def.accessory.as_ref().is_some_and(crate::accessory::chuck::is_chuck)
 }
 
-/// Do two mod vise blocks on plate `t` touch the stock?
+/// Do two mod vise blocks on plate `t` touch the stock from opposite sides?
 fn a_pair_grips(s: &Scene, t: &Steel) -> bool {
+    if !carriers::under_the_piece(s, t) {
+        return false;
+    }
     let on_it = |o: &&Steel| o.def.mod_jaw.is_some() && o.def.plate.mount.as_ref().is_some_and(|m| m.plate == t.name);
-    carriers::under_the_piece(s, t) && s.tagged.iter().filter(on_it).filter(|o| meets(s, o, Way::Any)).count() > 1
+    let touching: Vec<&Steel> = s.tagged.iter().filter(on_it).filter(|o| meets(s, o, Way::Any)).collect();
+    super::other::jaws_oppose(&touching)
 }
 
 /// Do plain soft jaws stand at the stock, with no vise round them?

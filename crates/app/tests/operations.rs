@@ -45,6 +45,9 @@ mod rotary_flow_lean; // #7342
 // #4303: the 2D Contour finish sequence.
 #[path = "operations/contour_finish.rs"]
 mod contour_finish;
+// #5447: a tool's maximum ramp angle names the steeper entries into stock.
+#[path = "operations/ramp_limit.rs"]
+mod ramp_limit;
 // #5978: a 2D Contour tab taller than the cut depth is refused.
 #[path = "operations/contour_tab_depth.rs"]
 mod contour_tab_depth;
@@ -57,6 +60,9 @@ mod contour_whole_stock_start;
 #[path = "operations/waterline_stepover.rs"] mod waterline_stepover;
 #[path = "operations/vcarve_stepover.rs"] mod vcarve_stepover;
 #[path = "operations/undercut_stepover.rs"] mod undercut_stepover; // #8136, #8134, #8135
+// #8540: the 2D Pocket's stepover reads the flat at the tip.
+#[path = "operations/pocket_stepover.rs"]
+mod pocket_stepover;
 #[path = "operations/trochoid_stepover.rs"]
 mod trochoid_stepover;
 #[path = "operations/slot_round_floor.rs"]
@@ -119,6 +125,11 @@ mod source_face_edges;
 mod source_face_picks;
 #[path = "operations/face_stepover.rs"]
 mod face_stepover;
+// #8825, #8826: a Face under the stock bottom; a face mill typed at its nominal size.
+#[path = "operations/face_floor.rs"]
+mod face_floor;
+#[path = "operations/face_flat_rest.rs"]
+mod face_flat_rest;
 // #5617: 3D Finish envelope hidden-rest check against the setup stock solid.
 #[path = "operations/finish_hidden_rest.rs"]
 mod finish_hidden_rest;
@@ -849,7 +860,7 @@ fn height_notes_only(world: &World) -> bool {
     use camcraft_app::verify::Warning;
     let tp = cache(world, "Slot1").expect("cached");
     let first_low = tp.warnings.iter().filter(|w| matches!(w, Warning::FirstTraverseLow { at: 0, fixture: false, .. })).count();
-    tp.path.notes.len() == 1 && tp.path.notes.iter().filter(|n| n.starts_with(TOP_STOCK_WARNING)).count() == 1 && first_low == 1
+    common::only_note_beside_flutes(&tp.path.notes, TOP_STOCK_WARNING) && first_low == 1
 }
 
 #[test]
@@ -5758,7 +5769,7 @@ fn rotary_offset_params(top_z: f64, bottom_z: f64) -> OpParams {
     OpParams::RotaryOffset {
         links: camcraft_app::links::Links::ROUGH3D,
         tolerance: 0.1,
-        stepover: 4.0,
+        stepover: 3.5,
         stock_to_leave: 0.5,
         clearance_z: Height::fixed(25.0),
         top_z: Height::fixed(top_z),

@@ -78,7 +78,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                             );
                             hint(ui, "Top Z is the first cut level. From names what the number is measured from.");
                         }
-                        prop_row(ui, "Stepdown", |ui| num(ui, u, stepdown.get_or_insert(1.0)));
+                        // A file can have a Top Z and no stepdown: the row shows 0, which
+                        // Generate refuses, and only the user's number goes in.
+                        let mut step = stepdown.unwrap_or(0.0);
+                        prop_row(ui, "Stepdown", |ui| num(ui, u, &mut step));
+                        if stepdown.unwrap_or(0.0) != step {
+                            *stepdown = Some(step);
+                        }
                         hint(ui, "Stepdown is the depth of one staged pass.");
                         lead_page::equal_steps_row(ui, &mut picks.equal_steps);
                     }
@@ -186,8 +192,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 super::contour_finish_rows::passes_rows(ui, u, finish); // #4310
                 // #5502: the tabs are a pass choice on the Contour.
                 let mut tabs = f64::from(*tab_count);
-                prop_row(ui, "Tab count", |ui| num_plain(ui, &mut tabs));
-                *tab_count = tabs.clamp(0.0, 99.0).round().max(0.0) as u32;
+                // A whole number: "0", not "0.0".
+                prop_row(ui, "Tab count", |ui| super::fields::numeric::add(ui, &mut tabs, 0.0..=99.0, super::fields::numeric::Field { decimals: Some(0), ..super::fields::numeric::Field::new(1.0) }));
+                // A count out of the row's range stays as the file has it until
+                // the user types one: a look changes nothing.
+                if tabs != f64::from(*tab_count) {
+                    *tab_count = tabs.clamp(0.0, 99.0).round() as u32;
+                }
                 prop_row(ui, "Tab width", |ui| num(ui, u, tab_width));
                 prop_row(ui, "Tab height", |ui| num(ui, u, tab_height));
             }

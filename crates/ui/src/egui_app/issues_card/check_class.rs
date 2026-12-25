@@ -75,6 +75,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::PlungeIntoStock { .. }
         | Warning::StandInDive { .. }
         | Warning::EngagementExceeded { .. }
+        | Warning::RampTooSteep { .. }
         | Warning::GrooveThreadPattern { .. }
         | Warning::RestMaterialLeft { .. } => CheckClass::Advisory,
     }
@@ -119,6 +120,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::EngagementExceeded { at: 0, measured_deg: 120.0, limit_deg: 90.0 },
         Warning::StandInDive { at: 0, dives: 1 },
         Warning::RapidNotJudged { at: 0 },
+        Warning::RampTooSteep { at: 0, deg: 14.0, limit_deg: 5.0, mm: 5.0 },
         Warning::GrooveThreadPattern { at: 0 },
         Warning::RestUnformed { at: 0, mm: 0.4 },
         Warning::RestMaterialLeft { at: 0, area_mm2: 1.5 },
@@ -171,6 +173,13 @@ mod tests {
             Warning::EngagementExceeded { .. } => 28,
             Warning::StandInDive { .. } => 29,
             Warning::RapidNotJudged { .. } => 30,
+            // #5447: the branch opened with 35 the next free index, but
+            // main's refreshes took 35 (ProbeReach), 36 (SectionUnjudged),
+            // 37 (BeyondReach), 38 (GrooveThreadPattern) and 39
+            // (PlungeNotJudged), so this merge gives the ramp kind the next
+            // free 40. The set test below demands the contiguous
+            // {0..arms-1}; a duplicate index is red.
+            Warning::RampTooSteep { .. } => 40,
             Warning::RestUnformed { .. } => 31,
             Warning::RestMaterialLeft { .. } => 33,
             Warning::EnvelopeUnjudged { .. } => 34,

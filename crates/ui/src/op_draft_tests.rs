@@ -156,8 +156,8 @@ fn the_page_remembers_what_was_typed_and_not_what_the_tools_brought() {
 }
 
 /// Each way out of the page or into an output: the document has the number of
-/// the page before anything reads it. This is the gap of the review of 21 Dec
-/// (4c): the page showed -25 and the file got -5.
+/// the page before anything reads it. The page showed -25 and the file
+/// got -5 before.
 #[test]
 fn every_way_out_applies_the_edit_first() {
     type Way = fn(&mut State);
@@ -253,6 +253,9 @@ fn a_refused_edit_keeps_the_page_and_stops_the_run() {
         assert_eq!(state.history.done_len(), steps, "{what}: nothing is half applied");
         assert!(state.status.contains("the edits of Rough are not applied"), "{what}: {}", *state.status);
         assert!(!state.request_quit && state.document_id() == first, "{what}");
+        if matches!(*what, "a click on another row" | "Close") {
+            assert_eq!(state.selected_names(), vec!["Rough".to_owned()], "{what}: what the click that left queued does not run");
+        }
         let mark = state.op_page.mark.as_ref().map(|(page, mark)| (page.as_str(), mark.label));
         assert_eq!(mark, Some(("Rough", Some("Bottom Z"))), "{what}: the wrong field is marked, not the right one");
         assert!(!temp("refused.camproj").exists() && !temp("refused.nc").exists(), "{what}: no file");
@@ -341,6 +344,8 @@ fn a_command_waits_for_the_field_that_is_typed_in() {
 
 #[path = "op_draft_door_tests.rs"]
 mod doors;
+#[path = "op_draft_reads_tests.rs"]
+mod reads;
 
 #[test]
 fn review_s12_undo_delete_restores_pending_values() {
@@ -372,5 +377,22 @@ fn review_s12_undo_delete_restores_pending_values() {
     open(&mut state, "Rough");
     assert_eq!(state.op_ui.params, pending);
     assert_eq!(cached(&state), Some(original_path));
+    assert!(state.has_page_edits());
+}
+
+/// The delete of the Browser and the page's own name (`delete_by_name`) keeps
+/// the edits of the page with its history step, as the delete of the page does.
+#[test]
+fn undo_of_a_delete_by_name_brings_the_edits_back_too() {
+    let mut state = two_pockets();
+    open(&mut state, "Rough");
+    type_stepdown(&mut state, 2.5);
+    let pending = state.op_ui.params.clone();
+    assert!(state.has_page_edits());
+    run(&mut state, CommandKind::DeleteByName("Rough".into()));
+    assert!(model::find_by_name(&state.world, "Rough").is_none());
+    run(&mut state, CommandKind::Undo);
+    open(&mut state, "Rough");
+    assert_eq!(state.op_ui.params, pending, "Undo restores the unapplied values");
     assert!(state.has_page_edits());
 }

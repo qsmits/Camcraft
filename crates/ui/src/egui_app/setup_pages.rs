@@ -76,10 +76,20 @@ fn hint(ui: &mut Ui, key: &str, words: &str) {
 /// commands as the page that stood in Properties before; only the host moved.
 pub(super) fn machine_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     if editable(ui, state, ctx) {
-        super::machine_page::machine_page(ui, state, ctx);
-        super::setup_rotary_page::section(ui, state, ctx);
-        super::setup_trunnion_page::section(ui, state, ctx);
+        let machine = setup_mount::machine_label(&camcraft_app::machine::of(&state.world));
+        of_setup(ui, state, ctx, &machine, |ui, state| {
+            super::machine_page::machine_page(ui, state, ctx);
+            super::setup_rotary_page::section(ui, state, ctx);
+            super::setup_trunnion_page::section(ui, state, ctx);
+        });
     }
+}
+
+/// Draw `add` with number fields that belong to the setup and to its
+/// `mounted` machine or post (#8935).
+fn of_setup(ui: &mut Ui, state: &mut State, ctx: Option<&str>, mounted: &str, add: impl FnOnce(&mut Ui, &mut State)) {
+    let id = format!("{}|{mounted}", pages::page_id::named(state, ctx.unwrap_or_default()));
+    super::fields::owner::owned(ui, &id, ctx.unwrap_or("The setup"), |ui| add(ui, state));
 }
 
 /// The line for a setup that is not the active one: the machine and post
@@ -132,9 +142,10 @@ pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which
         Mount::Post => "post",
     };
     let mut pick = owns;
-    own_choice(ui, (name, word), &mut pick, [format!("Use the document's {word}"), format!("This setup has its own {word}")]);
+    // The walk of 22 Dec: shop words, not the document model's.
+    own_choice(ui, (name, word), &mut pick, [same_label(word), own_label(word)]);
     if !owns {
-        hint(ui, "own-doc", &format!("The document's {word} is {doc}."));
+        hint(ui, "own-doc", &format!("Every setup without a {word} of its own uses {doc}."));
     }
     // #1515: say by name where a pick on this page lands - this setup's
     // own mount, or the document's (which every following setup reads).
@@ -156,9 +167,20 @@ pub(super) fn ownership(ui: &mut Ui, state: &mut State, ctx: Option<&str>, which
     // row under the visible bottom of a 720 px window. They keep their
     // words and their AccessKit labels; they are drawn small and dimmed,
     // like the machine page's own help line.
-    hint(ui, "own-one-post", &format!(
-        "Setups with different {word}s post one at a time: a program is written by one post for one machine."
-    ));
+    // One setup has nothing to post one at a time: the line waits for a second.
+    if setup::names(&state.world).len() > 1 {
+        hint(ui, "own-one-post", &format!("Setups with different {word}s post one at a time: one program for each machine."));
+    }
+}
+
+/// The choice that follows the machine or post of every setup.
+pub(super) fn same_label(word: &str) -> String {
+    format!("Same {word} for every setup")
+}
+
+/// The choice that gives the setup a machine or post of its own.
+pub(super) fn own_label(word: &str) -> String {
+    format!("A {word} for this setup only")
 }
 
 /// #6570: the own / follow-the-document choice as the kit's two-segment
@@ -179,9 +201,9 @@ pub(super) fn own_choice(ui: &mut Ui, key: (&str, &str), pick: &mut bool, labels
 /// document's, named as such.
 pub(super) fn target_line(word: &str, name: &str, own: bool) -> String {
     if own {
-        format!("A {word} picked on this page is {name}'s own - no other setup changes.")
+        format!("A {word} picked here is for {name} only: no other setup changes.")
     } else {
-        format!("A {word} picked on this page sets the document's {word} - every setup without its own uses it.")
+        format!("A {word} picked here is used by every setup without a {word} of its own.")
     }
 }
 
@@ -210,5 +232,6 @@ pub(super) fn post_body(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     pages::post_section(ui, state);
     ui.add_space(8.0);
     super::setup_post_page::options_ownership(ui, state, ctx);
-    super::post_script_options::section(ui, state);
+    let post = camcraft_app::posting::post_ref_label(&camcraft_app::posting::post_of(&state.world));
+    of_setup(ui, state, ctx, &post, super::post_script_options::section);
 }

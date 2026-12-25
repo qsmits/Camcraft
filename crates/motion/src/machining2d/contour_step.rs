@@ -20,7 +20,7 @@ use crate::approach::CENTER_CUT_REFUSAL;
 
 use super::contour_bore::{BoreStep, bore_entry};
 use super::contour_entry::{Engage, OpenedArc};
-use super::contour_params::Lead;
+use super::contour_params::{ContourParams, Lead};
 use super::contour_peck;
 use super::contour_wall_ramp::wall_ramp;
 use super::descent::feed_down_over;
@@ -59,6 +59,82 @@ pub(super) struct Step {
     pub rzi: usize,
 }
 
+/// Did earlier cuts open `room` down to `prev_z`, and either leave `room`
+/// on `e2`, avoid a straight feed across to `e2`, or already cut that link
+/// down to `prev_z`?
+fn plunge_room_open(
+    moves: &[crate::cl::Move],
+    cen: &super::levels::Cert,
+    passes: &[Vec<Point2>],
+    room: Point2,
+    e2: Point2,
+    prev_z: f64,
+    tool_r: f64,
+) -> bool {
+    const EPS: f64 = 1e-6;
+    if super::contour_peck::disc_floor(moves, room, tool_r, f64::INFINITY) > prev_z + EPS {
+        return false;
+    }
+    if (room.x == e2.x && room.y == e2.y)
+        || !(cen.chord_ok(room, e2) && !crate::entry::chord_hits_plan(room, e2, passes))
+    {
+        return true;
+    }
+    moves.iter().any(|mv| {
+        mv.kind == MoveKind::Feed
+            && mv.arc.is_none()
+            && mv.from.z.max(mv.to.z) <= prev_z + EPS
+            && ((mv.from.x == room.x && mv.from.y == room.y && mv.to.x == e2.x && mv.to.y == e2.y)
+                || (mv.from.x == e2.x && mv.from.y == e2.y && mv.to.x == room.x && mv.to.y == room.y))
+    })
+}
+
+/// The bore side's `Entry3D::Plunge` arm (#8444): the pass start off the
+/// wall, else the floor's room (M8.2). On a lower level whose room was not
+/// opened down to `prev_z` (after a Ramp, Helix or Arc entry), diving in
+/// the room would plunge and feed across uncut core: dive at `e2` instead
+/// (already cut at `prev_z`, or pecked by `contour_peck::dive`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn bore_plunge(
+    b: &mut PathBuilder,
+    eng: &Engage,
+    s: &BoreStep,
+    lvl: &super::descent::Lvl,
+    leg: Point2,
+    mat_top: f64,
+    pf: f64,
+) -> Result<Option<Point2>, &'static str> {
+    let Engage { p, center, cert, plan, m, .. } = *eng;
+    let BoreStep { e2, z, prev_z, tz, .. } = *s;
+    let at_e = crate::entry::disc_clears(center, e2, (p.tool_diameter * 0.05).max(0.01));
+    let target = if at_e {
+        Some(e2)
+    } else if let Some(room) = crate::entry::dive_room(center, 0.0) {
+        if s.first || prev_z >= p.clearance_z || plunge_room_open(b.moves(), cert, plan, room, e2, prev_z, m.tool_r()) {
+            Some(room)
+        } else {
+            Some(e2)
+        }
+    } else {
+        None
+    };
+    let Some(d) = target else {
+        return Err(super::entry_warn::PLUNGE_NO_ROOM);
+    };
+    if leg.x != d.x || leg.y != d.y {
+        b.push(MoveKind::Rapid, Point3::new(d.x, d.y, tz), None);
+    }
+    if s.first || prev_z >= p.clearance_z {
+        super::descent::feed_down(b, d, z, mat_top, m, pf);
+    } else {
+        let floor = super::contour_peck::disc_floor(b.moves(), d, m.tool_r(), f64::INFINITY).min(p.entry_top());
+        contour_peck::dive(b, p, d, z, s.uncut, m.hop_z, pf, |b, first_z| {
+            super::descent::feed_down(b, d, first_z, floor, m, pf);
+        });
+    }
+    Ok(super::descent::dive_link(b, lvl, d, e2, z, m))
+}
+
 /// [`Step::opened`] for the descent of level `rzi` by `arm` (#2004): an
 /// earlier descent of the same arm opened the column down to `prev_z`.
 /// The arc entry never does (#5077): each level's arc starts where its
@@ -66,6 +142,33 @@ pub(super) struct Step {
 /// `prev_z`, so the descent starts over the material's top.
 pub(super) fn column_opened(rzi: usize, arm: Entry3D, entry: Entry3D) -> bool {
     arm != Entry3D::Arc && (rzi >= 2 || (rzi == 1 && arm == entry))
+}
+
+/// Where the dive of a ring's level at `z` stops ([`Step::lead_top`]): the
+/// vertical lead-in's height over the cut plane, from which the lead-in
+/// descends along itself (M11.3 C).
+///
+/// #8367: that descent leaves a ridge under the lead-in, and only a dive on
+/// the next level down (`below`, the ring's next plane) steps over it again.
+/// An arc, a ramp or a helix lands on the cut plane at the lead-in's start:
+/// its flat lead-in cut the ridge and a full stepdown in one move, or its
+/// rapid met the ridge. Above such a level the height stands down, by name:
+/// the dive goes to the plane and the lead-in is flat. A tabbed level below
+/// is always entered by a dive, so the height rides above it.
+pub(super) fn lead_top(p: &ContourParams, lead: &[Seg], z: f64, below: Option<&f64>, tabbed: impl Fn(f64) -> bool, inside: bool, notes: &mut Vec<String>) -> f64 {
+    let height = p.links.approach.lead_height;
+    if height <= 0.0 || lead.is_empty() {
+        return z;
+    }
+    let next = p.links.arm(p.entry);
+    if inside || next == Entry3D::Plunge || below.is_none_or(|&zb| tabbed(zb)) {
+        return z + height;
+    }
+    super::contour_entry::say(
+        notes,
+        format!("lead: the vertical lead-in height stands down above a level entered by the {} - it would leave a ridge under that level's lead-in", word(next)),
+    );
+    z
 }
 
 /// Structural refusals, each said once per path.
@@ -145,7 +248,18 @@ pub(super) fn engage_level(
         // never dwells on the finished wall. A transition's helix pitch
         // rides along; the first entry keeps the entry's own law.
         let pitch = if s.first { 0.0 } else { p.links.helix_pitch };
-        let bs = BoreStep { arm: s.arm, pitch, e2, z, prev_z: s.prev_z, tz, first: s.first, opened: s.opened, rzi: s.rzi };
+        let bs = BoreStep {
+            arm: s.arm,
+            pitch,
+            e2,
+            z,
+            prev_z: s.prev_z,
+            tz,
+            first: s.first,
+            opened: s.opened,
+            uncut: s.uncut,
+            rzi: s.rzi,
+        };
         bore_entry(b, eng, &bs, lead, walk, arc_opened)
     } else {
         // The wall side (explicit Outside, and every direct Auto): the

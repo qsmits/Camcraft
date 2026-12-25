@@ -72,7 +72,7 @@ fn refusal(world: &World, (name, def, posted): &Active, all: &[Active], ops: &[(
     // #8206: the folder's declared setup is read before anything else of
     // the folder - a reference to a gone setup refuses by name.
     if let Some(declared) = def.setup.as_deref()
-        && let Some(why) = super::declared_setup_problem(world, &folder, "pattern folder", declared)
+        && let Some(why) = super::declared_setup_problem(world, &folder, super::DeclaringRow::PatternFolder, declared)
     {
         return Some(why);
     }
