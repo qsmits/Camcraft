@@ -193,6 +193,8 @@ fn missing_or_impossible_tab_parameters_are_refused_by_name() {
         (WireTabs { count: Some(0), ..t() }, "the tab count must be 1 to 64"),
         (WireTabs { width: None, ..t() }, "the tab width is not stated"),
         (WireTabs { width: Some(-1.0), ..t() }, "the tab width must be a positive number"),
+        // #8347: less steel than the 0.25 mm wire holds nothing.
+        (WireTabs { width: Some(0.2), ..t() }, "the tab width 0.200 mm is narrower than the cutting wire's diameter 0.250 mm"),
         (WireTabs { at: Vec::new(), ..t() }, "no tab position is stated"),
         (WireTabs { count: Some(3), ..t() }, "the tab count is 3 but 2 tab position(s) are stated"),
         (WireTabs { cutoff_condition: String::new(), ..t() }, "no tab cut-off condition is named"),

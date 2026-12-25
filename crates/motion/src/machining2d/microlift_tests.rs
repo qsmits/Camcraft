@@ -205,3 +205,75 @@ fn microlift_link_rides_the_plain_join_descent_at_the_plunge_feed() {
         "no plunge at the cutting feed posts: {new:?}"
     );
 }
+
+#[test]
+fn microlift_link_proves_the_landing_disc_at_the_tool_radius() {
+    // Issue #8565: pin the real 2-D caller (`link`) on an uncleared
+    // landing and at the tool-radius boundary. `link` must prove the
+    // full tool disc (`m.tool_r()`) over `mat_top` before the fallback
+    // posts: an unproved landing refuses by name and adds no move, and
+    // a wrong radius (too small or too large) or a missing proof fails.
+    let run = |clear_offset: Option<f64>, ramp_y: f64| {
+        let mut b = PathBuilder::new(Point3::new(-12.0, ramp_y, 5.0));
+        if let Some(d) = clear_offset {
+            for y in [5.0 - d, 5.0 + d] {
+                b.push(MoveKind::Rapid, Point3::new(-12.0, y, 5.0), None);
+                b.push(MoveKind::Plunge, Point3::new(-12.0, y, 0.0), Some(150.0));
+                b.push(MoveKind::Feed, Point3::new(12.0, y, 0.0), Some(500.0));
+            }
+        }
+        b.push(MoveKind::Rapid, Point3::new(-10.0, ramp_y, 0.50), None);
+        b.push(MoveKind::Feed, Point3::new(10.0, ramp_y, 0.0), Some(500.0));
+        b.push(MoveKind::Rapid, Point3::new(0.0, -10.0, 5.0), None);
+        b.push(MoveKind::Plunge, Point3::new(0.0, -10.0, 0.0), Some(150.0));
+        b.push(MoveKind::Feed, Point3::new(0.0, -5.0, 0.0), Some(500.0));
+        let m = Motion::new(5.0, None, 500.0, 300.0).with_arc_radius(10.0);
+        let ret = Return {
+            lift: 0.30,
+            high: false,
+            up: vec![Point2::new(0.0, -3.0)],
+            via: vec![Point2::new(0.0, 3.0)],
+            down: vec![Point2::new(0.0, 5.0)],
+        };
+        let before = b.moves_len();
+        link(&mut b, &ret, 0.0, 0.5, &m);
+        (b.finish(), before)
+    };
+
+    // No clearing cut at the lead (0, 5): unproved landing refuses by
+    // name and posts no move. Fails when `land` gives no proof.
+    for ramp_y in [-10.0 / 3.0, 4.25] {
+        let (path, before) = run(None, ramp_y);
+        assert_eq!(
+            crate::approach::refusal(&path).as_deref(),
+            Some(crate::approach::MICROLIFT_REFUSAL),
+            "unproved landing refuses by name at ramp_y={ramp_y}"
+        );
+        assert_eq!(path.moves.len(), before, "no move posts under the refusal at ramp_y={ramp_y}");
+    }
+
+    // Two cuts at y = 5 +/- 4.8 leave the centre outside the R5 disc's
+    // proof reach (~4.636), so R5 refuses while a doubled radius (D=10)
+    // would wrongly prove the disc and post.
+    let (path, before) = run(Some(4.8), 4.25);
+    assert_eq!(
+        crate::approach::refusal(&path).as_deref(),
+        Some(crate::approach::MICROLIFT_REFUSAL),
+        "partially cleared boundary disc refuses at tool_r=5"
+    );
+    assert_eq!(path.moves.len(), before, "no move posts for the unproved boundary disc");
+
+    // Two cuts at y = 5 +/- 2.5 clear the full R5 disc (max dist 2.5 <=
+    // ~4.636), so R5 posts the fallback while a shrunk radius (0 or
+    // 0.5 * tool_r = 2.5, reach ~2.313) would wrongly refuse.
+    let (path, before) = run(Some(2.5), 4.25);
+    assert!(crate::approach::refusal(&path).is_none(), "boundary-cleared R5 disc posts");
+    let new = &path.moves[before..];
+    assert!(
+        new.iter().any(|m| m.kind == MoveKind::Rapid && m.to.z == 5.0),
+        "fallback traverse rides hop_z: {new:?}"
+    );
+    let plunges: Vec<_> = new.iter().filter(|m| m.kind == MoveKind::Plunge && m.to.z == 0.0).collect();
+    assert_eq!(plunges.len(), 1, "fallback posts one plunge: {new:?}");
+    assert_eq!(plunges[0].feed, Some(300.0), "fallback dives at plunge_feed: {new:?}");
+}

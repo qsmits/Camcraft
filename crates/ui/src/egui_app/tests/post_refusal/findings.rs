@@ -59,7 +59,9 @@ fn a_script_warning_with_the_separator_keeps_the_cause_and_the_groups_from_the_w
         ] {
             assert!(h.query_by_label(&format!("{HOSTILE}: {group}")).is_some(), "{group}");
         }
-        assert!(h.query_by_label(SCRIPT).is_some(), "the script's warning is one whole line");
+        // #8341: marked as the post's reason marks a script's text.
+        let shown = format!("[script message] {SCRIPT}");
+        assert!(h.query_by_label(&shown).is_some(), "the script's warning is one whole line");
         let refusal = h.state().state.post_refusal.as_ref().expect("the refusal stands");
         said.push(refusal.reason.clone());
     }

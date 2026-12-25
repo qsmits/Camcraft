@@ -90,6 +90,7 @@ impl State {
                     trace: false,
                     not_judged: posted.not_judged,
                 });
+                self.bind_post_warning();
             }
             // A refused post leaves any previous program (file and viewer)
             // exactly as it was - the gate writes nothing on refusal. The

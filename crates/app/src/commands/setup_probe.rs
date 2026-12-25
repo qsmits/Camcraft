@@ -15,7 +15,7 @@ use crate::model;
 use crate::operation::{Height, HeightReference, OpParams, SrcRef};
 use crate::probing::{ProbeDir, ProbeMode};
 use crate::schema::OperationMeta;
-use crate::setup;
+use crate::{setup, setup_stock};
 use crate::tools::ToolKind;
 
 enum Action {
@@ -71,16 +71,21 @@ fn first_probe_tool(world: &World) -> Option<String> {
 /// sit at the bounding-box centre and Z is the highest stock facet hit by
 /// a vertical ray straight down at that point (strictly above `min.z`).
 /// Returns `(target, stock_max_z)`.
+///
+/// #8755: the stock is the one that the setup stands on
+/// (`setup_stock::effective_stock_facets`), as its heights and its stamp read
+/// it. A setup that takes what the one before it leaves can hold an old copy
+/// of the block, and that is no stock on the machine.
 pub(crate) fn stock_surface_target(
     world: &World,
     setup: Option<&str>,
 ) -> Result<([f64; 3], f64), String> {
-    let stock_box = model::stock_world_aabb_for(world, setup)
-        .ok_or_else(|| "no stock: set up stock first".to_owned())?;
-    let e = setup::stock_entity(world, setup)
-        .ok_or_else(|| "no stock: set up stock first".to_owned())?;
-    let tris = model::world_facets(world, &e)
-        .ok_or_else(|| "no stock: set up stock first".to_owned())?;
+    let missing = || {
+        let refused = setup_stock::uses_carried_stock(world, setup).then(|| setup_stock::carry_refusal_for(world, setup)).flatten();
+        refused.unwrap_or_else(|| "no stock: set up stock first".to_owned())
+    };
+    let stock_box = setup_stock::effective_stock_aabb(world, setup).ok_or_else(missing)?;
+    let tris = setup_stock::effective_stock_facets(world, setup).ok_or_else(missing)?;
     let cx = 0.5 * (stock_box.min.x + stock_box.max.x);
     let cy = 0.5 * (stock_box.min.y + stock_box.max.y);
     let hit = crate::pick::soup_hit(&tris, [cx, cy, stock_box.max.z + 1.0], [0.0, 0.0, -1.0])

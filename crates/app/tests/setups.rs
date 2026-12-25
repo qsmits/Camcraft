@@ -21,6 +21,9 @@ mod wcs_from_pivot;
 mod probe_work_offset;
 #[path = "setups/probe_stock_surface.rs"]
 mod probe_stock_surface;
+// #8618: the setup probe on carried stock - target, clearance, refusals.
+#[path = "setups/probe_carried_stock.rs"]
+mod probe_carried_stock;
 // #6884: the finite and range laws live in the command constructors.
 #[path = "setups/finite_placement.rs"]
 mod finite_placement;

@@ -255,9 +255,17 @@ fn anchor_section(ui: &mut Ui, state: &mut State) {
     }
 }
 
+fn missing_anchor_text(state: &State) -> String {
+    let active = setup::active(&state.world);
+    match crate::stock_corner_cache::read(state, active.as_deref()) {
+        camcraft_app::stock_corner::Read::Unknown(why) => why,
+        _ => "Import a model or set stock to anchor the origin on a point.".to_owned(),
+    }
+}
+
 fn box_anchor(ui: &mut Ui, state: &mut State) {
     let Some((_, what)) = interact::anchor_reference(state) else {
-        ui.label("Import a model or set stock to anchor the origin on a point.");
+        ui.label(missing_anchor_text(state));
         return;
     };
     let chosen = SOURCES[state.wcs_ui.anchor_source.min(1)];

@@ -17,6 +17,10 @@ use camcraft_app::operation::{Height, HeightReference};
 use camcraft_app::posting::{self, builtin_post_text};
 use camcraft_app::tools::{Tool, ToolKind};
 
+// #8755: the stock that a setup takes from the one before it.
+#[path = "probe_incoming_stock.rs"]
+mod incoming;
+
 fn add_probe_tool(world: &flecs_ecs::prelude::World, h: &mut History) {
     let probe: Tool = catalog_tool("PRB-0400");
     assert_eq!(probe.kind, ToolKind::Probe);

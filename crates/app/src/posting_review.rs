@@ -30,20 +30,46 @@ pub(crate) fn missing_setup_problem(world: &World, key: &str, entity: &Entity) -
     Some(format!("{key}: its setup {setup:?} is not in this document - move the operation to a setup that is"))
 }
 
+/// A row that is not an operation and declares a setup (#8206).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DeclaringRow {
+    Entry,
+    PatternFolder,
+    Profile,
+}
+
+impl DeclaringRow {
+    /// #8552: the step that ends the refusal. No command moves one of these
+    /// rows to a different setup, so the text names what the user can do.
+    fn way_out(self) -> &'static str {
+        match self {
+            Self::Entry => "suppress the entry, or delete it and add it again",
+            Self::PatternFolder => "delete the pattern folder (its operations stay) and make it again",
+            // The new profile first: it lands at the stock origin, and an
+            // operation follows a name. Deleted first, a new profile of the
+            // same name is cut at a different place without a refusal.
+            Self::Profile => {
+                "import or draw the profile again, move it to the place of this one, \
+                 select it in each operation that uses this one, then delete this one"
+            }
+        }
+    }
+}
+
 /// #8206: a declared setup reference of a row that is not an operation -
 /// an entry, a pattern folder, a profile - checked at every door that
 /// reads it. The name must be a setup of this document: a reference to
 /// none posts moves in the frame of nothing. No work-offset exemption
 /// here: `setup::exists` is false for a `Gone/WCS` entity, so an entry
 /// of a gone setup is refused whatever its name owns (#8206).
-pub(crate) fn declared_setup_problem(world: &World, key: &str, kind: &str, declared: &str) -> Option<String> {
+pub(crate) fn declared_setup_problem(world: &World, key: &str, row: DeclaringRow, declared: &str) -> Option<String> {
     if camcraft_tools::tool_name::has_refused_character(declared) {
-        return Some(format!("{key}: its setup name {declared:?} has a control character - move the {kind} to a setup with a plain name"));
+        return Some(format!("{key}: its setup name {declared:?} has a control character - {}", row.way_out()));
     }
     if crate::setup::exists(world, declared) {
         return None;
     }
-    Some(format!("{key}: its setup {declared:?} is not in this document - move the {kind} to a setup that is"))
+    Some(format!("{key}: its setup {declared:?} is not in this document - {}", row.way_out()))
 }
 
 /// #8206: the declared setup of an operation's profile source
@@ -53,7 +79,7 @@ pub(crate) fn profile_source_problem(world: &World, op: &Operation) -> Option<St
     let SrcRef::Entity(name) = &op.src else { return None };
     let (_, sketch) = crate::sketch::find(world, name)?;
     let declared = sketch.setup.as_deref()?;
-    declared_setup_problem(world, name, "profile", declared)
+    declared_setup_problem(world, name, DeclaringRow::Profile, declared)
 }
 
 /// What the program walk (`posting::gated_ops`) refuses an operation for
@@ -136,7 +162,7 @@ pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
     // operations - a profile of a gone setup holds the post by name.
     for (name, e) in crate::sketch::sketches(world) {
         if let Some(declared) = crate::sketch::sketch_of(world, &e).and_then(|s| s.setup)
-            && let Some(why) = declared_setup_problem(world, &name, "profile", &declared)
+            && let Some(why) = declared_setup_problem(world, &name, DeclaringRow::Profile, &declared)
         {
             out.push((GateProblemKind::MissingSetup, why));
         }
@@ -149,7 +175,7 @@ pub(super) fn review_problems(world: &World) -> Vec<(GateProblemKind, String)> {
         if !entry.suppressed
             && entry.action != crate::post::AfterOperation::None
             && let Some(declared) = entry.setup.as_deref()
-            && let Some(why) = declared_setup_problem(world, &name, "entry", declared)
+            && let Some(why) = declared_setup_problem(world, &name, DeclaringRow::Entry, declared)
         {
             out.push((GateProblemKind::MissingSetup, why));
         }

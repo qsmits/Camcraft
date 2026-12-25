@@ -35,7 +35,8 @@ pub mod agie;
 #[path = "posting_review.rs"]
 mod review;
 pub(crate) use review::{
-    declared_setup_problem, is_experimental, missing_setup_problem, planner_fields, profile_source_problem, review_problem_of,
+    DeclaringRow, declared_setup_problem, is_experimental, missing_setup_problem, planner_fields, profile_source_problem,
+    review_problem_of,
 };
 use review::review_problems;
 #[path = "posting_aliases.rs"]
@@ -423,7 +424,7 @@ mod program;
 pub use program::{
     check as check_program_info, document_program_id, document_program_id_for_op, document_program_id_for_setups,
     parse_number as parse_program_number, program_id, program_info, program_info_set,
-    posted_program_name, posted_program_names, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
+    klartext_program_comment, posted_program_name, posted_program_names, KLARTEXT_POST, PROGRAM_COMMENT_MAX, PROGRAM_NUMBER_MAX,
 };
 pub(crate) use program::normalised as normalised_program_info;
 #[path = "posting_units.rs"]
@@ -555,7 +556,7 @@ mod preview;
 #[path = "posting_streams.rs"]
 mod streams;
 use streams::prepare as prepare_streams;
-pub use preview::{program_context, ProgramContext};
+pub use preview::{program_context, ProgramContext}; pub(crate) use preview::context_or_refused;
 pub use per_op::{
     file_stem, leftover_files, post_per_op, post_per_op_for_post_with_options, post_per_op_script,
     post_per_op_script_with_options, post_per_op_with_script_options, PostedFile, post_hold, post_hold_in, AGIE_NOT_RUN, job,
@@ -567,8 +568,8 @@ pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
 // #5859 I3: a refusal with the findings that made it.
 #[path = "posting_refusal.rs"]
 pub mod refusal;
-pub use refusal::Refusal;
-pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind};
+pub use refusal::Refusal; #[path = "posting_refusal_json.rs"] mod refusal_json; pub(crate) use refusal_json::{shown_findings, warning_json}; // I4: its JSON.
+pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind}; pub(crate) use gate_kind::{gate_finding_of, warning_finding};
 
 /// Post every operation of the document, in tree order, to one NC
 /// file. Every refusal names its reason; nothing partial is ever
@@ -634,7 +635,7 @@ fn post_script_as(
 ) -> Result<Posted, Refusal> {
     let started = crate::clock::Instant::now();
     if post.is_some_and(agie::is_native) {
-        return Ok(agie::post(world, out_path, extra)?);
+        return agie::post(world, out_path, extra);
     }
     let posted = post_script_body_with(world, cps, label, post, extra)
         .and_then(|p| Ok(write_program(out_path, p)?));
@@ -697,7 +698,7 @@ fn post_script_body_with(
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups));
+    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), crate::tool_body::drill_chuck::texts(world, None));
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -1051,7 +1052,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .flatten()
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     gate.warnings = plasma.warnings; // #7148: and a speed outside the belt range; #8143: a chip over the table. Warned, not refused.
-    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)));
+    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)).chain(crate::tool_body::drill_chuck::warnings(world)));
     crate::seat_check::judge(world, &mut gate); review::judge_plan(world, &mut gate); // #8305, #8551: these can hold the post
     gate.not_judged = not_judged;
     #[cfg(test)]

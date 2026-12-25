@@ -27,6 +27,9 @@ pub use lathe::{LathePlan, LATHE_HELIX_REFUSAL, LATHE_THREAD_REFUSAL, LATHE_VERD
 // next setup's frame through the transform between the two.
 #[path = "stock_sim_carry.rs"]
 pub mod carry;
+// The setups that the stock passes on its way into a setup (#8770).
+#[path = "stock_sim_route.rs"]
+pub(crate) mod route;
 // The stock as the walk holds it, and the engine that carries it (#637).
 #[path = "stock_sim_held.rs"]
 pub mod held;

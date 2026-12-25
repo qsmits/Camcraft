@@ -26,6 +26,10 @@ fn path(points: &[(bool, f64, f64)]) -> Vec<Move> {
 }
 
 fn run(moves: &[Move], center_cutting: bool) -> Vec<Warning> {
+    run_at(moves, center_cutting, 0.02)
+}
+
+fn run_at(moves: &[Move], center_cutting: bool, tol: f64) -> Vec<Warning> {
     let geom = ToolGeom {
         radius: 2.0,
         nose_radius: 0.0,
@@ -43,7 +47,7 @@ fn run(moves: &[Move], center_cutting: bool) -> Vec<Warning> {
         watch_spindle: false,
         continue_plunge: false,
     };
-    let out = simulate_and_check_rapids(&mut dex, &[section], 0.02, 1e-6).expect("sim");
+    let out = simulate_and_check_rapids(&mut dex, &[section], tol, 1e-6).expect("sim");
     out.into_iter().flat_map(|(_, w)| w).collect()
 }
 
@@ -286,4 +290,72 @@ fn a_ramp_under_the_limit_is_not_named_and_one_over_it_is() {
     let mut arc = Move::new(MoveKind::Feed, Point3::new(1.0, 0.0, 21.0), Point3::new(1.0, 0.0, 10.0), Some(300.0));
     arc.arc = Some(ArcMove { center: Point2::new(0.0, 0.0), ccw: true, plane: ArcPlane::Xy });
     assert!(!PlungeChain::steep_feed(&arc, 0.02));
+}
+
+#[test]
+fn a_steep_feed_in_1000_tiny_steps_is_named_once() {
+    // #8576: 1000 steps of (X +0.012, Z -0.009) = 9 mm down at ~37 deg from level.
+    let mut points = vec![(false, 0.0, 20.0)];
+    points.extend((1..=1000).map(|k| (true, 0.012 * f64::from(k), 20.0 - 0.009 * f64::from(k))));
+    let moves = path(&points);
+    let warns = run(&moves, false);
+    assert_eq!(warns.len(), 1, "expected one PlungeNotJudged, got {warns:?}");
+    assert!(matches!(warns[0], Warning::PlungeNotJudged { .. }), "{warns:?}");
+    // A centre-cutting tool stays clean.
+    assert_eq!(run(&moves, true), vec![]);
+    // A straight plunge followed by a shallow ramp stays clean for the ramp.
+    let plunge_then_ramp = path(&[(false, 0.0, 21.0), (true, 0.0, 11.0), (true, 10.0, 10.825)]);
+    let warns_p = run(&plunge_then_ramp, false);
+    assert!(!warns_p.iter().any(|w| matches!(w, Warning::PlungeNotJudged { .. })), "{warns_p:?}");
+}
+
+/// `n` feeds of (`dx`, `-dz`) from (`x`, `z`).
+fn steps(x: f64, z: f64, dx: f64, dz: f64, n: u32) -> impl Iterator<Item = (bool, f64, f64)> {
+    (1..=n).map(move |k| (true, x + dx * f64::from(k), z - dz * f64::from(k)))
+}
+
+#[test]
+fn tiny_steep_steps_longer_than_the_tolerance_are_named_once() {
+    // #8576 at its own tolerance, 0.01 mm: a step of 0.012 mm is not straight there.
+    // The steps under it take the other branch of the caller.
+    for (dx, dz) in [(0.012, 0.009), (0.008, 0.006), (0.004, 0.003), (0.002, 0.0015)] {
+        let n = (9.0 / dz) as u32;
+        let points: Vec<_> = [(false, -5.0, 20.0)].into_iter().chain(steps(-5.0, 20.0, dx, dz, n)).collect();
+        let warns = run_at(&path(&points), false, 0.01);
+        assert!(matches!(warns[..], [Warning::PlungeNotJudged { at }] if at < 20), "{dx}: {warns:?}");
+        assert_eq!(run_at(&path(&points), true, 0.01), vec![], "{dx}: a centre-cutting tool");
+    }
+    // 26.6 degrees from level is a ramp, in small steps also.
+    let ramp: Vec<_> = [(false, -5.0, 20.0)].into_iter().chain(steps(-5.0, 20.0, 0.012, 0.006, 800)).collect();
+    assert_eq!(run_at(&path(&ramp), false, 0.01), vec![]);
+}
+
+#[test]
+fn a_straight_plunge_after_tiny_steep_steps_keeps_its_verdict() {
+    // Review of 56c7fd0a7: 125 steep steps in air, then 1000 steps straight into solid stock.
+    let points: Vec<_> =
+        [(false, -1.0, 21.5)].into_iter().chain(steps(-1.0, 21.5, 0.008, 0.008, 125)).chain(steps(0.0, 20.5, 0.0, 0.008, 1000)).collect();
+    for tol in [0.01, 0.02] {
+        let warns = run_at(&path(&points), false, tol);
+        assert!(matches!(warns[..], [Warning::CenterCutPlunge { .. }]), "{tol}: {warns:?}");
+    }
+    // Past the 12 mm flute the depth is named too.
+    let deeper: Vec<_> = points.iter().copied().chain(steps(0.0, 12.5, 0.0, 0.008, 600)).collect();
+    assert!(deep(&run_at(&path(&deeper), false, 0.01)).is_some());
+}
+
+#[test]
+fn tiny_steep_steps_in_a_slot_that_the_same_section_cut_are_clean() {
+    // A slot 2 mm deep, then small steep steps from over the stock down to its floor.
+    for (dx, dz) in [(0.012, 0.009), (0.008, 0.006)] {
+        let n = (3.0 / dz) as u32;
+        let slot = [(true, -15.0, 18.0), (true, 9.0, 18.0), (true, 9.0, 21.0), (true, -5.0, 21.0)];
+        let points: Vec<_> = slot.into_iter().chain(steps(-5.0, 21.0, dx, dz, n)).collect();
+        for tol in [0.01, 0.02] {
+            assert_eq!(run_at(&path(&points), false, tol), vec![], "{dx} at {tol}");
+        }
+        // Below the floor the same steps take stock.
+        let below: Vec<_> = slot.into_iter().chain(steps(-5.0, 21.0, dx, dz, n + 200)).collect();
+        assert!(matches!(run_at(&path(&below), false, 0.01)[..], [Warning::PlungeNotJudged { .. }]), "{dx}");
+    }
 }

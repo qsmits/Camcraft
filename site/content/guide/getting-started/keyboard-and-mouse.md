@@ -33,6 +33,12 @@ New, open, save, post, quit, copy, paste and delete do nothing while a text
 field has the keyboard, so a typed letter never opens a dialog. Undo and redo
 work everywhere.
 
+The keys that change the document behind a window (Delete, Copy, Paste,
+Ctrl+G, Ctrl+M, F, P and I) also do nothing while a library, editor,
+settings or prompt window is open, such as the Tool library, and the status
+line says which window holds the key; the File keys (New, Open, Save, Post,
+Quit) still work.
+
 ## Windows and prompts
 
 Escape closes the top window of a stack: **Tips**, **Keyboard

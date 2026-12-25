@@ -96,6 +96,8 @@ pub(crate) mod tool_number_tests;
 pub(crate) mod setup_wcs_tests;
 #[path = "wcs_page_tests.rs"]
 pub(crate) mod wcs_page_tests;
+#[path = "wcs_missing_anchor_tests.rs"]
+pub(crate) mod wcs_missing_anchor_tests;
 #[path = "wcs_circle_tests.rs"]
 pub(crate) mod wcs_circle_tests;
 #[path = "wcs_flip_tests.rs"]

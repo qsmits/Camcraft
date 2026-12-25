@@ -89,7 +89,7 @@ fn a_refused_program_reads_failed_on_both_tabs_and_no_row_says_ready() {
     assert!(has(&h, "Post refused"), "{:?}", texts(&h));
     assert!(!has(&h, "Ready"), "{:?}", texts(&h));
     assert!(!texts(&h).iter().any(|t| t.starts_with("Contour1:") || t.starts_with("post blocked")), "no reason in the dialog: {:?}", texts(&h));
-    assert!(issues(&h).iter().any(|r| r.level == Level::Failed && r.cause.contains(why.trim_end_matches('.'))), "the card has the hold's text");
+    assert!(issues(&h).iter().any(|r| r.level == Level::Failed && r.cause.contains(crate::egui_app::post_refusal::words::shop_text(&why).trim_end_matches('.'))), "the card has the hold's text");
     let Some(button) = h.query_by_role_and_label(egui::accesskit::Role::Button, "See Issues") else { panic!("{:?}", texts(&h)) };
     button.click();
     h.run_steps(3);

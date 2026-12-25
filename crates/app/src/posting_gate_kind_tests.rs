@@ -23,7 +23,7 @@ fn each_gate_problem_kind_has_its_own_stable_name() {
     );
     assert_eq!(names.iter().collect::<HashSet<_>>().len(), names.len(), "one name for each kind");
     let warn: Vec<&str> = PostWarningKind::ALL.iter().map(|k| k.name()).collect();
-    assert_eq!(warn, ["post_mismatch", "example_condition", "yaw_bake", "chip_load", "fixture_seat_not_checked", "fixture_clearance"]);
+    assert_eq!(warn, ["post_mismatch", "example_condition", "yaw_bake", "chip_load", "fixture_seat_not_checked", "fixture_clearance", "drill_chuck"]);
 }
 
 /// A text with the join separator of the refusal is one problem with one
@@ -82,10 +82,11 @@ fn posted_warnings_keep_their_order_and_get_their_kinds() {
         vec!["Face1: chip pair".into()],
         vec!["seat of V".into()],
         vec!["Drill1: cutter clears 'Parallels' by 0.200 mm".into()],
+        vec!["Face1: a drill chuck does not hold side load".into()],
     );
     assert_eq!(
         texts,
-        ["post A does not match machine M", "EXAMPLE row", "bake one; two", "bake three", "Face1: chip pair", "seat of V", "Drill1: cutter clears 'Parallels' by 0.200 mm"]
+        ["post A does not match machine M", "EXAMPLE row", "bake one; two", "bake three", "Face1: chip pair", "seat of V", "Drill1: cutter clears 'Parallels' by 0.200 mm", "Face1: a drill chuck does not hold side load"]
     );
     assert_eq!(
         kinds,
@@ -97,9 +98,10 @@ fn posted_warnings_keep_their_order_and_get_their_kinds() {
             PostWarningKind::ChipLoad,
             PostWarningKind::FixtureSeat,
             PostWarningKind::FixtureClearance,
+            PostWarningKind::DrillChuck,
         ]
     );
-    let (texts, kinds) = posted_warnings(None, Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (texts, kinds) = posted_warnings(None, Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     assert!(texts.is_empty() && kinds.is_empty());
 }
 

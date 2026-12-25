@@ -77,6 +77,8 @@ mod f0_circular_stay_down;
 mod f0_clearance_in_stock;
 #[path = "../cli.rs"]
 mod f0_cli;
+#[path = "../cli_post_findings.rs"]
+mod f0_cli_post_findings;
 #[path = "../climb_direction.rs"]
 mod f0_climb_direction;
 #[path = "../coarse_contain.rs"]

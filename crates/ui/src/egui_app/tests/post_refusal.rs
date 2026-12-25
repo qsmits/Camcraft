@@ -13,10 +13,14 @@ use egui_kittest::kittest::NodeT;
 use crate::egui_app::post_refusal::{CHANGED_NOTE, TITLE};
 use crate::egui_app::view_notices::{DETAILS, STATUS_SECONDS};
 
+#[path = "post_refusal/post_hold_job.rs"]
+mod post_hold_job;
 #[path = "post_refusal/findings.rs"]
 mod findings;
 #[path = "post_refusal/post_job.rs"]
 mod post_job;
+#[path = "post_refusal/post_job_progress.rs"]
+mod post_job_progress;
 #[path = "post_refusal/post_job_shots.rs"]
 mod post_job_shots;
 

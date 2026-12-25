@@ -239,7 +239,11 @@ impl PostHoldCache {
         // #8143: the chip pair clones the operation and the tool, so it is judged here, on a miss
         // only: the edit revision above is its key (every edit of its inputs is a command).
         let hold = operation::post_hold(w, e);
-        let phrase = camcraft_app::chip_pair::of_entity(w, e).map(|f| f.phrase);
+        let mut phrase = camcraft_app::chip_pair::of_entity(w, e).map(|f| f.phrase);
+        if camcraft_app::tool_body::drill_chuck::side_load(w, e) {
+            let warning = camcraft_app::tool_body::drill_chuck::SIDE_LOAD;
+            phrase = Some(phrase.map_or_else(|| warning.to_owned(), |chip| format!("{chip}. {warning}")));
+        }
         self.computed.set(self.computed.get() + 1);
         self.holds.borrow_mut().insert(*e, (inputs, hold, phrase));
         hold

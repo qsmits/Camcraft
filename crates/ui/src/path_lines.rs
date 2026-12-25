@@ -24,6 +24,10 @@ const MARK_ARMS: f64 = 1.5;
 /// kind's - dimmed by `dim` (unselected paths under "show all").
 #[must_use]
 pub(crate) fn move_colour(pal: &Semantic, kind: MoveKind, warned: bool, dim: f32) -> [f32; 3] {
+    let ground = crate::egui_app::theme::current().viewport;
+    if kind == MoveKind::Rapid && !warned && dim < 1.0 {
+        return crate::egui_app::ground_ink::other_rapid(pal.rapid_others, dim, ground);
+    }
     let base = if warned {
         pal.gouge
     } else {
@@ -34,7 +38,7 @@ pub(crate) fn move_colour(pal: &Semantic, kind: MoveKind, warned: bool, dim: f32
         }
     };
     // #698: a light ground fades a dimmed path toward itself, not black.
-    crate::egui_app::ground_ink::dimmed(base, dim, crate::egui_app::theme::current().viewport)
+    crate::egui_app::ground_ink::dimmed(base, dim, ground)
 }
 
 fn over_budget(out: &mut Vec<[f32; 6]>) {

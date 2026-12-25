@@ -162,7 +162,7 @@ mod swarf;
 mod validate;
 
 pub use params::{
-    chord_budget, line_spacing, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
+    chord_budget, line_spacing, march_chord_budget, MARCH_CHORD_CAP, scallop_stepdown, scallop_stepover, Finish3DParams, FinishPattern, GapLink,
     SpacingSource, spacing_accepted, WATERLINES_OFF_NOTE,
 };
 pub(crate) use params::scallop_ceiling;

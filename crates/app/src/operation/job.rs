@@ -18,6 +18,9 @@ use std::sync::Arc;
 
 use super::*;
 
+#[path = "setup_probe_aim.rs"]
+mod setup_probe_aim;
+
 /// Everything one generation reads from the world, and nothing else.
 /// The world-touching precomputes ride as stored `Result`s, taken at
 /// their generation-time call sites, so a batch surfaces exactly the
@@ -594,50 +597,15 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
     let wcs_yaw = super::wcs_yaw::WcsYaw::from_world(world, setup, machine_kind, &op.params);
     let (keep_parts, keep_bodies) = super::keep_law::parts_in_stock(world, setup, &op.params, part_solid);
     let mut params = super::waterjet_recipe::resolved(world, op, &tool, &hs)?;
-    let is_setup_probe = !op_name.is_empty()
-        && model::find_by_name(world, op_name)
-            .is_some_and(|e| model::operation_meta_of(world, &e).setup_work_offset_probe);
-    if is_setup_probe
-        && let OpParams::Probe { target, .. } = &mut params
-    {
-        if let Some(incoming) = &carried.incoming {
-            if carried.distrust_prior {
-                return Err(GenError::Invalid(format!(
-                    "{op_name}: setup-managed 'Probe work offset' cannot use declared stock beyond carried stock from '{}'",
-                    incoming.origin.as_deref().unwrap_or("prior setup")
-                )));
-            }
-            let ((bmin, bmax), dexel) = crate::rest::carried_stock_body(
-                world,
-                op_name,
-                setup,
-                tool.diameter * 0.5,
-                incoming.block,
-            )
-            .map_err(|e| GenError::Invalid(format!("{op_name}: {e}")))?
-            .ok_or_else(|| {
-                GenError::Invalid(format!(
-                    "{op_name}: setup-managed 'Probe work offset' has no verified incoming carried stock"
-                ))
-            })?;
-            let cx = 0.5 * (bmin.x + bmax.x);
-            let cy = 0.5 * (bmin.y + bmax.y);
-            let top_z = crate::stock_sim::Columns::of_grid(&dexel)
-                .top_over(crate::geo2d::Point2::new(cx, cy))
-                .filter(|z| z.is_finite() && *z > bmin.z)
-                .ok_or_else(|| {
-                    GenError::Invalid(format!(
-                        "{op_name}: incoming carried stock has no solid top surface at probe center ({cx:.2}, {cy:.2})"
-                    ))
-                })?;
-            *target = [cx, cy, top_z];
-            hs.clearance = hs.clearance.max(top_z + 25.0);
-        } else {
-            let (pt, stock_top) = crate::commands::setup_probe::stock_surface_target(world, setup)
-                .map_err(|e| GenError::Invalid(format!("{op_name}: {e}")))?;
-            *target = pt;
-            hs.clearance = hs.clearance.max(stock_top + 25.0);
-        }
+    let standing = setup_probe_aim::aim(world, op_name, setup, (carried.incoming.as_ref(), carried.distrust_prior), tool.diameter * 0.5, &mut params, &mut hs.clearance)?;
+    // #8770: the box of what stands, as a carried body is judged (#319).
+    if let (Some(top), Some((lo, hi))) = (standing, stock_aabb) {
+        let hi = Point3::new(hi.x, hi.y, top);
+        material.facets = crate::geometry::cube(lo, hi).facets.to_vec();
+        material.top = top;
+        stock_facets = Some(material.facets.clone());
+        stock_aabb = Some((lo, hi));
+        analytic_stock = true;
     }
     Ok(GenJob {
         op_name: op_name.to_owned(),

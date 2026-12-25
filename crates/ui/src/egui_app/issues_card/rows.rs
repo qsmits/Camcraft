@@ -270,7 +270,8 @@ fn refusal_row(state: &State) -> Option<IssueRow> {
     let r = state.post_refusal.as_ref()?;
     // The whole reason, its lines joined: a refusal is never cut to its
     // first line. A closing full stop goes, as the sentence adds its own.
-    let whole = r.reason.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
+    let shown = r.shown();
+    let whole = shown.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
     let whole = whole.trim_end_matches('.');
     let since = if r.doc_version == state.doc_version { "" } else { " The document has changed since." };
     Some(row(Level::Failed, format!("Post refused: {whole}. Nothing was written.{since}"), Fix::ShowRefusal))

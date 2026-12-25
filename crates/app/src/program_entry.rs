@@ -157,7 +157,7 @@ pub fn posted_afters(
         // resolved - a reference to a gone setup refuses by name, whatever
         // the gap's switch or the mute would make of it.
         if let Some(declared) = entry.setup.as_deref()
-            && let Some(why) = crate::posting::declared_setup_problem(world, &name, "entry", declared)
+            && let Some(why) = crate::posting::declared_setup_problem(world, &name, crate::posting::DeclaringRow::Entry, declared)
         {
             return Err(why);
         }

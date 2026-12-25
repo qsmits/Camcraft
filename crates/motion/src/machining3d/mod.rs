@@ -101,6 +101,7 @@
 
 
 mod descent;
+mod ring_feed3d;
 mod descent_place;
 mod descent_retry;
 mod developed_entry;

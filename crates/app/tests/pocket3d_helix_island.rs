@@ -151,20 +151,30 @@ fn helix_entry_over_a_single_rectangular_island_posts() {
     assert!(!err, "the posted program writes its NC file: {body}");
     assert!(out.exists(), "the NC file exists at {}", out.display());
 
-    // Issue #8563: pin the 3-D microlift fallback descent feed in the
-    // posted NC file. Every straight-down G1 (same X and Y, lower Z)
-    // must run at or below the operation's plunge_feed (300).
+    // Issue #8563, #8666: pin the 3-D microlift fallback descent feed in
+    // the posted NC file. Every straight-down G1 (same X and Y, lower Z)
+    // must run at or below the operation's plunge_feed (300), and at
+    // least one descent must match the microlift fallback XY so a future
+    // path change cannot silently move this part off the fallback.
     let nc = std::fs::read_to_string(&out).expect("read posted NC file");
     let (descents, fast_plunges) = audit_straight_down_g1_feeds(&nc, 300.0);
+    const FALLBACK_XY: [(f64, f64); 2] = [(20.564, 19.844), (2.758, 0.331)];
+    const FALLBACK_TOL: f64 = 0.05;
+    let reached_fallback = descents.iter().any(|&(x, y)| {
+        FALLBACK_XY
+            .iter()
+            .any(|&(fx, fy)| (x - fx).hypot(y - fy) <= FALLBACK_TOL)
+    });
     assert!(
-        descents > 0,
-        "expected at least one straight-down G1 descent in the posted NC"
+        reached_fallback,
+        "part no longer reaches the microlift fallback: expected a straight-down G1 descent \
+         within {FALLBACK_TOL} mm of {FALLBACK_XY:?}, found {descents:?}"
     );
     assert!(
         fast_plunges.is_empty(),
         "straight-down G1 plunge exceeded F300 ({} of {} descents): {fast_plunges:#?}",
         fast_plunges.len(),
-        descents,
+        descents.len(),
     );
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -213,16 +223,17 @@ fn gcode_words(line: &str) -> Vec<(char, f64)> {
 
 /// Scan a posted NC program tracking modal motion (`G0`/`G1`/`G2`/`G3`),
 /// modal distance mode (`G90`/`G91`), modal feed (`F`), and XYZ position.
-/// Returns `(straight_down_g1_count, offending_lines)` where offending
-/// lines are straight-down `G1` descents whose modal feed exceeds
+/// Returns `(straight_down_g1_xy, offending_lines)` where
+/// `straight_down_g1_xy` holds the `(X, Y)` of each straight-down `G1`
+/// descent and `offending_lines` holds those whose modal feed exceeds
 /// `max_plunge_feed` (or is unset).
-fn audit_straight_down_g1_feeds(nc: &str, max_plunge_feed: f64) -> (usize, Vec<String>) {
+fn audit_straight_down_g1_feeds(nc: &str, max_plunge_feed: f64) -> (Vec<(f64, f64)>, Vec<String>) {
     const EPS: f64 = 1e-6;
     let mut motion: Option<u32> = None;
     let mut absolute = true;
     let mut feed: Option<f64> = None;
     let mut pos: [Option<f64>; 3] = [None, None, None];
-    let mut descents = 0usize;
+    let mut descents = Vec::new();
     let mut fast_plunges = Vec::new();
 
     for (idx, raw) in nc.lines().enumerate() {
@@ -277,7 +288,7 @@ fn audit_straight_down_g1_feeds(nc: &str, max_plunge_feed: f64) -> (usize, Vec<S
             && (ny - py).abs() <= EPS
             && nz < pz - EPS
         {
-            descents += 1;
+            descents.push((nx, ny));
             if feed.is_none_or(|f| f > max_plunge_feed + EPS) {
                 fast_plunges.push(format!(
                     "line {}: ({nx:.3}, {ny:.3}) Z {pz:.3}->{nz:.3} F={feed:?} :: {}",

@@ -32,7 +32,7 @@ fn found(operation: &str, warnings: &[Warning]) -> Vec<PostWarning> {
 /// The refusal of one mount's file by `findings`, as the post gives it.
 fn mounted(findings: Vec<PostWarning>) -> Refusal {
     let texts: Vec<String> = findings.iter().map(|f| f.text.clone()).collect();
-    Refusal { reason: format!("post blocked - Mill: Fanuc: {}", warning_list(&texts)), findings, hint: String::new() }
+    Refusal { reason: format!("post blocked - Mill: Fanuc: {}", warning_list(&texts)), findings, hint: String::new(), ..Refusal::default() }
 }
 
 #[test]
@@ -258,6 +258,17 @@ fn post_refusal_keeps_the_offer_and_a_reason_already_in_groups() {
     let report = mounted(found("Contour1", &many));
     assert!(report.reason.contains("400 warning(s) in 1 group(s)"), "{}", report.reason);
     assert!(from_refusal(&state.world, &report).is_none(), "the grouped reason stays on show");
+}
+
+/// #7820, #5859: a refusal that says more than its warnings has them beside
+/// `findings`; its whole reason stays on show.
+#[test]
+fn post_refusal_shows_the_whole_reason_when_the_warnings_are_beside_it() {
+    let shank = |at| Warning::ShankHit { at, part: false, point: None, short_mm: 0.0 };
+    let state = with_warnings(&[("Contour1", &[shank(4)])]);
+    let reason = "post blocked - onCommand swallowed 2 record(s): the program is incomplete and was not written";
+    let refused = Refusal { beside: found("Contour1", &[shank(4)]), ..Refusal::from(reason) };
+    assert!(from_refusal(&state.world, &refused).is_none(), "no group replaces the reason");
 }
 
 #[test]

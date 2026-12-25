@@ -9,6 +9,7 @@ pub use camcraft_cl::cl;
 pub mod active_program;
 pub mod cli;
 pub mod cli_exports;
+mod cli_run;
 pub mod cli_skill;
 pub mod cli_ui;
 pub mod clock;
@@ -349,6 +350,7 @@ pub mod sim_lathe_body;
 // #6895: test documents for the crates above app (feature `testkit`).
 #[cfg(any(test, feature = "testkit"))]
 pub mod testkit;
+pub mod request;
 pub mod units;
 pub use camcraft_sim::verify;
 // #645: the viewport view preferences (#727's name toggle), per user.

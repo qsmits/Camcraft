@@ -106,6 +106,7 @@ fn user_item((r, _, _): &ComponentRow) -> Option<HolderItem> {
     }
     let (machine, tool) = super::components::sides(&r.component);
     let (from, to) = match r.component.kind() {
+        ComponentKind::AdaptiveItem { csw: ConnectionCode::DrillChuck { min_shank, max_shank }, .. } => (*min_shank, *max_shank),
         ComponentKind::AdaptiveItem { csw: ConnectionCode::Er { size }, .. } => {
             let name = format!("ER{size}");
             ER_SIZES.iter().find(|e| e.name == name).map_or((-1.0, -1.0), |e| (e.min_bore, e.max_bore))
@@ -170,6 +171,7 @@ pub(crate) fn users(state: &State) -> HashMap<String, Vec<String>> {
 /// The clamp as words: "ER32 collet", "Weldon side lock", "shrink fit".
 pub(crate) fn clamp_text(e: &HolderEntry) -> String {
     match e.clamp {
+        Clamp::DrillChuck { .. } => holder_library::DRILL_CHUCK.to_owned(),
         Clamp::Er(er) => format!("{} collet", er.name),
         Clamp::Weldon { .. } => "Weldon side lock".to_owned(),
         Clamp::Shrink { .. } => "shrink fit".to_owned(),
@@ -180,6 +182,7 @@ pub(crate) fn clamp_text(e: &HolderEntry) -> String {
 /// The shank diameters the holder takes.
 pub(crate) fn range_text(e: &HolderEntry, u: Unit) -> String {
     match e.clamp {
+        Clamp::DrillChuck { min_shank, max_shank, .. } => format!("{} – {}", units::len(min_shank, u, 2), units::len(max_shank, u, 2)),
         Clamp::Er(er) => format!("{} – {}", units::len(er.min_bore, u, 2), units::len(er.max_bore, u, 2)),
         Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => units::len(bore, u, 3),
     }

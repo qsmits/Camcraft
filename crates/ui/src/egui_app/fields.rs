@@ -20,7 +20,7 @@ pub(super) use chain_overrides::{sketch_chain_overrides_closed_ui, sketch_chain_
 pub(super) use camcraft_app::machining2d::{ARC_FIT_TOL, FaceHoles, Lead, PocketStrategy, Side};
 pub(super) use camcraft_app::model;
 pub(super) use camcraft_app::operation::{
-    self, ChainOverride, ChainSide, Height, OpParams, SrcRef, Tilt,
+    self, AutoField, ChainOverride, ChainSide, Height, OpParams, OpType, SeedInputs, SrcRef, Tilt, auto_seed,
 };
 pub(super) use camcraft_app::units::{self, Unit};
 

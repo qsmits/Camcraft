@@ -6,8 +6,8 @@ use std::path::Path;
 
 use flecs_ecs::prelude::World;
 
-use super::{Posted, mounts};
-use crate::post::{cnc, options::OptionValue};
+use super::{Posted, Refusal, mounts};
+use crate::post::{cnc, options::OptionValue, PostWarning};
 use crate::schema::{PostOptions, PostRef};
 use crate::model;
 
@@ -60,7 +60,8 @@ pub fn is_native(post: &PostRef) -> bool {
 /// the job rules and the verification gate. The hold of the Post dialog
 /// runs this and writes nothing (#7037).
 pub(super) fn gate(world: &World) -> Result<(), String> {
-    checked(world, None, None).map(|_| ())
+    checked(world, None, None)?;
+    Ok(())
 }
 
 /// What the checks of [`gate`] decide and the writer uses.
@@ -73,15 +74,15 @@ struct Checked {
 }
 
 /// The checks of [`gate`], with the job-name check when `dest` is known.
-fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, OptionValue>>) -> Result<Checked, String> {
+fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, OptionValue>>) -> Result<Checked, Refusal> {
     let mount = mounts::single(world, false)?;
     let Some(machine) = mount.machine.1.as_ref() else {
-        return Err(format!("The Agie Wire EDM job requires the {MODEL} machine profile"));
+        return Err(format!("The Agie Wire EDM job requires the {MODEL} machine profile").into());
     };
     if machine.model != MODEL
         || crate::machine::kind(Some(machine)) != crate::machine::Kind::WireEdm
     {
-        return Err(format!("The Agie Wire EDM job requires the {MODEL} machine profile"));
+        return Err(format!("The Agie Wire EDM job requires the {MODEL} machine profile").into());
     }
     if let Some(axis) = machine.axes.iter().find(|axis| {
         axis.travel.is_some()
@@ -90,14 +91,14 @@ fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, O
         return Err(format!(
             "The Agie Wire EDM post cannot verify the declared {} travel against the control's resident rough and trim offsets at the installed work datum",
             axis.name
-        ));
+        ).into());
     }
     if let Some(dest) = dest {
         job_name(dest)?;
     }
     let ops = super::program_ops(world)?;
     if !(1..=MAX_PUNCH_WORKS).contains(&ops.len()) {
-        return Err(format!("An Agie Wire EDM job requires one active Wire Contour operation, 2 to {MAX_PUNCH_WORKS} for a group of captured punches, or two for the openings of one die plate"));
+        return Err(format!("An Agie Wire EDM job requires one active Wire Contour operation, 2 to {MAX_PUNCH_WORKS} for a group of captured punches, or two for the openings of one die plate").into());
     }
     let operations = ops
         .iter()
@@ -146,17 +147,15 @@ fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, O
     // are only verification evidence; the writer receives the nominal ring.
     for (op_name, records) in super::op_streams_by(world, false)? {
         for record in records {
-            if let cnc::Record::Warn { text, .. } = record {
-                return Err(format!("Agie Wire EDM post blocked - {op_name}: {text}"));
+            if let cnc::Record::Warn { text, info } = record {
+                let reason = format!("Agie Wire EDM post blocked - {op_name}: {text}");
+                return Err(Refusal { reason, beside: vec![PostWarning { text, info }], ..Refusal::default() });
             }
         }
     }
     let report = super::verification_report(world);
     if !report.problems.is_empty() {
-        return Err(format!(
-            "Agie Wire EDM post blocked - {}",
-            report.problems.join("; ")
-        ));
+        return Err(Refusal::by_gate("Agie Wire EDM post blocked", &report));
     }
     // One selected DXF circle, racetrack (#2022) or convex tangent loop (#2983)
     // punch, or one die opening of lines and arcs (#3178), posts native arcs. A group reads modeled punches or the openings of one
@@ -183,7 +182,7 @@ fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, O
         return Err(format!(
             "The works of a group must use the same wire condition. This group mixes {}",
             conditions.join(" and ")
-        ));
+        ).into());
     }
     let quality = match qualities.as_slice() {
         [quality] if round.is_none() => *quality,
@@ -193,7 +192,7 @@ fn checked(world: &World, dest: Option<&Path>, extra: Option<&BTreeMap<String, O
             return Err(format!(
                 "{} is qualified for one closed polygon punch on a {height} mm plate only. Select AGIE_QN2 for a punch group or a DXF arc punch",
                 condition_name(*quality)
-            ));
+            ).into());
         }
         [] => return Err("An Agie Wire EDM job requires an active Wire Contour operation".into()),
     };
@@ -221,7 +220,7 @@ pub(super) fn post(
     world: &World,
     dest: &Path,
     extra: Option<&BTreeMap<String, OptionValue>>,
-) -> Result<Posted, String> {
+) -> Result<Posted, Refusal> {
     let Checked { report, round, jobs, quality, separation } = checked(world, Some(dest), extra)?;
     let name = job_name(dest)?;
     let (bundle, works) = match &round {

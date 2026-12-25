@@ -289,15 +289,9 @@ pub(super) fn verify(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Str
         let kinds = report["gate"]["problem_kinds"].as_array().filter(|k| k.len() == problems.len());
         for (i, p) in problems.iter().enumerate() {
             let kind = kinds.and_then(|k| k.get(i)).and_then(Value::as_str);
-            let mut f = crate::posting::gate_finding(kind, p.as_str().unwrap_or_default());
-            let ops = report["gate"]["problem_ops"][i].as_array().filter(|ops| !ops.is_empty());
-            if let Some(ops) = ops {
-                if let [one] = ops.as_slice() {
-                    f["op"] = one.clone();
-                }
-                f["ops"] = json!(ops);
-            }
-            findings.push(f);
+            let named = report["gate"]["problem_ops"][i].as_array().into_iter().flatten();
+            let ops: Vec<String> = named.filter_map(|op| op.as_str().map(str::to_owned)).collect();
+            findings.push(crate::posting::gate_finding_of(kind, p.as_str().unwrap_or_default(), &ops));
         }
     }
     report["findings"] = Value::Array(findings);

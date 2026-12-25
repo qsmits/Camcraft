@@ -14,6 +14,7 @@
 use egui::Ui;
 
 use camcraft_app::links::{Approach, Compensation, FeedStart};
+use camcraft_app::operation::{AutoField, OpType, SeedInputs, auto_seed};
 use camcraft_app::machining2d::{Lead, PassStart};
 use camcraft_app::machining3d::Entry3D;
 use camcraft_app::units::Unit;
@@ -148,15 +149,17 @@ pub(super) fn approach_distance_group(ui: &mut Ui, u: Unit, start: PassStart, a:
 /// The retract feed row's label (#4719, 2D Pocket only).
 pub(crate) const RETRACT_FEED_LABEL: &str = "Retract feed";
 
-/// The entry moves' own feeds. `show_retract_feed` is true for 2D Pocket (#4719).
-pub(super) fn feeds_group(ui: &mut Ui, u: Unit, a: &mut Approach, show_retract_feed: bool) {
+/// The entry moves' own feeds. `retract_kind` is the kind whose page draws
+/// the retract feed row - 2D Pocket, since #4719 - and `None` for the pages
+/// that do not.
+pub(super) fn feeds_group(ui: &mut Ui, u: Unit, a: &mut Approach, retract_kind: Option<OpType>) {
     group(ui, "Entry feeds", None, |ui| {
         auto_value(ui, "Ramp / helix / arc feed", "Auto", &mut a.ramp_feed, "cutting feed", 300.0, |ui, v| {
             num_feed(ui, u, v);
         });
         auto_value(ui, "Entry plunge feed", "Auto", &mut a.plunge_feed, "plunge feed", 150.0, |ui, v| num_feed(ui, u, v));
-        if show_retract_feed {
-            auto_opt(ui, RETRACT_FEED_LABEL, "Rapid", &mut a.retract_feed, "rapid", 2540.0, |ui, v| num_feed(ui, u, v));
+        if let Some(kind) = retract_kind {
+            auto_opt(ui, RETRACT_FEED_LABEL, "Rapid", &mut a.retract_feed, "rapid", auto_seed(kind, AutoField::RetractFeed, SeedInputs::new()), |ui, v| num_feed(ui, u, v));
             hint(ui, "vertical lift feeds to the level's switch height, then rapids");
         }
         prop_row(ui, "Lead-in feed", |ui| num_unit(ui, &mut a.lead_feed_pct, "%"));

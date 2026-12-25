@@ -256,7 +256,7 @@ pub(super) fn ladder(
             lp.arcs = Some(runs);
         }
         let passes = &lp.passes;
-        let level_p = developed_entry::level_params(lp.params(p), seam, z); // #7479
+        let level_p = developed_entry::level_params(super::ring_feed3d::level_params(&lp, p, &mut b), seam, z); // #7479, ring law
         let Some(first_pass) = passes.first() else { continue };
         let Some(&entry) = first_pass.first() else { continue };
         // The plane an entry descends from: the previous cutting level's
@@ -354,7 +354,7 @@ pub(super) fn ladder(
                 };
                 match proof {
                     Ok(()) => {
-                        b.push(MoveKind::Feed, Point3::new(s.x, s.y, prev_z), Some(p.feed));
+                        b.push(MoveKind::Feed, Point3::new(s.x, s.y, prev_z), Some(level_p.feed));
                         lvl.tz = prev_z;
                         lvl.kept = true;
                     }

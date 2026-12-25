@@ -1,7 +1,8 @@
-//! #8476: a library window on top owns the keys. Delete with the Tool
-//! library open must not delete the model selected behind it, and the
-//! same key still deletes once no window is open. Driven through the
-//! shell's own keyboard layer and drain, as a real frame runs them.
+//! #8476: a window or prompt on top owns the scene keys. Delete with the
+//! Tool library open must not delete the model selected behind it, the same
+//! key still deletes once no window is open, every holder window holds it,
+//! and the File menu's keys (Ctrl+S) still fire. Driven through the shell's
+//! own keyboard layer, as a real frame runs it.
 //! Provenance: our own keyboard law; no vendor material consulted.
 //!
 //! Gate map: covers ui::egui_app::panes::key_owner.
@@ -10,10 +11,12 @@ use egui::{Event, Key, Modifiers, Vec2};
 
 use camcraft_app::commands::ImportModel;
 use camcraft_app::geometry::{Point3, cube};
+use camcraft_app::machine::Kind;
+use camcraft_app::machine_modes::SwitchFindings;
 use camcraft_app::model;
 
 use crate::egui_app::test_harness::Harness;
-use crate::state::{CommandKind, State};
+use crate::state::{CommandKind, DxfSource, DxfUnitsPrompt, State};
 
 /// One model, imported and selected, as a Browser click leaves it.
 fn with_block() -> State {
@@ -34,18 +37,25 @@ fn frame(ui: &mut egui::Ui, st: &mut State) {
     st.drain_actions();
 }
 
-fn press_delete(state: State) -> Harness<'static, State> {
-    let mut harness = Harness::builder().with_size(Vec2::new(400.0, 300.0)).build_ui_state(frame, state);
+/// The keyboard layer alone: a queued file dialog never runs (rfd modals),
+/// and no drain closes a window whose subject is missing.
+fn keys_only(ui: &mut egui::Ui, st: &mut State) {
+    super::panes::shortcuts(ui, st);
+}
+
+fn press(state: State, body: fn(&mut egui::Ui, &mut State), key: Key, mods: Modifiers) -> Harness<'static, State> {
+    let mut harness = Harness::builder().with_size(Vec2::new(400.0, 300.0)).build_ui_state(body, state);
     harness.run();
-    harness.input_mut().events.push(Event::Key {
-        key: Key::Delete,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: Modifiers::NONE,
-    });
+    harness.state_mut().pending.clear();
+    harness.input_mut().events.push(Event::ModifiersChanged(mods));
+    let event = Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: mods };
+    harness.input_mut().events.push(event);
     harness.run_steps(2);
     harness
+}
+
+fn press_delete(state: State) -> Harness<'static, State> {
+    press(state, frame, Key::Delete, Modifiers::NONE)
 }
 
 fn has_block(state: &State) -> bool {
@@ -77,4 +87,68 @@ fn delete_with_no_window_open_still_deletes_the_selection() {
 
     let harness = press_delete(state);
     assert!(!has_block(harness.state()), "Delete with no window on top deletes the selected model");
+}
+
+#[test]
+fn ctrl_s_still_queues_save_with_the_tool_library_open() {
+    let mut state = with_block();
+    state.open_tool_library();
+    let harness = press(state, keys_only, Key::S, Modifiers::COMMAND);
+    assert!(
+        harness.state().pending.iter().any(|c| matches!(c, CommandKind::SaveProjectDialog)),
+        "a File menu key is not a scene key: Ctrl+S saves with the Tool library open"
+    );
+}
+
+/// A holder title and how its window opens in a test.
+type Opener = (&'static str, fn(&mut State));
+
+/// How each holder window opens in a test, by its title in `HOLDERS`.
+const OPENERS: [Opener; 14] = [
+    ("Tool library", |s| s.open_tool_library()),
+    ("Tool shape", |s| s.tool_shape_editor = Some("Block".into())),
+    ("New tool", |s| s.guided_tool = Some(crate::state::guided_tool::GuidedTool::new(s))),
+    ("Fixture library", |s| s.open_profile_fixture_dialog("Setup1".into())),
+    ("Machine editor", |s| {
+        s.machine_editor = Some(crate::egui_app::machine_editor::MachineEditor {
+            path: String::new(),
+            machine: Default::default(),
+        })
+    }),
+    ("Machines", |s| s.machines_pane.window = Some("Setup1".into())),
+    ("Post", |s| s.post_dialog = Some(crate::egui_app::post_dialog::PostDialogState::open(s))),
+    ("Post process", |s| s.post_window = Some("Setup1".into())),
+    ("New setup", |s| s.setups_ui.guide = Some(crate::state::guided_setup::GuidedSetup::new(s, Vec::new()))),
+    ("Settings", |s| s.settings.open = true),
+    ("Panel setups", |s| s.panel_setups_open = true),
+    ("Unsaved changes", |s| s.unsaved_prompt = Some(CommandKind::FrameAll)),
+    ("DXF units", |s| {
+        let source = DxfSource::Path("part.dxf".into());
+        s.dxf_units_prompt = Some(DxfUnitsPrompt { source, setup: None, width: 10.0, height: 10.0 });
+    }),
+    ("Machine mode", |s| {
+        let facts = SwitchFindings { kind: Kind::Mill, target: None, affected: 1, unfit: Vec::new(), post: None };
+        s.mode_prompt = Some(crate::machine_modes::ModeSwitch { caption: "Mill", machine: "Mill", facts });
+    }),
+];
+
+#[test]
+fn every_holder_window_holds_delete() {
+    let titles: Vec<&str> = super::panes::HOLDERS.iter().map(|(t, _)| *t).collect();
+    let opened: Vec<&str> = OPENERS.iter().map(|(t, _)| *t).collect();
+    assert_eq!(titles, opened, "each holder window has its opener here");
+
+    for ((title, open), (_, is_open)) in OPENERS.iter().zip(super::panes::HOLDERS.iter()) {
+        let mut state = with_block();
+        open(&mut state);
+        assert!(is_open(&state), "{title}: the window opens");
+        let harness = press(state, keys_only, Key::Delete, Modifiers::NONE);
+        let st = harness.state();
+        assert!(
+            !st.pending.iter().any(|c| matches!(c, CommandKind::DeleteSelected)),
+            "Delete with the {title} window open queued a delete of Block behind it"
+        );
+        let status = st.status.to_string();
+        assert!(status.contains(title), "{title}: the status line names the window: {status}");
+    }
 }

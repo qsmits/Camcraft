@@ -224,6 +224,26 @@ pub fn gate_finding(gate_kind: Option<&str>, message: &str) -> Value {
     json!({ "op": null, "move": null, "kind": "post_gate", "gate_kind": gate_kind, "message": message, "blocks_post": true })
 }
 
+/// [`gate_finding`] for a problem that names the operations `ops` (their
+/// labels): `ops` lists them, and `op` is that operation only when it is
+/// the one named - never a guess among several. No `ops` when it names none.
+pub(crate) fn gate_finding_of(gate_kind: Option<&str>, message: &str, ops: &[String]) -> Value {
+    let mut f = gate_finding(gate_kind, message);
+    if let [one] = ops {
+        f["op"] = json!(one);
+    }
+    if !ops.is_empty() {
+        f["ops"] = json!(ops);
+    }
+    f
+}
+
+/// A non-blocking warning as a verify finding: no op, no move, and it
+/// holds nothing. `kind` is null for a text with no known kind.
+pub(crate) fn warning_finding(kind: Option<PostWarningKind>, message: &str) -> Value {
+    json!({ "op": null, "move": null, "kind": kind.map(PostWarningKind::name), "message": message, "blocks_post": false })
+}
+
 /// The kind of a non-blocking warning of a written post.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PostWarningKind {
@@ -239,11 +259,13 @@ pub enum PostWarningKind {
     FixtureSeat,
     /// #7223: a tool or holder clears a fixture by less than the warning threshold.
     FixtureClearance,
+    /// A keyless drill chuck holds a tool that cuts sideways.
+    DrillChuck,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 6] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat, Self::FixtureClearance];
+    pub const ALL: [Self; 7] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat, Self::FixtureClearance, Self::DrillChuck];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -255,6 +277,7 @@ impl PostWarningKind {
             Self::ChipLoad => "chip_load",
             Self::FixtureSeat => "fixture_seat_not_checked",
             Self::FixtureClearance => "fixture_clearance",
+            Self::DrillChuck => "drill_chuck",
         }
     }
 }
@@ -271,6 +294,7 @@ pub(super) fn posted_warnings(
     chip: Vec<String>,
     seat: Vec<String>,
     clearance: Vec<String>,
+    chucks: Vec<String>,
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [
@@ -280,6 +304,7 @@ pub(super) fn posted_warnings(
         (PostWarningKind::ChipLoad, chip),
         (PostWarningKind::FixtureSeat, seat),
         (PostWarningKind::FixtureClearance, clearance),
+        (PostWarningKind::DrillChuck, chucks),
     ];
     for (kind, texts) in parts {
         for text in texts {
@@ -307,7 +332,7 @@ impl Posted {
         self.warnings
             .iter()
             .enumerate()
-            .map(|(i, w)| json!({ "op": null, "move": null, "kind": self.warning_kind(i).map(PostWarningKind::name), "message": w, "blocks_post": false }))
+            .map(|(i, w)| warning_finding(self.warning_kind(i), w))
             .collect()
     }
 }

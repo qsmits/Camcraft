@@ -111,6 +111,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State) {
 /// The shank diameters the holder clamps, from and to.
 pub(crate) fn clamps(e: &HolderEntry) -> (f64, f64) {
     match e.clamp {
+        Clamp::DrillChuck { min_shank, max_shank, .. } => (min_shank, max_shank),
         Clamp::Er(er) => (er.min_bore, er.max_bore),
         Clamp::Weldon { bore, .. } | Clamp::Shrink { bore, .. } | Clamp::Hydraulic { bore, .. } => (bore, bore),
     }
@@ -129,7 +130,7 @@ fn facts(ui: &mut Ui, e: &HolderEntry, machine: Option<&str>, u: Unit) {
         (_, Some(m)) => format!("the mounted machine takes {m}"),
         (_, None) => "the machine states no taper".to_owned(),
     };
-    let nose = e.body_r() * 2.0;
+    let nose = e.nose_r() * 2.0;
     let sections: [(&str, Vec<(&str, String)>); 3] = [
         ("MACHINE SIDE", vec![("Spindle taper", format!("{taper} ({taper_note})"))]),
         ("TOOL SIDE", vec![("Clamp", holders::clamp_text(e)), ("Clamping range", format!("Ø {} {}", holders::range_text(e, u), u.suffix()))]),

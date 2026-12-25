@@ -77,6 +77,11 @@ mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
 pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params, seed_source};
+// #6888: the seed behind every Auto row, one home for the pages and MCP.
+mod auto_seed;
+mod auto_seed_field;
+pub use auto_seed::{AutoSeedError, Seed, SeedInputs, auto_seed};
+pub use auto_seed_field::AutoField;
 pub mod tool_law;
 pub mod tool_gate;
 mod indexable_gate;

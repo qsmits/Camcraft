@@ -8,7 +8,8 @@
 //! it in the current format with the reference in it.
 //! Gate map: covers app::posting (review), app::commands::operation and
 //! app::project (what opens); #8206 point 2 (refs.rs) adds
-//! app::program_entry, app::posting_pattern and app::sketch; verify_door.rs is #8551.
+//! app::program_entry, app::posting_pattern and app::sketch; verify_door.rs is #8551,
+//! and #8552 (way_out.rs) the step that each refusal names.
 //! Provenance: our own block, our own numbers.
 
 use crate::{Client, tmp_dir, write_box_stl};
@@ -19,6 +20,7 @@ mod legacy;
 mod post_gate;
 mod refs;
 mod verify_door;
+mod way_out;
 
 /// The issue's text: a setup that is not there, then records of the post's
 /// stream (microns). They posted `G1 X999 Y888 Z-77`.
