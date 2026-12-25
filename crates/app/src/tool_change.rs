@@ -8,9 +8,10 @@
 //! - A typed feed keeps the feed per tooth it had (a Drill, and a tool with
 //!   no stated flutes: the feed per revolution), at the speed that posts. So
 //!   does every other cutting feed the operation states (plunge, ramp, finish,
-//!   boundary). With a typed speed the feed belongs to that pair, so it keeps
-//!   its feed per tooth also when it was the old tool's number. A feed that
-//!   is the old tool's own, at the tool's own speed, becomes the new tool's.
+//!   boundary). A feed that nobody typed becomes the new tool's own; with a
+//!   typed speed it is the feed per tooth of the new tool at that speed, as
+//!   after a change of material. The feed per tooth of a large tool can break
+//!   a small one.
 //! - A feed per tooth over the chip table of the new tool (`chip_pair`) is
 //!   not taken: the new tool's own is, never a higher one, and a line says so.
 //! - A typed depth per pass stays; one deeper than the new
@@ -31,7 +32,7 @@ use flecs_ecs::prelude::World;
 use crate::cutting_limits::{Limits, judged_machine};
 use crate::operation::feed_hold::FeedHold;
 use crate::operation::OpParams;
-use crate::operation::origins::{self, Number, NumberOrigins, Origin};
+use crate::operation::origins::{self, Number, NumberOrigins, Origin, TypedSpeed};
 use crate::schema::Operation;
 use crate::tools::Tool;
 use crate::units::{self, Unit};
@@ -150,22 +151,27 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
     }
     // At a typed speed the tool's own feeds are scaled below, and held then.
     let own = origins::given(&op.params, new, material, document, if op.spindle_rpm.is_some() { FeedHold::default() } else { hold });
-    let followed = origins::follow(&op.params, op.origins, old.map(|t| (t, material)), (new, material), document, None, hold);
-    let mut as_before = Changed { params: followed.params, origins: followed.origins, spindle_rpm: op.spindle_rpm, kept: None };
-    let steps = fit_steps(&mut as_before, old, name, new, &own, u);
-    let done = |out: Changed, mut said: Vec<String>| {
-        said.extend(steps.iter().cloned());
+    // The numbers that nobody typed, and the steps, with the words on those.
+    let follow = |speed: Option<TypedSpeed>| {
+        let f = origins::follow(&op.params, op.origins, old.map(|t| (t, material)), (new, material), document, speed, hold);
+        let mut out = Changed { params: f.params, origins: f.origins, spindle_rpm: op.spindle_rpm, kept: None };
+        let steps = fit_steps(&mut out, old, name, new, &own, u);
+        (out, steps)
+    };
+    let done = |(out, steps): (Changed, Vec<String>), mut said: Vec<String>| {
+        said.extend(steps);
         Changed { kept: (!said.is_empty()).then(|| said.join(" \u{b7} ")), ..out }
     };
     if !crate::posting::spins_spindle(new.kind) {
-        return done(Changed { spindle_rpm: None, ..as_before }, Vec::new());
+        let (out, steps) = follow(None);
+        return done((Changed { spindle_rpm: None, ..out }, steps), Vec::new());
     }
-    let Some(old) = old.filter(|t| crate::posting::spins_spindle(t.kind)) else { return done(as_before, Vec::new()) };
+    let Some(old) = old.filter(|t| crate::posting::spins_spindle(t.kind)) else { return done(follow(None), Vec::new()) };
     let synced = [old, new].iter().any(|t| crate::posting::feed_depends_on_spindle(&op.params, Some(t.kind)));
     let was = feeds(&op.params);
-    let (Some(d_old), Some(d_new)) = (usable(old.diameter), usable(new.diameter)) else { return done(as_before, Vec::new()) };
+    let (Some(d_old), Some(d_new)) = (usable(old.diameter), usable(new.diameter)) else { return done(follow(None), Vec::new()) };
     if synced || was.is_empty() {
-        return done(as_before, Vec::new());
+        return done(follow(None), Vec::new());
     }
 
     let machine = judged_machine(world, setup).0;
@@ -199,21 +205,26 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
     // A speed of the tool above the spindle: the feeds are made for the maximum.
     let own_s = cutting_rows::rpm_in(world, setup, new);
     let s_new = spindle_rpm.unwrap_or_else(|| limits.max_rpm.and_then(usable).map_or(own_s, |hi| own_s.min(hi.floor().max(1.0))));
-    let mut out = Changed { spindle_rpm, ..as_before };
+    // At a typed speed: the feed per tooth of the tool, at that speed.
+    let ratio = |s: Option<f64>, t: &Tool| s.and_then(usable).zip(usable(cutting_rows::rpm_in(world, setup, t))).map(|(s, own)| s / own);
+    let speed = ratio(op.spindle_rpm, old).zip(ratio(spindle_rpm, new)).map(|(before, now)| TypedSpeed { before, now });
+    let (out, steps) = follow(speed);
+    let mut out = Changed { spindle_rpm, ..out };
     let (Some(s_old), Some(s_new)) = (usable(s_old), usable(s_new)) else {
-        return done(out, said);
+        return done((out, steps), said);
     };
 
-    // The feeds the operation states: typed ones, and with a typed speed all.
+    // The feeds the operation states: typed ones, and with a typed speed those
+    // that no tool gives.
     let default = feeds(&crate::operation::seed_params(op.params.kind().ordinal()));
     let origins = out.origins;
     let states = |what: &str, v: f64| {
         let typed = match what {
             "feed" => origins.of(Number::Feed) != Origin::Given,
             "plunge feed" => origins.of(Number::Plunge) != Origin::Given,
-            _ => !of(&default, what).is_some_and(|w| (w - v).abs() < 1e-6),
+            _ => op.spindle_rpm.is_some() || !of(&default, what).is_some_and(|w| (w - v).abs() < 1e-6),
         };
-        usable(v).is_some() && (op.spindle_rpm.is_some() || typed)
+        usable(v).is_some() && typed
     };
     let (z_old, z_new, per) = edges(&op.params, old, new);
     let scale = (z_new * s_new) / (z_old * s_old);
@@ -268,6 +279,12 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
         } else if (now - was).abs() > 1e-6 {
             said.push(format!("{kept} kept: F{}", units::feed(now, u)));
         }
+    } else if let (Some(_), Some(was), Some(now)) = (speed, of(&was, main), of(&after, main))
+        && (now - was).abs() > 1e-6
+    {
+        // It is not the feed that the page of the tool shows, so the line says
+        // which feed per tooth it is.
+        said.push(format!("{} of {name}: F{}", fz(now / (s_new * z_new)), units::feed(now, u)));
     }
     // Another feed that gave way alone is named by itself.
     for what in gave_way.iter().filter(|_| !gave_way.contains(&main)) {
@@ -275,5 +292,5 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
             said.push(format!("{what} too much for {name}: F{} taken", units::feed(now, u)));
         }
     }
-    done(out, said)
+    done((out, steps), said)
 }

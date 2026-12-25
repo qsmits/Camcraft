@@ -13,9 +13,12 @@
 - the page and the status line say what stayed: "Vc 120 kept: 6366 rpm".
 
 **Taken unattended, inside that rule:**
-- With a typed speed the feed belongs to that pair, so it keeps its feed per
-  tooth also where it was the old tool's number. Without a typed speed, a
-  feed that is the old tool's own becomes the new tool's own, as before.
+- A feed that nobody typed becomes the new tool's own. With a typed speed it
+  is the feed per tooth of the new tool at the speed that stays, as after a
+  change of material (#8143). An earlier form of this change kept the feed per
+  tooth of the old tool there: a 10 mm tool with a typed S4000 gave a 6 mm tool
+  four times its own feed per tooth, and without a stated material no chip
+  table stops that.
 - The other cutting feeds that the operation states (plunge, ramp entry,
   finish, boundary) go the same way. Retract and "Auto" feeds do not move.
 - A tool that states no flutes: the feed per revolution stays, and the words

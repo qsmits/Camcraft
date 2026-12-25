@@ -95,8 +95,11 @@ fn the_table_of_a_tool_change() {
         row("nothing typed", &d6, None, None, None, (8000.0, 800.0, 200.0), None),
         // S3820 on 10 mm is Vc 120; F764 is 0.05 per tooth.
         row("speed and feed typed", &d6, Some(3820.0), Some((764.0, Some(191.0))), None, (6367.0, 637.0, 159.0), Some("Vc 120 kept: 6367 rpm · 0.050 mm/tooth kept: F637")),
-        // The feed of the old tool at a typed speed is that pair's: 1000 / (3820 x 4).
-        row("speed typed", &d6, Some(3820.0), None, None, (6367.0, 833.0, 208.0), Some("Vc 120 kept: 6367 rpm · 0.065 mm/tooth kept: F833")),
+        // Nobody typed the feed: the new tool's 800 / (8000 x 2) at the speed that stays.
+        row("speed typed", &d6, Some(3820.0), None, None, (6367.0, 637.0, 159.0), Some("Vc 120 kept: 6367 rpm · 0.050 mm/tooth of NEW: F637")),
+        // Twice the diameter and more per tooth: the small tool does not get it.
+        Row { old: mill(10.0, 4, 5800.0, 3000.0), ..row("speed typed, a small tool", &mill(6.0, 4, 9500.0, 1800.0), Some(4000.0), None, None, (6667.0, 1263.0, 316.0), Some("Vc 126 kept: 6667 rpm · 0.047 mm/tooth of NEW: F1263")) },
+        Row { old: mill(10.0, 4, 5800.0, 3000.0), ..row("speed typed, the plunge feed too", &mill(6.0, 4, 9500.0, 1800.0), Some(4000.0), Some((3000.0, Some(400.0))), None, (6667.0, 1263.0, 667.0), Some("Vc 126 kept: 6667 rpm · 0.047 mm/tooth of NEW: F1263")) },
         // The tool's own S8000; the typed F600 at S5000 is 0.03; the plunge is the new tool's.
         row("feed typed", &d6, None, Some((600.0, None)), None, (8000.0, 480.0, 200.0), Some("0.030 mm/tooth kept: F480")),
         // The machine: the feed per tooth holds at the speed that is left.
@@ -128,7 +131,7 @@ fn the_table_of_a_tool_change() {
     }
 }
 
-/// The chip law of #8151: 0.1 mm per tooth of a 16 mm cutter is too much for
+/// The chip law of #8151: a typed 0.11 mm per tooth of a 16 mm cutter is too much for
 /// one of 3 mm in steel, which takes its own; then nothing is over the table.
 #[test]
 fn a_feed_per_tooth_that_the_new_tool_cannot_take_gives_way_to_its_own() {
@@ -137,12 +140,12 @@ fn a_feed_per_tooth_that_the_new_tool_cannot_take_gives_way_to_its_own() {
     let small = Tool { cutting: vec![row], ..mill(3.0, 2, 12000.0, 600.0) };
     let (op, kept, w, _) = change("2D Pocket", &mill(16.0, 4, 2400.0, 800.0), &small, steel, None, |op| {
         op.spindle_rpm = Some(2000.0);
-        set_feeds(op, 800.0, Some(200.0));
+        set_feeds(op, 880.0, Some(220.0));
     });
     // Vc 101 on 3 mm is S10667; the tool's own 0.010 mm per tooth is F213.
     let got = numbers(&w, &op, &small);
     assert_eq!((got.0, got.1), (10667.0, 213.0), "{kept:?}");
-    assert_eq!(kept.as_deref(), Some("Vc 101 kept: 10667 rpm · 0.100 mm/tooth is too much for NEW: 0.010 mm/tooth taken, F213"));
+    assert_eq!(kept.as_deref(), Some("Vc 101 kept: 10667 rpm · 0.110 mm/tooth is too much for NEW: 0.010 mm/tooth taken, F213"));
     assert!(got.2 <= got.1, "the plunge feed gives way too: {}", got.2);
     assert_eq!(camcraft_app::chip_pair::problem(&w, "Op", &op, &small, got.0), None);
 }
