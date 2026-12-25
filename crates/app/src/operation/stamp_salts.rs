@@ -207,7 +207,7 @@ mod tests {
                 coolant: Default::default(),
                 after: Default::default(),
                 suppressed: false,
-                spindle_rpm: None,
+                spindle_rpm: None, origins: Default::default(),
             };
             if let OpParams::Contour { links, .. } | OpParams::Pocket { links, .. } = &mut op.params {
                 links.approach.lead_height = height;
