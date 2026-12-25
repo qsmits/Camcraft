@@ -8,6 +8,7 @@
 
 use camcraft_app::commands::{AddTool, CreateOperation, EditOperationLinks, EditOperationParams, History, LoadMachine, SetStock, SetStockMaterial};
 use camcraft_app::machine::{AxisLimits, Machine};
+use camcraft_app::operation::origins::{Number, Origin};
 use camcraft_app::operation::{KindInfo, OpParams, SrcRef, feed_hold, seed_for_tool, seed_params};
 use camcraft_app::schema::Operation;
 use camcraft_app::stock::StockShape;
@@ -114,6 +115,8 @@ fn a_held_feed_still_follows_and_a_typed_one_stays() {
     let (w, mut h) = doc(&[("T", t.clone()), ("SLOW", slow)]);
     h.execute(&w, CreateOperation::new(&w, "Op", "T", SrcRef::Stock, seeded(&w, "2D Pocket", &t)).expect("op"));
     assert_eq!(pocket(&w), (2000.0, 400.0));
+    let from = op(&w).origins;
+    assert_eq!((from.of(Number::Feed), from.of(Number::Plunge)), (Origin::Given, Origin::Given), "held is not typed");
     h.execute(&w, SetStockMaterial::new(&w, STEEL).expect("steel"));
     assert_eq!(pocket(&w), (2000.0, 400.0), "the steel row has F2600");
     h.execute(&w, EditOperationLinks::new(&w, "Op", Some("SLOW"), None).expect("tool"));

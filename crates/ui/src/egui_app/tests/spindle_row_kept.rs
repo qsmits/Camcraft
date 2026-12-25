@@ -128,3 +128,30 @@ fn the_page_says_that_the_machine_held_the_feed_of_the_tool() {
     h.run_steps(3);
     assert!(h.query_by_label_contains(&words).is_none(), "typed now");
 }
+
+/// A number that is typed on the page between two changes of the tool is the
+/// user's at the second change too, before anything is applied.
+#[test]
+fn a_number_typed_after_a_tool_change_stays_at_the_next_one() {
+    use camcraft_app::operation::OpParams;
+    let mut h = shell_harness();
+    h.run();
+    let st = &mut h.state_mut().state;
+    let first = st.op_ui.tool.clone();
+    for name in ["EM-1000-4FL", "EM-0800-4FL"] {
+        let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == name).expect("catalog tool").1;
+        let add = camcraft_app::commands::AddTool::new(&st.world, name, tool).expect("add");
+        st.history.execute(&st.world, add);
+    }
+    st.put_tool_in_draft("EM-1000-4FL");
+    let step = |p: &mut OpParams, v: Option<f64>| {
+        let OpParams::Contour { stepdown, .. } = p else { panic!("a contour") };
+        *stepdown = v.unwrap_or(*stepdown);
+        *stepdown
+    };
+    step(&mut st.op_ui.params, Some(0.7));
+    st.put_tool_in_draft("EM-0800-4FL");
+    assert_eq!(step(&mut st.op_ui.params, None), 0.7, "typed on the page");
+    st.put_tool_in_draft(&first);
+    assert_eq!(step(&mut st.op_ui.params, None), 0.7);
+}
