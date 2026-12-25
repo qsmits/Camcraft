@@ -6,9 +6,10 @@
 //! - **The real extent, or a word.** The box is that of the body itself, never the box
 //!   round a turned box. Where what comes in is not known, or is known to a grid cell
 //!   only, the section says so.
-//! - **What comes in is the program simulation** (`stock_sim::incoming_body`), when it
-//!   reads the block that is on the machine: the block of the origin, or a copy that is
-//!   still that block (#8681). A block that nothing cut is read by itself.
+//! - **What comes in is the program simulation** (`stock_sim::incoming_body`). Which
+//!   block that is, and what it is clipped to, is asked from its own way of the stock
+//!   ([`Way`], #8770), and never worked out here a second time. A block that nothing
+//!   cut is read by itself.
 //!
 //! Provenance: our own text over `setup_stock`; the extent of a turned box and of a
 //! turned cylinder is plain vector geometry.
@@ -18,8 +19,9 @@ use flecs_ecs::prelude::World;
 use super::mm;
 use crate::geometry::{Point3, quat_rotate_point, transform_point};
 use crate::schema::Location;
-use crate::setup_stock::StockSource;
 use crate::stock::StockShape;
+use crate::stock_sim::carry::{Entry, entry, one_machine};
+use crate::stock_sim::route::route;
 use crate::stock_sim::{self, Cut};
 use crate::{active_program, model, program_entry, setup, setup_align, setup_relative, setup_stock, stock_follow};
 
@@ -34,35 +36,109 @@ struct Room {
     cell: Option<f64>,
 }
 
+/// How the program simulation gets to a setup (`stock_sim::carry::walk`).
+struct Way {
+    /// The setup whose block it cuts.
+    block: String,
+    /// The setups with a different block that it clips to: only what stands higher than
+    /// that block, over it, goes.
+    clips: Vec<String>,
+    /// How often it reads that block again along a new tool axis.
+    read_again: usize,
+    /// One of these is after a cut or a clip, on this block or on one before it.
+    cut_read_again: bool,
+}
+
+/// The way into setup `here` over the operations in the setups `ranks`, in program order
+/// (`setup_stock::not_entered` where none is in `here`).
+fn way(world: &World, order: &[String], ranks: &[usize], here: usize) -> Result<Way, String> {
+    let mut steps: Vec<usize> = ranks.iter().copied().take_while(|r| *r < here).collect();
+    if steps.is_empty() && !ranks.is_empty() && !ranks.contains(&here) {
+        steps.push(0);
+    }
+    steps.push(here);
+    let start = route(world, None, Some(&order[steps[0]])).into_iter().next().flatten();
+    let mut frame = start.ok_or("the program has no setup to start in")?;
+    let mut way = Way { block: frame.clone(), clips: Vec::new(), read_again: 0, cut_read_again: false };
+    let mut cut = false;
+    for step in steps {
+        let next = if frame == order[step] { Vec::new() } else { route(world, Some(&frame), Some(&order[step])) };
+        for to in next.into_iter().flatten() {
+            match entry(world, Some(&frame), Some(&to))? {
+                Entry::Clip => {
+                    // The simulation refuses a clip here too, and a new block not.
+                    one_machine(world, &frame, &to)?;
+                    way.clips.push(to.clone());
+                    cut = true;
+                }
+                Entry::Carry(turn) if turn.re_read() => {
+                    way.read_again += 1;
+                    way.cut_read_again |= cut;
+                }
+                Entry::Carry(_) => {}
+                Entry::NewBlock => {
+                    way = Way { block: to.clone(), clips: Vec::new(), read_again: 0, cut_read_again: false };
+                }
+            }
+            frame = to;
+        }
+        cut = true;
+    }
+    // A copy that is not old is the block that it was copied from.
+    if let Some(origin) = setup_stock::effective_stock_setup(world, Some(&way.block)) {
+        way.block = origin;
+    }
+    way.clips.retain(|c| !same_block(world, &way.block, c));
+    Ok(way)
+}
+
 /// The lines for setup `name`; false when the carry is refused, and nothing is said.
 pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
-    let Some((origin, _, turn)) = setup_stock::carried_origin_stock(world, Some(name)) else { return false };
+    let Some((origin, _, _)) = setup_stock::carried_origin_stock(world, Some(name)) else { return false };
     let order = setup::names(world);
-    let (at, here) = (setup::rank(&order, Some(&origin)), setup::rank(&order, Some(name)));
-    let (mut cuts, mut left_out) = (Vec::new(), None);
-    for (op_name, e) in active_program::active(world) {
-        let rank = setup::rank(&order, program_entry::effective_setup(world, &e).as_deref());
-        let Some(op) = model::operation_of(world, &e).filter(|_| rank < here) else { continue };
-        match stock_sim::cut_of(world, &op) {
-            Cut::Counted => cuts.push(rank),
-            Cut::NotCounted if rank >= at => left_out = Some(op_name),
-            _ => {}
+    let here = setup::rank(&order, Some(name));
+    let ops: Vec<(String, usize, Cut)> = active_program::active(world)
+        .into_iter()
+        .filter_map(|(op_name, e)| {
+            let rank = setup::rank(&order, program_entry::effective_setup(world, &e).as_deref());
+            Some((op_name, rank, stock_sim::cut_of(world, &model::operation_of(world, &e)?)))
+        })
+        .collect();
+    let ranks = |of: &[Cut]| -> Vec<usize> { ops.iter().filter(|(_, _, c)| of.contains(c)).map(|(_, r, _)| *r).collect() };
+    let counted = ranks(&[Cut::Counted]);
+    // A program that cuts nothing goes over each operation, as the simulation does.
+    let walked = if counted.is_empty() { ranks(&[Cut::Nothing, Cut::NotCounted]) } else { counted.clone() };
+    let from = |w: &Result<Way, String>| w.as_ref().map_or(0, |w| setup::rank(&order, Some(&w.block)));
+    // The cuts that are left out are in the block too: this is the way with them.
+    let whole = from(&way(world, &order, &ranks(&[Cut::Counted, Cut::NotCounted]), here));
+    let left_out = ops.iter().find(|(_, r, c)| *c == Cut::NotCounted && (whole..here).contains(r));
+    let way = way(world, &order, &walked, here);
+    let start = from(&way);
+    let cut = counted.iter().any(|r| (start..here).contains(r));
+    let (base, clips) = way.as_ref().map_or((&origin, &[][..]), |w| (&w.block, &w.clips[..]));
+    let turn = setup_relative::transform_between(world, base, name);
+    let mut block = turn.as_ref().ok().and_then(|t| room(world, base, *t));
+    let own = *base == origin || same_block(world, base, &origin);
+    let comes_in = match &way {
+        _ if left_out.is_some() => {
+            left_out.map(|(op, ..)| Err(format!("'{op}' cuts the block, and the simulation does not count that cut")))
         }
-    }
-    // An empty setup between: the simulation passes its block by.
-    let passed_by = cuts.iter().any(|r| *r < at) && !cuts.contains(&at);
-    let block = room(world, &origin, turn);
-    let comes_in = if let Some(op) = left_out {
-        Some(Err(format!("'{op}' cuts the block, and the simulation does not count that cut")))
-    } else if cuts.is_empty() {
-        None
-    } else if let Some(copy) = old_copy(world, &order, &cuts, at, here, passed_by) {
-        Some(Err(format!("the simulation reads the copy in '{copy}', and that is not the block of '{origin}' now")))
-    } else if block.as_ref().is_none_or(|b| b.model || passed_by) && cuts.iter().any(|r| tips(world, &order[*r], name)) {
+        Err(why) => Some(Err(why.clone())),
+        Ok(w) if !cut && own && w.clips.is_empty() => None,
         // The cuts in a mesh are not all read along a new tool axis.
-        Some(Err("the block is from a model, and the simulation does not read its cuts exactly after this turn".into()))
-    } else {
-        Some(incoming(world, name, block.as_ref().filter(|_| !passed_by)))
+        Ok(w) if w.cut_read_again && block.as_ref().is_none_or(|b| b.model) => {
+            Some(Err("the block is from a model, and the simulation does not read its cuts exactly after this turn".into()))
+        }
+        Ok(w) => {
+            let r = incoming(world, name, block.as_ref(), w.read_again, cut);
+            // The heights of this setup stand on the block of `origin`.
+            if cut || r.as_ref().is_ok_and(|r| is_whole(world, r, &origin, name)) {
+                Some(r)
+            } else {
+                block = None;
+                Some(r.and(Err(format!("nothing is cut yet, and the simulation starts on the block of '{base}', not on the one of '{origin}'"))))
+            }
+        }
     };
     match (&comes_in, &block) {
         (Some(Ok(r)), _) => {
@@ -76,74 +152,56 @@ pub(super) fn render(world: &World, name: &str, out: &mut String) -> bool {
             if let Some(Err(why)) = no {
                 out.push_str(&format!("  incoming not known: {why}\n"));
             }
-            if let Some(r) = block.as_ref().filter(|_| !passed_by) {
-                size(r, out);
-                out.push_str(&format!("  uncut    {}\n", ends(r)));
-            }
+            let Some(r) = block else { return true };
+            size(r, out);
+            out.push_str(&format!("  uncut    {}\n", ends(r)));
         }
     }
-    if passed_by {
-        out.push_str(&format!("  the block of {origin} is not counted: nothing is cut there\n"));
-    } else {
-        words(world, &origin, turn, out);
+    if let Ok(turn) = turn {
+        words(world, base, turn, out);
+    }
+    for c in clips {
+        out.push_str(&format!("  of the block of {c} only the top counts: what stands higher over it is taken off\n"));
+    }
+    if !own && !clips.contains(&origin) {
+        out.push_str(&format!("  the block of {origin} is not counted: the simulation goes past it\n"));
     }
     true
 }
 
-/// The setup whose own copy the program simulation reads on its way to setup `here`,
-/// where that copy is another block than the one of setup `at`. It starts on the stock
-/// of the first cut, and it clips to the own stock of a setup that holds the part as the
-/// last cut did (`stock_sim::carry::entry`).
-fn old_copy(world: &World, order: &[String], cuts: &[usize], at: usize, here: usize, passed_by: bool) -> Option<String> {
-    let mut last = if passed_by {
-        cuts.iter().copied().filter(|r| *r < at).max()?
-    } else {
-        cuts.iter().copied().filter(|r| *r >= at).min()?
-    };
-    let mut read = Vec::new();
-    if last > at {
-        read.push(last);
-    }
-    let mut steps: Vec<usize> = cuts.iter().copied().filter(|r| *r > last).chain([here]).collect();
-    steps.sort_unstable();
-    steps.dedup();
-    for to in steps {
-        if setup_stock::between(world, &order[last], &order[to]) == StockSource::Own {
-            read.push(to);
-        }
-        last = to;
-    }
-    read.into_iter().map(|r| &order[r]).find(|m| passed_by || !same_block(world, &order[at], m)).cloned()
-}
-
-/// Does the tool axis of setup `from` leave the upright in setup `to`?
-fn tips(world: &World, from: &str, to: &str) -> bool {
-    let up = |t: Location| quat_rotate_point(t.rot, Point3::new(0.0, 0.0, 1.0)).z.abs();
-    setup_relative::transform_between(world, from, to).map_or(true, |t| up(t) < 1.0 - 1e-9)
+/// Is `r` the whole block of `origin`, as it lies in setup `name`?
+fn is_whole(world: &World, r: &Room, origin: &str, name: &str) -> bool {
+    let turn = setup_relative::transform_between(world, origin, name).ok();
+    let Some(b) = turn.and_then(|t| room(world, origin, t)) else { return false };
+    let tol = 1e-3 + r.cell.unwrap_or(0.0);
+    let near = |k: usize| (r.lo[k] - b.lo[k]).abs() <= tol && (r.hi[k] - b.hi[k]).abs() <= tol;
+    (0..3).all(near) && (r.volume - b.volume).abs() <= 0.01 * b.volume.abs()
 }
 
 /// What the program simulation leaves for `name`: never past the `block` that it is
-/// cut from.
-fn incoming(world: &World, name: &str, block: Option<&Room>) -> Result<Room, String> {
+/// cut from, which it read again along a new axis `read_again` times.
+fn incoming(world: &World, name: &str, block: Option<&Room>, read_again: usize, cut: bool) -> Result<Room, String> {
     let body = stock_sim::incoming_body(world, name)?;
-    // A hull is too large, by up to the whole cut.
-    if body.is_hull() {
+    // A hull is too large, by up to the whole cut. With no cut the caller takes only a
+    // body that is a whole block.
+    if cut && body.is_hull() {
         return Err("after this turn, or with an open mesh, the simulation has only a hull of it".into());
     }
     let (lo, hi) = body.holding_bounds().ok_or_else(|| format!("no material reaches setup '{name}'"))?;
     let (mut lo, mut hi) = ([lo.x, lo.y, lo.z], [hi.x, hi.y, hi.z]);
     // The grid reads the sides on its lines: a point of a side between two of them is
-    // not seen. A side that nothing cut is the one of the block.
+    // not seen. A top is exact until the block is read again. A side that nothing cut
+    // is the one of the block.
     let mut rough = block.is_none_or(|b| b.model);
     if let Some(b) = block {
         for k in 0..3 {
             (lo[k], hi[k]) = (lo[k].max(b.lo[k]), hi[k].min(b.hi[k]));
-            rough |= k < 2 && (lo[k] - b.lo[k] > 1e-6 || b.hi[k] - hi[k] > 1e-6);
+            rough |= (k < 2 || read_again > 0) && (lo[k] - b.lo[k] > 1e-6 || b.hi[k] - hi[k] > 1e-6);
         }
     }
     // The next line can be a cell off, and a turned face half a cell more
     // (`carry::side_on_note`).
-    let cell = rough.then_some(1.5 * body.dex.cell);
+    let cell = rough.then_some(1.5 * body.dex.cell * read_again.max(1) as f64);
     Ok(Room { lo, hi, volume: body.volume(), model: false, cell })
 }
 

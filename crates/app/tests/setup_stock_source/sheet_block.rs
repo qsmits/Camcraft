@@ -8,6 +8,8 @@ use camcraft_app::geometry::quat_from_euler;
 
 #[path = "sheet_oracle.rs"]
 mod sheet_oracle;
+#[path = "sheet_way.rs"]
+mod sheet_way;
 
 const PLATE: StockShape = StockShape::Box { dx: 90.0, dy: 70.0, dz: 20.0 };
 const BAR: StockShape = StockShape::Cylinder { diameter: 90.0, height: 20.0 };
@@ -137,7 +139,8 @@ fn a_block_that_is_turned_back_has_its_own_size() {
 }
 
 /// Setup1 is empty, Setup2 faces to Z 17, Setup3 takes that over (review of #8683).
-/// With an old copy in Setup2 the simulation starts from it, and the sheet says so.
+/// With an old copy in Setup2 the simulation starts on the block of Setup1 (#8770); the
+/// Face is old then, and the sheet says so.
 #[test]
 fn a_cut_in_the_second_setup_is_on_the_sheet_of_the_third() {
     let (world, mut h) = turned(PLATE, [0.0; 3], false);
@@ -149,8 +152,10 @@ fn a_cut_in_the_second_setup_is_on_the_sheet_of_the_third() {
     reads(&stock, "incoming min", [-35.0, -35.0, -2.0], [55.0, 35.0, 17.0]);
     put(&world, &mut h, "Setup1", StockShape::Box { dx: 90.0, dy: 70.0, dz: 25.0 }, 10.0);
     let stock = stock_of(&world, "Setup3");
-    assert!(stock.contains("incoming not known: the simulation reads the copy in 'Setup2'"), "{stock}");
+    assert!(stock.contains("incoming not known") && !stock.contains("reads the copy"), "{stock}");
     reads(&stock, "uncut    min", [-35.0, -35.0, -2.0], [55.0, 35.0, 23.0]);
+    h.execute(&world, GenerateOperation::new(&world, "Face2").expect("again"));
+    reads(&stock_of(&world, "Setup3"), "incoming min", [-35.0, -35.0, -2.0], [55.0, 35.0, 17.0]);
 }
 
 /// A cut that the simulation leaves out (a torch, a wire, a jet) is not passed over.
@@ -213,10 +218,10 @@ fn the_sheet_has_the_block_that_is_taken_over_and_not_the_old_copy() {
     assert!(own.contains("entity   Setup2/Stock\n") && own.contains("Z 20.000") && own.contains("placed at"), "{own}");
 }
 
-/// An empty setup between, with an own older block: the simulation passes it by, and
-/// the sheet has the box of the simulation and no word about that block.
+/// An empty setup between, with an own older block: the simulation reads its top, and the
+/// sheet has the box of the simulation and says what it took from that block.
 #[test]
-fn an_empty_setup_between_does_not_name_its_block() {
+fn an_empty_setup_between_has_its_block_read_as_the_simulation_does() {
     let small = StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
     let (world, mut h) = turned(PLATE, [0.0; 3], true);
     pick(&world, &mut h, StockSource::Own);
@@ -225,10 +230,11 @@ fn an_empty_setup_between_does_not_name_its_block() {
     h.execute(&world, CreateSetup::new(&world, None, Some("Setup1")).expect("Setup3"));
     h.execute(&world, AlignPartToSetup::preset(&world, "Setup3", AlignPreset::FlipX).expect("flip"));
     let old = stock_of(&world, "Setup3");
-    assert!(old.contains("incoming not known") && !old.contains("box "), "the Face is old: {old}");
+    assert!(old.contains("incoming not known: Face1"), "the Face is old: {old}");
+    reads(&old, "uncut    min", [-35.0, -35.0, -3.0], [55.0, 35.0, 18.0]);
     h.execute(&world, GenerateOperation::new(&world, "Face1").expect("again"));
     let i = setup_stock::incoming(&world, "Setup3").expect("known");
     let stock = stock_of(&world, "Setup3");
     reads(&stock, "incoming min", i.min, i.max);
-    assert!(near(i.max[0] - i.min[0], 90.0, 1e-3) && stock.contains("the block of Setup2 is not counted"), "{stock}");
+    assert!(near(i.max[0] - i.min[0], 90.0, 1e-3) && stock.contains("of the block of Setup2 only the top counts"), "{stock}");
 }

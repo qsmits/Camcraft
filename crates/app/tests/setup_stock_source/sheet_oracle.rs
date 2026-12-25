@@ -26,7 +26,7 @@ enum Ops {
 }
 
 /// A coarse tool: the simulation takes its cell from it.
-const WIDE: &str = "EM-1000-4FL";
+pub(super) const WIDE: &str = "EM-1000-4FL";
 
 /// A cut: all over `z` in the frame of a setup is air.
 type Cut = (Location, f64);
@@ -96,7 +96,7 @@ fn extent(b: Block, cuts: &[Cut], to: Location) -> ([f64; 3], [f64; 3]) {
     (lo, hi)
 }
 
-fn probe() -> OpParams {
+pub(super) fn probe() -> OpParams {
     OpParams::Probe {
         clearance_z: Height::fixed(60.0),
         mode: ProbeMode::Face,
