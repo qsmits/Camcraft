@@ -155,7 +155,7 @@ impl ApplyCuttingData {
         if !override_rpm {
             // S and F together, in the row that `rpm_in` reads for this setup.
             // A material that is stated gets a row of its own: the general
-            // values speak for every other material (last review, B13).
+            // values speak for every other material.
             let stated = crate::stock_material::in_force(world, op.setup.as_deref());
             let from = if stated == Some(s.material) { with_row_of(&tool, &s) } else { tool.clone() };
             next = cutting_rows::with_row_speed(&from, stated, s.rpm, Some(s.feed));

@@ -1,6 +1,5 @@
 //! A number that the user typed stays; one that nobody typed follows the
-//! tool and the material; a speed and its feed come from one row of the tool
-//! (the last review of 23 Dec: B7, B8, B13, B14).
+//! tool and the material; a speed and its feed come from one row of the tool.
 //!
 //! Gate map: covers app::operation::origins, app::cutting_rows (follow),
 //! app::commands (SetStockMaterial, SetWorkMaterial, EditOperationLinks,

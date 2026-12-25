@@ -134,7 +134,7 @@ fn the_tool_the_source_and_the_coolant_are_edits_of_the_page() {
     assert!(state.status.starts_with("Rough: ") && state.status.ends_with(" applied"), "{}", *state.status);
 }
 
-/// The last review, 23 Dec (B7, B8): what the user typed on the page is
+/// What the user typed on the page is
 /// remembered with the operation, also over two changes of tool; the numbers
 /// that came with the tools are not taken for typed ones.
 #[test]

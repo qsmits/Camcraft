@@ -13,7 +13,7 @@
 //!   is the old tool's own, at the tool's own speed, becomes the new tool's.
 //! - A feed per tooth over the chip table of the new tool (`chip_pair`) is
 //!   not taken: the new tool's own is, never a higher one, and a line says so.
-//! - A typed depth per pass stays (last review, B8); one deeper than the new
+//! - A typed depth per pass stays; one deeper than the new
 //!   tool's cutting length gives way to the tool's own, and so does a stepover
 //!   wider than the tool, with a line. A Face's typed stepover keeps its share
 //!   of the diameter.

@@ -21,7 +21,7 @@
 //! `SetStockMaterial`, `EditOperationLinks` retargeting a tool, and the
 //! quick-add of a new operation - each one undo step. A number that the
 //! user typed stays, and one that nobody typed follows the row in force
-//! (`operation::origins`, last review of 23 Dec), S and F from one row. #2598: a Drill or Thread op takes its
+//! (`operation::origins`), S and F from one row. #2598: a Drill or Thread op takes its
 //! tool's stated feed at the quick-add and at a retarget, and a feed
 //! above it is refused at the post (`operation::feed_rating`).
 

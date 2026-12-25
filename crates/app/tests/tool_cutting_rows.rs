@@ -193,7 +193,7 @@ fn stating_the_material_seeds_tool_and_ops_in_one_undo_step() {
     assert_eq!((read(&w, "T").rpm, read(&w, "T").feed, op_feed(&w, "Slot1")), (3100.0, 410.0, 410.0));
     // Another material with a row moves them again; one without runs the
     // tool's Unknown row (#2015), and the feed that nobody typed goes with its
-    // speed: one row for both (last review of 23 Dec, B14).
+    // speed: one row for both.
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Brass)).expect("brass"));
     assert_eq!((read(&w, "T").rpm, op_feed(&w, "Slot1")), (8200.0, 950.0));
     let none = SetWorkMaterial::new(&w, Some(WorkMaterial::Plastics)).expect("plastics");

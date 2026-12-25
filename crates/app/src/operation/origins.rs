@@ -2,7 +2,7 @@
 //! by its tool. The operation remembers it (`Operation::origins`), and the
 //! number itself is never asked: 1200 mm/min can be both.
 //!
-//! The law (owner and last review, 23 Dec): a typed number stays; one that
+//! The law: a typed number stays; one that
 //! nobody typed follows the tool, the material and the machine; a speed and
 //! its feed come from one row of the tool.
 //!
