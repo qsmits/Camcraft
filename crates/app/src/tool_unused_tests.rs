@@ -43,6 +43,9 @@ fn a_table_station_uses_its_tool() {
     let station = TableStation { tool: "EM-0800-4FL".into(), work_offset: 2, side: ApproachSide::PlusX, spindle: SpindleDir::M3 };
     h.execute(&world, SetTableStation::put(&world, "Setup1", station).expect("on the table"));
     assert_eq!(unused(&world), ["EM-0600-4FL", "EM-1000-4FL"]);
+    // Asked for by a list from before the station: the whole removal stops.
+    let why = remove(&world, &["EM-0600-4FL".to_owned(), "EM-0800-4FL".to_owned()]).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(why.contains("'EM-0800-4FL' is used by the job") && why.contains("nothing was removed"), "{why}");
 }
 
 #[test]

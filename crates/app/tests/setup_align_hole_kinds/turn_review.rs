@@ -1,9 +1,8 @@
 //! #8412, reviews of #8431: a review of a turned pattern folder covers the
 //! state that the user looked at, and no other one.
 //! Provenance: the probes of the reviews, over the plate of the parent suite.
-use super::turn_pattern::{PITCH, assert_held, notes, patterned, regroup, row};
+use super::turn_pattern::{DIRECTION, PITCH, assert_held, notes, patterned, regroup, row};
 use super::*;
-use camcraft_app::commands::turn_places::DIRECTION;
 use camcraft_app::commands::{
     CreateSetup, DeletePatternFolder, EditPatternFolder, MarkOperationReviewed, MoveModel, PasteOperation, PatternEdit,
     SetOperationSetup, SetPatternInstanceEnabled, UpdateModel,

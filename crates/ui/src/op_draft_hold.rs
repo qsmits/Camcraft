@@ -1,4 +1,4 @@
-//! Which commands wait for the open page, and the one door that holds a door of
+//! Which commands need the edits of the open page, and the one door that holds a door of
 //! the window for a number that is still typed.
 //! Provenance: our own page law; no vendor material.
 
@@ -29,6 +29,16 @@ pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'stati
     })
 }
 
+/// The commands that leave the caret in its field. Every other command waits for
+/// the typed number (`State::run_queue`), so a new one is safe without an entry.
+/// The watch of the model files and the work on a holder's mesh queue theirs by
+/// themselves, while the user is halfway in a number; a delete from outside has
+/// no use for a number of what it deletes.
+pub(crate) fn leaves_the_caret(action: &CommandKind) -> bool {
+    use CommandKind as C;
+    matches!(action, C::ImportFile(_) | C::SetComponentMesh(_) | C::DeleteOperation(_) | C::DeleteByName(_))
+}
+
 impl State {
     /// A door that reads the page, or leaves it, was pressed while a number is
     /// typed: the field ends now, and `door` runs in the frame after its
@@ -42,4 +52,3 @@ impl State {
         true
     }
 }
-

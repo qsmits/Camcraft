@@ -1,4 +1,4 @@
-//! B6: choose a project tool or a separate library copy when a name is shared.
+//! Choose a project tool or a separate library copy when a name is shared.
 //! Provenance: our own tool records and flow v2 sections 2.2 and 2.5.
 
 use camcraft_app::commands::{AddTool, HolderPick};
@@ -13,29 +13,6 @@ use solidcraft_ui_kit::{Action, Tone};
 use super::library_diff::{self, Change};
 use crate::egui_app::kit_prompt::{self, Labels, Prompt};
 use crate::state::{CommandKind, ErrorScope, State, ToolRow, ToolSource, ToolUse};
-
-/// Compare the selected source, never another library's tool with the same name.
-/// A missing body or profile matters here: the new copy would have none.
-pub(super) fn differs(state: &State, name: &str, tool: &Tool, saved: Option<&LibraryTool>) -> bool {
-    let w = &state.world;
-    let Some(e) = model::find_by_name(w, name) else { return false };
-    if model::tool_of(w, &e).as_ref() != Some(tool)
-        || tool_body::body_of(w, &e).as_ref() != saved.and_then(|t| t.body.as_ref())
-        || tool_cutter::cutter_of(w, &e).as_ref() != saved.and_then(|t| t.cutter.as_ref())
-    {
-        return true;
-    }
-    // A bare shipped cutter can acquire a holder on this machine.
-    if saved.is_none() && camcraft_app::machine::of(w).1.is_some_and(|m| m.default_holder.is_some()) {
-        return true;
-    }
-    let assembly = saved.and_then(|t| t.assembly.as_ref());
-    tool_assembly::assembly_of(w, &e).as_ref() != assembly.map(|a| &a.stack)
-        || assembly.is_some_and(|a| {
-            let table = tool_assembly::components(w);
-            a.rows.iter().any(|(_, row)| !table.contains(row))
-        })
-}
 
 /// A frozen comparison. The document revision is checked again on dispatch.
 #[derive(Clone, Debug)]
@@ -52,7 +29,7 @@ pub(crate) struct Choice {
 pub(in crate::egui_app) fn choose(state: &mut State, row: ToolRow) {
     let Some(v) = state.tool_library.as_ref() else { return };
     let to = v.target.clone();
-    if v.source == ToolSource::Catalog && row.differs {
+    if v.source == ToolSource::Catalog && row.name_taken() {
         match compare(state, row, to) {
             Ok(choice) => {
                 if let Some(v) = state.tool_library.as_mut() {
@@ -95,7 +72,17 @@ fn compare(state: &mut State, row: ToolRow, to: Option<ToolUse>) -> Result<Choic
         return Ok(Choice { at: state.doc_version, to, project: None, copy, mine: row.mine, rows: Vec::new(), note });
     };
     let u = state.units();
-    let mut rows = library_diff::changes(&here, &copy.tool, u);
+    // What the user compares is the tool as it would land.
+    let lands = if row.mine {
+        let (lands, said) = camcraft_app::my_tools::for_document(w, copy.clone())?;
+        for line in said {
+            note.push_str(&format!(" {line}."));
+        }
+        lands
+    } else {
+        copy.clone()
+    };
+    let mut rows = library_diff::changes(&here, &lands.tool, u);
     let body = tool_body::body_of(w, &e);
     let holder = |body: Option<&ToolBody>, tool: &Tool| {
         let Some(b) = body else { return library_diff::holder_words(None, tool, u) };
@@ -109,7 +96,7 @@ fn compare(state: &mut State, row: ToolRow, to: Option<ToolUse>) -> Result<Choic
         }
         words
     };
-    let mut right = holder(copy.body.as_ref(), &copy.tool);
+    let mut right = holder(lands.body.as_ref(), &lands.tool);
     if !row.mine && let Ok(mut add) = AddTool::with_holder(w, &copy.name, copy.tool.clone(), HolderPick::MachineDefault) {
         if let Some(r) = add.holder_reference() {
             right = format!("{} · gauge {} · stick-out {} mm (machine default)", r.entry, r.gauge_len, r.projection);
@@ -121,18 +108,18 @@ fn compare(state: &mut State, row: ToolRow, to: Option<ToolUse>) -> Result<Choic
         }
     }
     let left = holder(body.as_ref(), &here);
-    if left == right && body != copy.body {
+    if left == right && body != lands.body {
         right.push_str(" (different shape or setting)");
     }
     rows.push(Change { what: "Holder".into(), here: left, library: right });
     let cutter = tool_cutter::cutter_of(w, &e);
-    if cutter != copy.cutter {
-        rows.push(Change { what: "Cutter profile".into(), here: profile(cutter.as_ref()), library: profile(copy.cutter.as_ref()) });
+    if cutter != lands.cutter {
+        rows.push(Change { what: "Cutter profile".into(), here: profile(cutter.as_ref()), library: profile(lands.cutter.as_ref()) });
     }
     let stack = tool_assembly::assembly_of(w, &e);
-    if stack.is_some() || copy.assembly.is_some() {
+    if stack.is_some() || lands.assembly.is_some() {
         let parts = |s: Option<&ToolAssembly>| s.map_or_else(|| "No stack".into(), |a| a.0.iter().map(|l| l.component.as_str()).collect::<Vec<_>>().join(", "));
-        rows.push(Change { what: "Components".into(), here: parts(stack.as_ref()), library: parts(copy.assembly.as_ref().map(|a| &a.stack)) });
+        rows.push(Change { what: "Components".into(), here: parts(stack.as_ref()), library: parts(lands.assembly.as_ref().map(|a| &a.stack)) });
     }
     let fits = state.tool_use().is_some_and(|(info, _)| info.accepts(here.kind));
     if to.is_some() && !fits {

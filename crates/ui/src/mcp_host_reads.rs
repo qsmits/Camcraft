@@ -12,6 +12,10 @@ pub(super) const READS_THE_PAGE: [&str; 17] = [
     "activate_document", "close_document", "get_readback", "export_sim_job", "save_cut_recipe",
 ];
 
+/// Those of them that take the document away from the window: the edits of the
+/// tool library go in first too (`State::activate_document`, the close).
+pub(super) const LEAVES_THE_DOCUMENT: [&str; 2] = ["activate_document", "close_document"];
+
 /// The tools that read or write something else than the operation's own
 /// numbers as a program (their arguments name what they change). `get_job`
 /// returns the document as it stands; the page's edits are not in it until

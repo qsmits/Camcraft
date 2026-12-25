@@ -87,15 +87,24 @@ impl State {
     }
 
     /// "Add to document" for a tool of the user: the import that a library
-    /// file takes, with its holder, on a free number. One undo step.
+    /// file takes, with its holder, on a free number. One undo step. The line
+    /// says what is not as it was saved (`store::for_document`).
     pub(crate) fn add_my_tool(&mut self, name: &str) {
         let tool = self.tool_list.mine.tools().iter().find(|t| t.name == name).cloned();
-        let planned = tool
-            .ok_or_else(|| format!("My tools holds no tool '{name}'"))
-            .and_then(|t| ImportTools::with_number_options(&self.world, vec![t], ImportMode::Add, true, false, true).map_err(|e| e.to_string()));
+        match tool {
+            Some(tool) => self.land_own_tool(tool),
+            None => self.refuse(ErrorScope::Tool, format!("tool not added: My tools holds no tool '{name}'")),
+        }
+    }
+
+    /// `tool` of the user's library into the document, also under the free name
+    /// that a comparison gave it.
+    pub(crate) fn land_own_tool(&mut self, tool: LibraryTool) {
+        let planned = store::for_document(&self.world, tool)
+            .and_then(|(t, notes)| Ok((ImportTools::with_number_options(&self.world, vec![t], ImportMode::Add, true, false, true).map_err(|e| e.to_string())?, notes)));
         match planned {
-            Ok(command) => {
-                let summary = command.report().summary();
+            Ok((command, notes)) => {
+                let summary = std::iter::once(command.report().summary()).chain(notes).collect::<Vec<_>>().join(" - ");
                 self.history.execute(&self.world, command);
                 self.doc_version += 1;
                 *self.status = summary;

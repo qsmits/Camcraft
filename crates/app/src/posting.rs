@@ -561,7 +561,7 @@ pub use per_op::{
     file_stem, leftover_files, post_per_op, post_per_op_for_post_with_options, post_per_op_script,
     post_per_op_script_with_options, post_per_op_with_script_options, PostedFile, post_hold, post_hold_in, AGIE_NOT_RUN, job,
 };
-pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED};
+pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED, NO_PART};
 
 // #5859 I2: the kinds of the gate's problems and of a post's warnings, next to the gate's report.
 #[path = "posting_gate_kind.rs"] mod gate_kind;

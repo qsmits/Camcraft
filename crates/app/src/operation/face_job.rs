@@ -10,12 +10,16 @@ use super::face_plane::LEVEL_TOL;
 use super::{GenError, OpParams, ResolvedHeights};
 use crate::cl::TiltedFrame;
 use crate::geometry::{Point3, Triangle};
+use crate::stock_sim::Body;
 use crate::tools::Tool;
 use crate::units;
 use flecs_ecs::prelude::World;
 
 /// The head of the note on a Face whose incoming stock cannot be read.
 const FLOOR_UNREAD: &str = "the stock that the earlier setups left cannot be read, so Cut Z was checked only against the bottom of the uncut stock. The real bottom can be higher: check that Cut Z is not below it";
+
+/// The head of the note on a Face after a tilted cut in an earlier setup.
+const TILT_UNREAD: &str = "the stock that the earlier setups left cannot be read after a tilted cut, so Cut Z was checked only against the stock without the tilted cuts. The real bottom can be higher: check that Cut Z is not below it";
 
 /// Two opposite corners of a box.
 type Bounds = (Point3, Point3);
@@ -46,9 +50,15 @@ pub(crate) fn planned_tool(tool: Tool, params: &OpParams) -> Tool {
 /// The bounds of the body that the earlier setups left for this Face. The
 /// stock box of such a setup is the block before the first cut, so turned
 /// over it still holds what was faced away. `None` for another kind and for a
-/// setup with its own stock. A body that cannot be read (a tilted cut ahead)
-/// gives no bounds and the note [`FLOOR_UNREAD`] for the path: the uncut box
-/// judges then, and the real bottom can be higher.
+/// setup with its own stock.
+///
+/// Three bodies give a note for the path beside the verdict:
+/// - after a tilted cut the body of the upright cuts judges (#8903,
+///   [`TILT_UNREAD`]): it holds the real one, so no legal Face is refused;
+/// - a body that cannot be read for another reason gives no bounds
+///   ([`FLOOR_UNREAD`]), and the uncut box judges;
+/// - a body with nothing left in it has no bottom ([`nothing_left`]), and the
+///   uncut box judges.
 pub(super) fn entered_bounds(
     world: &World,
     params: &OpParams,
@@ -59,13 +69,39 @@ pub(super) fn entered_bounds(
     if !matches!(params, OpParams::Face { .. }) {
         return (None, None);
     }
-    match crate::rest::entered_body(world, op_name, setup, tool_r) {
-        Ok(body) => (body.and_then(|(_, b)| b.holding_bounds()), None),
-        Err(e) => {
-            tracing::warn!(op = %op_name, "the carried body is unreadable, Cut Z is judged against its uncut block: {e}");
-            (None, Some(format!("{FLOOR_UNREAD} ({e})")))
+    let (body, unread) = match crate::rest::entered_body(world, op_name, setup, tool_r) {
+        Ok(body) => (body, None),
+        Err(e) => match crate::rest::entered_upright_body(world, op_name, setup, tool_r) {
+            Ok(Some(body)) => {
+                tracing::warn!(op = %op_name, "the carried body is unreadable, Cut Z is judged against it without the tilted cuts: {e}");
+                (Some(body), Some(format!("{TILT_UNREAD} ({e})")))
+            }
+            upright => {
+                let e = upright.err().unwrap_or(e);
+                tracing::warn!(op = %op_name, "the carried body is unreadable, Cut Z is judged against its uncut block: {e}");
+                (None, Some(format!("{FLOOR_UNREAD} ({e})")))
+            }
+        },
+    };
+    let Some((_, body)) = body else { return (None, unread) };
+    match body.holding_bounds() {
+        Some(bounds) => (Some(bounds), unread),
+        None => {
+            tracing::warn!(op = %op_name, "the carried body holds nothing, Cut Z is judged against its uncut block");
+            (None, Some(nothing_left(world)))
         }
     }
+}
+
+/// The note on a Face in a setup that the earlier ones left no stock for
+/// (#8903): a film ([`Body::FILM`]) counts as none.
+fn nothing_left(world: &World) -> String {
+    let unit = units::of(world);
+    format!(
+        "the earlier setups left no stock thicker than {} {} for this Face, so Cut Z was checked only against the bottom of the uncut stock. Check that this setup has stock to face, and that Cut Z is not below it",
+        units::len(Body::FILM, unit, 3),
+        unit.suffix(),
+    )
 }
 
 /// The lowest corner of a box along the tool axis, in the cutting frame.
@@ -112,8 +148,10 @@ pub(super) fn floor_refusal(
         return Ok(());
     }
     // The resolved heights carry the frame's origin (`generate`'s `oz`).
-    let Some(cut) = hs.bottom.map(|z| z - frame.map_or(0.0, |f| f.origin.z)) else { return Ok(()) };
-    let Some(low) = stock_bottom(stock, frame) else { return Ok(()) };
+    // The stock bottom gets it too: the text then states the two heights as
+    // the field does (#8903).
+    let Some(cut) = hs.bottom else { return Ok(()) };
+    let Some(low) = stock_bottom(stock, frame).map(|z| z + frame.map_or(0.0, |f| f.origin.z)) else { return Ok(()) };
     if cut >= low - LEVEL_TOL {
         return Ok(());
     }

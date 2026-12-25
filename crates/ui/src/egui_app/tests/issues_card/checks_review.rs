@@ -304,7 +304,7 @@ fn the_checks_tab_of_a_fresh_project_with_a_machine_has_no_failed_word() {
 fn suppressing_an_operation_without_an_edit_revision_moves_the_checks_rows() {
     use camcraft_app::commands::EditOperationParams;
     let mut st = two_setups(false);
-    assert_eq!(st.check_rows()[0].verdict, Verdict::Passed, "control: both operations are judged");
+    assert_eq!(st.check_rows()[0].verdict, Verdict::Partial, "control: both faces are judged; a box with no part is partly checked (#8772)");
     let (computed, version) = (st.checks_cache.computed(), st.doc_version);
     for name in ["Face1", "Face2"] {
         let cmd = EditOperationParams::with_suppressed(&st.world, name, true).expect("suppress");
@@ -317,7 +317,7 @@ fn suppressing_an_operation_without_an_edit_revision_moves_the_checks_rows() {
     assert!(st.history.undo(&st.world), "undo the second suppress");
     assert!(st.history.undo(&st.world), "undo the first suppress");
     assert_eq!(st.doc_version, version, "still no edit revision");
-    assert_eq!(st.check_rows()[0].verdict, Verdict::Passed, "back in the program, judged again");
+    assert_eq!(st.check_rows()[0].verdict, Verdict::Partial, "back in the program; a box with no part is partly checked (#8772)");
 }
 
 fn suppress(h: &mut H, name: &str) {
@@ -338,7 +338,7 @@ fn a_partly_suppressed_program_is_judged_on_its_active_operation_only() {
     let mut h = two_op_harness();
     suppress(&mut h, "Face1");
     let rows = checks::collect(&h.state().state);
-    assert_eq!(rows[0].verdict, Verdict::Passed, "control: the one active operation is judged: {rows:?}");
+    assert_eq!(rows[0].verdict, Verdict::Partial, "control: the one active face is judged; a box with no part is partly checked (#8772): {rows:?}");
     // The active operation's generation fails: it has no current path. The
     // suppressed one has a current path, which must not stand in for it.
     let (tx, rx) = mpsc::channel();

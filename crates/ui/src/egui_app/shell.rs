@@ -106,6 +106,7 @@ pub(crate) fn shell_layout(
     state.geo_hover_drawn = state.geo_hover.take();
     state.geo_row_marked.clear();
     super::ui_scale::frame(ui.ctx(), state);
+    super::fields::typed_first::install(ui.ctx());
     let esc = super::op_page::keys::before(ui.ctx(), state);
     panes::shortcuts(ui, state);
     // #1450: a model file dropped on the window goes through Model's import;

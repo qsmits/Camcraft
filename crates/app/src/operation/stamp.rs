@@ -285,6 +285,7 @@ fn stamp_full(
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     super::stamp_8267::write(params, &mut h);
     super::stamp_8444::write(params, &mut h);
+    super::stamp_8810::write(params, &mut h);
     super::stamp_8825::write(world, tool_name, setup, src, params, &mut h); // #8825, #8826: a Face under the stock bottom, or typed under its widest sweep
     ring_feed::write(params, &mut h); // the feed law of 3D ring levels
     if let OpParams::WireContour(op) = params {

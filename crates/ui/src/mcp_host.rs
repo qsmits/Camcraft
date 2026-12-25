@@ -146,7 +146,7 @@ fn answer_request(state: &mut State, request: camcraft_app::mcp::Request, track_
 
 #[path = "mcp_host_reads.rs"]
 mod reads;
-use reads::READS_THE_PAGE;
+use reads::{LEAVES_THE_DOCUMENT, READS_THE_PAGE};
 
 /// The edits of the open operation page go into the document before a tool that
 /// writes it out. A number that is still being typed ends first: the call
@@ -155,6 +155,11 @@ fn page_first(state: &mut State, request: camcraft_app::mcp::Request, track_ai_t
     let Some((id, name)) = called_tool(request.line()).filter(|(_, name)| READS_THE_PAGE.contains(&name.as_str())) else { return Some(request) };
     if state.op_page.typing {
         state.op_page.end_typing = true;
+        state.op_page.held_calls.push((request, track_ai_turn));
+        return None;
+    }
+    // A number that is typed in the tool library: its window ends the field.
+    if LEAVES_THE_DOCUMENT.contains(&name.as_str()) && state.tool_library.is_some() && std::mem::take(&mut state.tool_list.typing) {
         state.op_page.held_calls.push((request, track_ai_turn));
         return None;
     }

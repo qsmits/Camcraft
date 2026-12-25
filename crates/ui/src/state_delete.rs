@@ -5,7 +5,7 @@
 //! Provenance: our own code over our own command layer; no vendor material.
 
 use camcraft_app::commands::DeleteEntity;
-use camcraft_app::commands::delete_entity::user_of;
+use camcraft_app::commands::delete_entity::{last_part_loss, user_of};
 
 use crate::state::{ErrorScope, State};
 
@@ -20,11 +20,16 @@ impl State {
     pub(crate) fn delete_selected_entities(&mut self) {
         let mut done = 0usize;
         let mut kept = None;
+        let mut lost = None;
         for name in self.selected_names() {
+            let loss = last_part_loss(&self.world, &name);
             match DeleteEntity::unreferenced(&self.world, &name) {
                 Ok(command) => {
                     self.execute_delete(command);
                     done += 1;
+                    if loss.is_some() {
+                        lost = loss;
+                    }
                 }
                 Err(err) => {
                     let word = match user_of(&self.world, &name) {
@@ -38,7 +43,10 @@ impl State {
         if done > 0 {
             self.doc_version += 1;
             self.drop_gone_picks();
-            *self.status = format!("deleted {done} model(s)");
+            *self.status = match lost {
+                Some(line) => format!("deleted {done} model(s): {line}"),
+                None => format!("deleted {done} model(s)"),
+            };
         }
         match kept {
             Some((word, reason)) => self.fail("Delete", &word, reason),
@@ -50,11 +58,15 @@ impl State {
     /// Delete the entity named `name` (a Browser or page action), or refuse
     /// with the command's own words on the status line.
     pub(crate) fn delete_by_name(&mut self, name: &str) {
+        let loss = last_part_loss(&self.world, name);
         match DeleteEntity::unreferenced(&self.world, name) {
             Ok(command) => {
                 self.execute_delete(command);
                 self.doc_version += 1;
-                *self.status = format!("deleted {name}");
+                *self.status = match loss {
+                    Some(line) => format!("deleted {name}: {line}"),
+                    None => format!("deleted {name}"),
+                };
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("delete failed: {err}")),
         }

@@ -195,6 +195,22 @@ pub(crate) fn start_source(state: &mut State) -> usize {
     if starred { FAVOURITES } else { ALL }
 }
 
+/// (tool, operation count) of the whole document, in program order. A
+/// suppressed operation counts: it still names its tool, and it holds the
+/// removal of that tool. The table of a setup and the setup sheet list the
+/// active operations alone.
+pub(crate) fn uses(state: &State) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = Vec::new();
+    for (_, e) in setup::operation_order(&state.world) {
+        let Some(op) = camcraft_app::model::operation_of(&state.world, &e) else { continue };
+        match out.iter_mut().find(|(t, _)| *t == op.tool) {
+            Some((_, n)) => *n += 1,
+            None => out.push((op.tool, 1)),
+        }
+    }
+    out
+}
+
 /// Whether a tool of `row`'s kind can be used: the operation takes the kind,
 /// or, without one, some operation of that machine kind does.
 pub(crate) fn fits(row: &ToolRow, to: &Fit) -> bool {
@@ -207,7 +223,7 @@ pub(crate) fn fits(row: &ToolRow, to: &Fit) -> bool {
 /// The rows of `source` for what the user browses by now, and the view.
 pub(crate) fn view(state: &mut State, source: ToolSource, browse: &Browse, fits_on: bool) -> (Rc<ToolHits>, Rc<View>) {
     let hits = state.tool_hits(source, &browse.query);
-    let used = crate::egui_app::tool_list_page::tools_of(state, None);
+    let used = uses(state);
     let unit = state.units();
     let fits = (fits_on && source == ToolSource::Catalog).then(|| target(state));
     let by_machine = source == ToolSource::Document && state.tool_library.as_ref().is_some_and(|v| v.shelf.by_machine);
@@ -330,7 +346,7 @@ fn build(hits: &ToolHits, browse: &Browse, to: Option<&Fit>, (used, stars): (&[(
             continue;
         }
         let mut row = Row { id: star, favorite, ..row(index, r, used, u) };
-        if r.differs {
+        if r.name_taken() {
             row.cells[STATE] = "Name taken".into();
             row.cells[T].clear();
             row.cells[USED].clear();

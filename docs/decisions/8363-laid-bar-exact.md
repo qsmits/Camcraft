@@ -119,6 +119,9 @@ run report's recommendation and the Prime Directive:
 
 A laid bar now keeps its `History`, so the blank clip of #8289 applies
 to `Body::volume`. A rim or end cell counts only where it overlaps the
-bounding rectangle of the bar. The stock volume and removed-volume
-figures of a lying bar are slightly smaller and closer to the exact
-cylinder volume than before #8363.
+bounding rectangle of the bar. The incoming stock volume of a lying bar
+(`Body::volume`: setup sheet, stock pick, and MCP) is the same as before
+#8363 or slightly smaller. `measure` has no clip, so removed-volume
+figures do not change. The clipped sum is not always closer to the exact
+cylinder volume. For some bar and cell sizes (such as D5 x 10 at cell
+0.9), it sits farther below the exact volume than the unclipped sum.

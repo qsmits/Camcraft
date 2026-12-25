@@ -12,6 +12,10 @@ use super::{TOOL, open_tool};
 use crate::egui_app::tool_library_dialog::frame::{APPLY, BACK};
 use crate::state::{CommandKind, ErrorScope};
 
+// The doors that close or leave a document, also one in another tab.
+#[path = "tool_library_door_close.rs"]
+mod close;
+
 fn file(tag: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("camcraft-tool-door-{tag}-{}.camproj", std::process::id()))
 }

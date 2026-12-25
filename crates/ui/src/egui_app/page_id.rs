@@ -11,8 +11,10 @@ use crate::state::{State, UiTarget};
 use camcraft_app::model;
 
 /// What the page edits, as an id: the entity of an operation, a tool or a
-/// model, else the target itself, and always the document and the active
-/// setup (two documents can have the same page open).
+/// model, else the target itself, and always the document (two documents can
+/// have the same page open). The page of the stock, of the work zero and the
+/// like is one of the active setup, so they have that setup too; an operation
+/// is the same one whatever setup is active.
 pub(in crate::egui_app) fn of(state: &State) -> String {
     let target = state.pane_target();
     let thing = match &target {
@@ -20,7 +22,8 @@ pub(in crate::egui_app) fn of(state: &State) -> String {
         other => format!("{other:?}"),
     };
     let kind = std::mem::discriminant(&target);
-    format!("{kind:?}|{thing}|{}|{:?}", state.document_key(), camcraft_app::setup::active(&state.world))
+    let setup = if matches!(target, UiTarget::Operation(_)) { None } else { camcraft_app::setup::active(&state.world) };
+    format!("{kind:?}|{thing}|{}|{setup:?}", state.document_key())
 }
 
 /// The thing `name` in a window or a row of its own, as an id: its entity

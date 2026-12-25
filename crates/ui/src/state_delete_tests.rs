@@ -126,6 +126,36 @@ fn the_model_is_deleted_after_its_user_is_gone_and_the_issues_row_clears() {
     assert!(state.issues_view.reasons.get("Delete").is_none(), "the Delete row goes when the delete works");
 }
 
+/// #8772: deleting the last part of a program with an operation says
+/// what is lost. A second part keeps the delete quiet.
+#[test]
+fn deleting_the_last_part_of_a_program_says_the_gouge_check_will_not_run() {
+    let line = "it was the last part, so the gouge check will not run";
+    let mut state = document();
+    face(&mut state, SrcRef::Stock);
+    run(&mut state, CommandKind::DeleteByName("part".into()));
+    assert!(!has(&state, "part"), "{}", *state.status);
+    assert_eq!(*state.status, "deleted part", "spare is still a part: {}", *state.status);
+    run(&mut state, CommandKind::DeleteByName("spare".into()));
+    assert!(!has(&state, "spare"), "{}", *state.status);
+    assert_eq!(*state.status, format!("deleted spare: {line}"));
+
+    let mut state = State::new();
+    state.history.execute(
+        &state.world,
+        ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(40.0, 20.0, 10.0))),
+    );
+    state.doc_version += 1;
+    run(&mut state, CommandKind::SetStock { shape: StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, pos: [0.0; 3], yaw_deg: 0.0 });
+    let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).expect("catalog tool").1;
+    run(&mut state, CommandKind::AddTool { name: TOOL.into(), tool });
+    face(&mut state, SrcRef::Stock);
+    run(&mut state, CommandKind::Select(Some("part".into())));
+    run(&mut state, CommandKind::DeleteSelected);
+    assert!(!has(&state, "part"), "{}", *state.status);
+    assert_eq!(*state.status, format!("deleted 1 model(s): {line}"));
+}
+
 #[test]
 fn an_unknown_name_is_still_refused_as_not_found() {
     let mut state = document();

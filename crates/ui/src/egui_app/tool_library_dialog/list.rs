@@ -94,7 +94,7 @@ pub(super) fn gate(state: &mut State) -> (String, Option<String>) {
     }
     let why = match picked {
         None => Some(PICK_FIRST.to_owned()),
-        Some(r) if r.in_document && !r.differs => Some(match r.number {
+        Some(r) if r.same => Some(match r.number {
             Some(n) => format!("The document has this tool as T{n}"),
             None => "The document has this tool".to_owned(),
         }),

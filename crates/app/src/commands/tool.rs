@@ -390,7 +390,7 @@ impl Command for ChangeTool {
 }
 
 #[path = "tool_clamp.rs"]
-mod clamp;
+pub(crate) mod clamp;
 
 #[path = "tool_delete.rs"]
 mod delete;

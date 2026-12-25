@@ -51,6 +51,35 @@ impl ModelUser {
     }
 }
 
+/// #8772: said when `name` is the last part and an operation remains.
+/// The delete still happens: nothing names the part.
+pub const LAST_PART_LOST: &str = "it was the last part, so the gouge check will not run";
+
+/// What deleting `name` drops, when it is the last judged part and the
+/// program still has an operation. `None` when another part remains, the
+/// entity is not a judged part, or no operation is left.
+#[must_use]
+pub fn last_part_loss(world: &World, name: &str) -> Option<&'static str> {
+    let entity = model::find_by_name(world, name)?;
+    if !model::is_model(world, &entity) || model::is_fixture(world, &entity) {
+        return None;
+    }
+    let skip = crate::stock_source::stock_only_model(world);
+    if !crate::stock_source::judged(world, &entity, skip) || !crate::stock_source::has_body(world, &entity) {
+        return None;
+    }
+    let another = model::model_entities(world).into_iter().any(|(_, other)| {
+        other != entity && crate::stock_source::judged(world, &other, skip) && crate::stock_source::has_body(world, &other)
+    });
+    if another {
+        return None;
+    }
+    let has_op = crate::setup::operation_order(world)
+        .iter()
+        .any(|(_, entity)| model::operation_of(world, entity).is_some_and(|op| !op.suppressed));
+    has_op.then_some(LAST_PART_LOST)
+}
+
 /// The first operation or from-model stock that names `name`, in document
 /// order; `None` when a deletion leaves no reference dangling.
 #[must_use]

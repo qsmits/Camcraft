@@ -61,6 +61,17 @@ pub(super) fn write(op: &Operation, salt_5678: bool, salt_5998: bool, salt_8063:
     if matches!(op.params, OpParams::Contour { .. }) && !a.do_not_touch.is_empty() && !skip_8864() {
         h.write(b"camcraft-contour-do-not-touch-thin-rest-8864");
     }
+    if lead_height_beside_an_item(op) {
+        h.write(b"camcraft-contour-blocked-ring-lead-height-8902");
+    }
+}
+
+/// #8902: a ring behind one that a "Do not touch" item blocks fully stops its
+/// dive at the lead height again. A path cached before can cut the ridge under
+/// the lead-in together with a full stepdown. Which ring an item blocks needs
+/// the whole plan, so each contour with an item and a height is salted.
+fn lead_height_beside_an_item(op: &Operation) -> bool {
+    matches!(&op.params, OpParams::Contour { links, .. } if links.approach.lead_height > 0.0) && !op.area.do_not_touch.is_empty()
 }
 
 /// #8472: a "Do not touch" item that trims a tabbed 2D Contour no longer
@@ -181,5 +192,36 @@ mod tests {
         assert!(!case(OpType::Contour, 3, false), "no item: the stamp is the one it had");
         assert!(!case(OpType::Contour, 0, true), "no tabs: the stamp is the one it had");
         assert!(!case(OpType::Pocket, 0, true), "another kind keeps its stamp");
+    }
+
+    #[test]
+    fn only_a_contour_with_a_lead_height_beside_an_item_takes_the_8902_salt() {
+        let digest = |kind: OpType, height: f64, item: bool| {
+            let mut op = Operation {
+                tool: "EM".into(),
+                src: SrcRef::Entity("part".into()),
+                params: seed_params(kind.ordinal()),
+                stamp: None,
+                setup: None,
+                area: Default::default(),
+                coolant: Default::default(),
+                after: Default::default(),
+                suppressed: false,
+                spindle_rpm: None,
+            };
+            if let OpParams::Contour { links, .. } | OpParams::Pocket { links, .. } = &mut op.params {
+                links.approach.lead_height = height;
+            }
+            if item {
+                op.area.do_not_touch.picks.push(GeoSel { entity: "clamp".into(), feature: FeatureSel::Face(0) });
+            }
+            let mut h = std::hash::DefaultHasher::new();
+            write(&op, true, true, true, &mut h);
+            h.finish()
+        };
+        let moves = |kind: OpType, item: bool| digest(kind, 2.0, item) != digest(kind, 0.0, item);
+        assert!(moves(OpType::Contour, true), "the cache with the deep dive reads stale");
+        assert!(!moves(OpType::Contour, false), "no item: the stamp is the one it had");
+        assert!(!moves(OpType::Pocket, true), "another kind keeps its stamp");
     }
 }

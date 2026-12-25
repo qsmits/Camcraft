@@ -28,6 +28,9 @@ use flecs_ecs::prelude::World;
 use super::{FACETS, FLOOR, OP, POCKET_R, TOOL, cached, floor_pick, wall_point};
 use super::pocket::{R, TOP, block, check_cut, planned, wall_turn};
 
+#[path = "planner_compare_adaptive_outlines.rs"]
+mod outlines;
+
 /// The optimal load of the job, ae/D.
 const LOAD: f64 = 0.3;
 

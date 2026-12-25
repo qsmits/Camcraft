@@ -45,6 +45,7 @@ impl State {
             self.run(crate::state::CommandKind::SetUnits(camcraft_app::units::Unit::Inches));
         }
         self.history.clear();
+        self.setups_ui.started = Some(self.history.identity());
     }
 
     /// [`Self::start_with_setup`] of the document that the window opens with:

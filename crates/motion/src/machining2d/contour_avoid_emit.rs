@@ -73,10 +73,10 @@ pub(super) fn emit_band_avoid(
         let l = &band.loops[li];
         let tabbed = is_tabbed(z);
         let hop_z = if tabbed { hop.max(p.bottom_z + p.tab_height) } else { hop };
-        let same_level = si > 0 && sched[si - 1].0.to_bits() == z.to_bits();
         if prior_at_z.0.to_bits() != z.to_bits() {
             prior_at_z = (z, Vec::new());
         }
+        let same_level = !prior_at_z.1.is_empty(); // #8902: a blocked ring cut nothing to link from
 
         let ko_cut = avoid.keepout_region(z, z, pad).map_err(GenError::Invalid)?;
         let rz = lad.ring(li);

@@ -19,18 +19,17 @@ job's tools or **Catalog** for built-in tools. Tool type and name filters
 apply to both sources. **My library** shows your own tool components (see
 [Tool components and stacks](#tool-components-and-stacks)).
 
-The window has one header and one footer on each page. The header has the
-way back, the name of the page, and the **Cutting tools** and **Holders**
-tabs. The footer shows a hint and the page buttons: **Close** on a list,
-or **Duplicate**, **More**, **Revert** and **Apply** on an open tool. A new
-tool has **Cancel** and **Add tool** there.
+The window has one header and one footer on each page. The header has the way back, the name of the
+page, and the **Cutting tools** and **Holders** tabs. The footer shows a hint and the page buttons:
+**Close** on a list, or **Duplicate**, **More**, **Revert** and **Apply** on an open tool. A new tool
+has **Cancel** and **Add tool** there.
 
-**Duplicate** is disabled while the editor holds a draft that you have not
-applied: the tool fields, a holder pick or a Custom holder outline, an
-imported or re-placed body, or a component stack that differs from the
-stored one. The hover text names each draft with unapplied changes.
-**Apply** lands all of them. A click on the disabled button does nothing and
-keeps the draft. After you apply the draft, Duplicate works again.
+**Duplicate** is disabled while the editor holds a draft that you have not applied: the tool fields, a
+holder pick or a Custom holder outline, an imported or re-placed body, or a component stack that differs
+from the stored one. The hover text names each draft with unapplied changes. **Apply** lands all of
+them. A click on the disabled button does nothing and keeps the draft. After you apply the draft,
+Duplicate works again. **Export…** and **Save to My tools** under **More** wait for the same reason:
+they write the stored tool, not the values that you typed.
 
 The tool list has one header row with one search box, **Search tools**.
 The search reads the name, type, diameter, holder, tool number, part
@@ -58,25 +57,21 @@ not guess one from the outline. Point at the Holder cell to see what the
 collision checks use. For a milling tool with **No holder** they use the holder
 cylinder from the tool's dimensions, and the text gives its size.
 
-To change a document tool in this window, select it in the Document list and
-choose **Edit...**. The tool takes the whole window, with its drawing beside
-the fields; **‹ List** returns to the list. The fields stand in the sections
-**Tool**, **Geometry**, **Holder**, **Cutting data** and **Details** (the
-material group and the catalog facts). Change the fields and choose
-**Apply**: the numbers, the holder and the name are one undo step. If one of
-them is refused, nothing is stored and each typed value stays. When you leave
-the tool by **‹ List**, another page or **Close**, your changes are applied
-too. **Revert** drops them. The window keeps its own draft; typing there does not overwrite a separate Properties
-draft. Selecting a tool in the window does not retarget Properties.
+To change a document tool in this window, select it in the Document list and choose **Edit...**. The
+tool takes the whole window, with its drawing beside the fields; **‹ List** returns to the list. The
+fields stand in the sections **Tool**, **Geometry**, **Holder**, **Cutting data** and **Details** (the
+material group and the catalog facts). Change the fields and choose **Apply**: the numbers, the holder
+and the name are one undo step. If one of them is refused, nothing is stored and each typed value stays.
+When you leave the tool by **‹ List**, another page or **Close**, your changes are applied too.
+**Revert** drops them. The window keeps its own draft; typing there does not overwrite a separate
+Properties draft. Selecting a tool in the window does not retarget Properties.
 
-An open tool shows the name, the tool number, the flutes, the helix
-angle, the tool material and centre cutting. It also shows the stick-out
-and the gauge length that comes from it. A clamping range check tells you
-when the shank is outside the clamping range of the holder. The stick-out
-follows the length of the tool outside the holder (flutes and shank
-together) until you type your own measure. It can never be longer than that
-length: the page says it when a shorter tool takes it down. The default
-view is a side drawing of the tool to scale.
+An open tool shows the name, the tool number, the flutes, the helix angle, the tool material and centre
+cutting. It also shows the stick-out and the gauge length that comes from it. A clamping range check
+tells you when the shank is outside the clamping range of the holder. The stick-out follows the length
+of the tool outside the holder (flutes and shank together) until you type your own measure. It can never
+be longer than that length: the page says it when a shorter tool takes it down. The default view is a
+side drawing of the tool to scale.
 
 When you add a tool on a machine with reserved pockets, the window shows
 the same next tool number that **Add tool** gives. A machine whose probe
@@ -92,13 +87,11 @@ Edits and imports enter the undo history. A geometry change can make the
 operations that use the tool stale. Generate those operations again before
 posting.
 
-The **Catalog** source in the Tool library window offers built-in tools. Choose
-**Add** beside an available entry to copy it into the document. The copy
-can then be edited. The **Details** section of the editor stores the material
-group, part number, vendor, coating and notes; the helix angle is in the
-**Geometry** section. They travel with
-the tool in a project and in a library. Import matches tools by name, not
-by part number.
+The **Catalog** source in the Tool library window offers built-in tools. Choose **Add** beside an
+available entry to copy it into the document. The copy can then be edited. The **Details** section of
+the editor stores the material group, part number, vendor, coating and notes; the helix angle is in the
+**Geometry** section. They travel with the tool in a project and in a library. Import matches tools by
+name, not by part number.
 
 A tap stores its hand. The tap editor has a **Left-hand tap** checkbox.
 The row hint says that a post that does not declare `leftHandTapping`
@@ -201,11 +194,10 @@ by the tool's name. Rows and the material choice travel with the project.
 
 ## Recipes
 
-In the Tool library window, the **Cutting data** section of an open tool
-holds one recipe for each work material. A recipe is the tool's spindle speed
-and feed for that material. The section explains this at the top. The row of the
-stock material has a star. Each row also shows the surface speed and the
-chip load that come from its speed and feed.
+In the Tool library window, the **Cutting data** section of an open tool holds one recipe for each work
+material. A recipe is the tool's spindle speed and feed for that material. The section explains this at
+the top. The row of the stock material has a star. Each row also shows the surface speed and the chip
+load that come from its speed and feed.
 
 - **Add material…** adds a row for a material that the tool has no row for.
 - **Suggest feeds and speeds** fills a row from the cutting data tables.

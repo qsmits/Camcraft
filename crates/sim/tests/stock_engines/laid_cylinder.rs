@@ -174,8 +174,10 @@ fn a_flip_carries_the_laid_bar_with_its_exact_section() {
 }
 
 /// #8559: because a laid bar keeps its history (#8363), the #8289 blank clip
-/// applies to `Body::volume`, keeping the computed volume near the exact
-/// cylinder volume and strictly below the unclipped cell volume.
+/// applies to `Body::volume`. For this bar and its three cell sizes (0.9, 0.5,
+/// and 0.3 mm), the clipped volume stays below the unclipped volume. Its
+/// closer-to-exact assertion holds for this bar and these three cell sizes
+/// only, not for every bar and cell in general.
 #[test]
 fn a_laid_bar_volume_clips_to_the_blank_near_exact_cylinder_volume() {
     let (diameter, length) = (10.3_f64, 20.3_f64);
@@ -213,6 +215,8 @@ fn a_laid_bar_volume_clips_to_the_blank_near_exact_cylinder_volume() {
             let vol = body.volume();
             assert!((vol - clipped).abs() < 1e-7, "vol {vol} vs clipped {clipped}");
             assert!(vol < unclipped, "clipped {vol} must stay below unclipped {unclipped}");
+            // This assertion holds for this bar and its three cell sizes
+            // (0.9, 0.5, 0.3 mm) only, not for every bar and cell in general.
             assert!(
                 (vol - exact).abs() < (unclipped - exact).abs(),
                 "clipped {vol} must be closer to exact {exact} than unclipped {unclipped}"
@@ -225,4 +229,3 @@ fn a_laid_bar_volume_clips_to_the_blank_near_exact_cylinder_volume() {
         }
     }
 }
-

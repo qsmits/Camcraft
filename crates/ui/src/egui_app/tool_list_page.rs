@@ -16,7 +16,7 @@
 use egui::{RichText, Ui};
 
 use camcraft_app::tool_list::TOOL_CHANGE_S;
-use camcraft_app::{model, op_time, setup, tool_numbers};
+use camcraft_app::{model, op_time, tool_numbers};
 
 use crate::state::{CommandKind, State};
 use camcraft_app::units;
@@ -231,7 +231,7 @@ pub(super) fn tool_table(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         super::error_text::error_text(ui, ink, &why);
     }
     if let Some(tool) = open {
-        state.open_tool_in_library(&tool);
+        super::tool_library_dialog::leave::open_tool(state, &tool);
     }
     if let Some(tool) = remove {
         state.pending.push_back(CommandKind::DeleteTool(tool));
@@ -279,7 +279,11 @@ pub(super) fn menu_name(tool: &str) -> String {
 pub(super) fn table_rows(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
     let mut rows = tools_of(state, ctx);
     if rows.is_empty() {
-        rows = state.tool_names().into_iter().map(|t| (t, 0)).collect();
+        // A suppressed operation has its tool still (#8885), and so has one of
+        // another setup: such a tool is not one that no operation uses.
+        let w = &state.world;
+        let taken: Vec<String> = model::named_entities(w).into_iter().filter_map(|(_, e)| model::operation_of(w, &e)).map(|op| op.tool).collect();
+        rows = state.tool_names().into_iter().filter(|t| !taken.contains(t)).map(|t| (t, 0)).collect();
     }
     let numbers = tool_numbers::numbers(&state.world).unwrap_or_default();
     let number = |t: &str| numbers.iter().find(|(n, _)| n == t).map_or(u32::MAX, |(_, n)| *n);
@@ -287,22 +291,11 @@ pub(super) fn table_rows(state: &State, ctx: Option<&str>) -> Vec<(String, usize
     rows
 }
 
-/// (tool, operation count) for the setup's operations, in program order.
-pub(crate) fn tools_of(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
-    let mut out: Vec<(String, usize)> = Vec::new();
-    for (_, e) in setup::operation_order(&state.world) {
-        let Some(op) = model::operation_of(&state.world, &e) else {
-            continue;
-        };
-        if let Some(name) = ctx
-            && !setup::belongs(&state.world, op.setup.as_deref(), name)
-        {
-            continue;
-        }
-        match out.iter_mut().find(|(t, _)| *t == op.tool) {
-            Some((_, n)) => *n += 1,
-            None => out.push((op.tool.clone(), 1)),
-        }
-    }
-    out
+/// (tool, operation count) for the setup's active operations, in program
+/// order - the same walk as [`readout`] (#8885).
+fn tools_of(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
+    camcraft_app::tool_list::for_setup(&state.world, ctx)
+        .into_iter()
+        .map(|row| (row.tool, row.ops.len()))
+        .collect()
 }

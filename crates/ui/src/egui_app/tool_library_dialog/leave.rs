@@ -21,6 +21,16 @@ pub(crate) fn open_tool(state: &mut State, name: &str) {
     }
 }
 
+/// The library is asked for a tool of an operation. A draft of a holder is
+/// neither lost nor written on the way there.
+pub(crate) fn choose(state: &mut State, to: crate::state::ToolUse) {
+    if state.tool_library.as_ref().is_some_and(|v| v.component_edit.is_some()) && super::component_edit::changed(state) {
+        state.refuse(ErrorScope::Tool, "the holder or component has changes that are not applied: Apply or drop them first".to_owned());
+        return;
+    }
+    ask(state, ToolLeave::Choose(to));
+}
+
 /// Leave the open editor for `to`, or stay and say why.
 pub(super) fn ask(state: &mut State, to: ToolLeave) {
     if state.tool_library.as_ref().and_then(|v| v.open_tool()).is_none() {
@@ -92,6 +102,7 @@ fn go(state: &mut State, to: ToolLeave) {
             }
         }
         ToolLeave::Window => state.close_tool_library(),
+        ToolLeave::Choose(to) => state.open_library_for(to),
     }
 }
 
@@ -220,7 +231,11 @@ pub(crate) fn land_first(state: &mut State, what: &str, leaves: bool) -> bool {
     if state.library_draft_is_new() {
         // It is in the editor only, and the page says so. A document that is
         // left behind in its tab keeps it.
-        return !(leaves && new_tool_typed(state)) || stay(state, NEW_TOOL_WAITS.to_owned());
+        if !(leaves && new_tool_typed(state)) {
+            return true;
+        }
+        state.show_library_page(LibraryPage::Tools);
+        return stay(state, NEW_TOOL_WAITS.to_owned());
     }
     settle_holder(state);
     if state.unapplied_drafts().is_empty() {

@@ -92,7 +92,7 @@ other values, edit a copy of the machine file: see
    the X axis. Its free end is at X 0 and the axis goes through Y 0, Z 0.
 2. **Set the stock.** Open the menu of the **Setup** group (click its name under the buttons) and choose {{ <icon name="tree-stock" /> }} **Stock**. Choose **Box** and **Fixed size**. Type
    **Length (X)** 2, **Width (Y)** 0.75 and **Height (Z)** 0.75, then,
-   under Advanced, **X center** -1, **Y center** 0 and **Z bottom** -0.375.
+   under **Position and rotation**, **X center** -1, **Y center** 0 and **Z bottom** -0.375.
    Each value applies when you leave its field. The box is the 2 in of bar that is out of the jaws. A
    Cylinder stock always stands along Z, so it cannot be a bar along X.
 3. **Check the work offset.** Click {{ <icon name="tree-wcs" /> }} **Origin**. Keep **X origin**,

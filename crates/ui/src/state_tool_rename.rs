@@ -124,6 +124,21 @@ impl State {
             return;
         }
         self.history.commit_group();
+        if self.doc_version == before {
+            self.read_library_form_again(name);
+        }
+    }
+
+    /// Every step ran and the tool is as it was: the typed text says the same
+    /// numbers (a helix of 30.0 for 30). The form is read again at a new
+    /// version, so it holds no edit and the way out that asked for this goes on.
+    fn read_library_form_again(&mut self, name: &str) {
+        self.doc_version += 1;
+        let now = self.doc_version;
+        if let Some(e) = self.tool_library.as_mut().and_then(|v| v.editor.as_mut()).filter(|e| e.draft.name == name) {
+            // An empty name never matches: the next draw reads the tool.
+            e.synced = (String::new(), now);
+        }
     }
 
     /// The document is as the drafts of `name` were read, at a new version:

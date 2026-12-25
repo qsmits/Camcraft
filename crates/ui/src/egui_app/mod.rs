@@ -97,7 +97,7 @@ mod op_icons;
 mod tool_icons;
 pub(crate) mod layout;
 pub(crate) mod workspace; // #5228: the workspace layout seam - the only home of the dock engine.
-mod load_field;
+mod load_field; mod unread_file;
 mod pass_start_row;
 pub(crate) mod finish3d_spacing_row; // #6371: the 3D Finish Parallel spacing note.
 mod finish3d_boundary_row;
@@ -121,7 +121,7 @@ pub(crate) mod import_failure;
 pub(crate) mod issues_card;
 pub(crate) mod error_text; // #867: the one copyable error widget.
 pub(crate) mod machines_pane; // pub(crate): `State::machines_pane` (#287).
-pub(crate) mod machines_window; mod unread_file; // #6570: the Machines window (selection and setup of a machine).
+pub(crate) mod machines_window; // #6570: the Machines window (selection and setup of a machine).
 // pub(crate) for `State::ai_chat` and its `WakeFn` (#1946).
 pub(crate) mod ai_chat;
 // pub(crate): `MachinesPane::editor` names its type (#383).

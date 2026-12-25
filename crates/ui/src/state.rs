@@ -2210,7 +2210,7 @@ impl State {
                         if command.unchanged() {
                             // #7569: the edit lands on the tool as it is - show
                             // the note, add no history entry, clear no redo.
-                            *self.status = note.unwrap_or_else(|| format!("tool {name} already runs that speed"));
+                            *self.status = note.unwrap_or_else(|| format!("tool {name} is unchanged: it has these values already"));
                         } else {
                             self.history.execute(&self.world, command);
                             self.doc_version += 1;

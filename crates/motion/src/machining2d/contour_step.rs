@@ -206,12 +206,13 @@ pub(super) fn engage_level(
     // The level link's plane. Keep down reaches here only where the
     // stay-down descent could not be planned (a new ring, a tab, a ring
     // too short): retract and re-enter, as before the option.
-    let tz = match (s.first, p.links.level, s.traverse) {
+    let raw_tz = match (s.first, p.links.level, s.traverse) {
         (_, _, Some(plane)) => plane,
         (true, _, _) => p.clearance_z,
         (false, Link::Retract, _) => eng.m.hop_z,
         (false, _, _) => p.clearance_z,
     };
+    let tz = p.carried_hop(raw_tz);
     let cur = b.at();
     if !s.first {
         b.push(MoveKind::Rapid, Point3::new(cur.x, cur.y, tz), None);

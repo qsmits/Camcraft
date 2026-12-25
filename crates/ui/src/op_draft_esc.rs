@@ -40,6 +40,7 @@ impl State {
         self.op_ui.base = None;
         self.mirror_operation(&name, &op);
         self.op_page.mark = None;
+        self.op_page.refusals_dropped = true;
         self.retire_stale_feedback();
         *self.status = format!("{}: {} discarded - Undo brings {} back", self.op_label(&name), count(n.max(1)), if n > 1 { "them" } else { "it" });
     }

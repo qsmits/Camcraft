@@ -190,8 +190,8 @@ pub fn take(state: &mut State, at: [f64; 2], reach: f64) {
         return;
     };
     let label = op.params.kind().info().label;
-    if op.params != state.op_ui.params || op.area != state.op_ui.area || op.tool != state.op_ui.tool {
-        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them (or close the page to drop them) before you pick tabs"));
+    if !state.page_is_stored(&op) {
+        state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick tabs"));
         return;
     }
     let done = match operation::pick_sheet_tab(&state.world, &name, &op.params, at, reach) {

@@ -87,7 +87,9 @@ fn a_model_that_nothing_uses_deletes_in_one_undo_step() {
     let mut c = Client::imported("free");
     c.face("stock");
     let before = c.ok("get_job", json!({}));
-    assert_eq!(c.ok("delete_model", json!({ "name": "part" }))["deleted"], "part");
+    let gone = c.ok("delete_model", json!({ "name": "part" }));
+    assert_eq!(gone["deleted"], "part");
+    assert_eq!(gone["note"], "it was the last part, so the gouge check will not run");
     assert!(c.ok("get_job", json!({}))["models"].as_array().expect("models").is_empty());
     c.ok("undo", json!({}));
     let mut after = c.ok("get_job", json!({}));

@@ -140,6 +140,8 @@ pub enum ToolLeave {
     Page(super::LibraryPage),
     /// The window closes.
     Window,
+    /// The library opens for an operation that needs a tool.
+    Choose(crate::state::ToolUse),
 }
 
 /// #3897, flow v2 slice 34b: the Holders page's view: the search, what the

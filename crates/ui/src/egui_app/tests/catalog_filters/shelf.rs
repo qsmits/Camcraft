@@ -59,9 +59,25 @@ fn off(h: &H, label: &str) -> bool {
     library_window(h).get_by_role_and_label(Role::Button, label).accesskit_node().is_disabled()
 }
 
+/// Each cell of the row `name` that states something stands in the row, whole:
+/// not cut by its column and not elided.
+fn assert_row_whole(h: &H, name: &str, columns: &[usize]) {
+    let band = library_window(h).get_by_role_and_label(Role::Button, name).rect();
+    let v = view(h);
+    let (_, r) = v.row(name).unwrap_or_else(|| panic!("a row for {name}"));
+    let painted = super::super::page_layout_1366::texts(h);
+    for &column in columns {
+        let cell = r.cells[column].as_str();
+        assert!(!cell.is_empty(), "{name}: column {column} states something");
+        let whole = painted.iter().any(|(t, at, clip, elided)| t == cell && band.y_range().contains(at.center().y) && band.x_range().contains(at.center().x) && !elided && clip.expand(1.0).contains_rect(*at));
+        assert!(whole, "{name}: {cell:?} of column {column} is whole in {band:?}: {:?}", painted.iter().filter(|(t, ..)| t == cell).collect::<Vec<_>>());
+    }
+}
+
 /// The named layout check of the window: the pages, the header row, the heads
 /// left to right, the table left of the detail and the footer under both, at
-/// the two small screens; each head and each cell of the first row is whole.
+/// the two small screens; each head is whole, and so is
+/// each cell of a shipped tool and of a tool that the document has.
 #[test]
 fn layout_window_tool_library_list_pages() {
     let _g = snapshot_guard();
@@ -94,11 +110,15 @@ fn layout_window_tool_library_list_pages() {
             let r = library_window(&h).query_all_by_label(words).next().unwrap_or_else(|| panic!("the card says {words}")).rect();
             assert!(r.left() > state.right() && win.contains_rect(r), "{size:?}: {words} {r:?} in the card");
         }
+        let sizes = [rows::NAME, rows::DIAMETER, rows::FLUTE, rows::FLUTES, rows::MATERIAL];
+        assert_row_whole(&h, "EM-0800-4FL", &sizes);
         super::super::fit_rule::assert_reachable(&mut h, "Tool library", win, &[list::ADD, item_actions::NEW, item_actions::MORE, list::SEARCH]);
         // The footer's Close shares its name with the title row's and with the
         // Close of the page behind the window: its own columns name it.
         use super::super::fit_rule::{Which, assert_reachable_as};
         assert_reachable_as(&mut h, "Tool library footer", close.expand(2.0), Role::Button, Which::Lowest, "Close");
+        click_row(&mut h, "EM-0600-4FL");
+        assert_row_whole(&h, "EM-0600-4FL", &[&sizes[..], &[rows::T, rows::STATE]].concat());
     }
 }
 
@@ -208,7 +228,7 @@ fn the_sources_and_the_state_words_follow_the_document() {
     h.run_steps(3);
     let shown = names(&view(&h));
     assert!(!shown.is_empty() && shown.iter().all(|n| mine.contains(n)), "{shown:?} of {mine:?}");
-    let used = crate::egui_app::tool_list_page::tools_of(&h.state().state, None);
+    let used = rows::uses(&h.state().state);
     to_page(&mut h, "This document");
     let v = view(&h);
     for name in &mine {
@@ -216,6 +236,27 @@ fn the_sources_and_the_state_words_follow_the_document() {
         let want = if n == 0 { rows::IN_PROJECT_WORD } else { rows::IN_USE };
         assert_eq!(v.row(name).map(|(_, r)| (r.cells[rows::STATE].clone(), r.cells[rows::USED].clone())), Some((want.to_owned(), rows::operations(n))), "{name}");
     }
+}
+
+/// A suppressed operation still names its tool and holds its removal: the
+/// library reads "in use", while the table of the setup lists the active
+/// operations alone (#8885).
+#[test]
+fn a_tool_of_a_suppressed_operation_is_still_in_use() {
+    let mut h = library(Vec2::new(1366.0, 768.0));
+    let tool = {
+        let st = &mut h.state_mut().state;
+        let e = camcraft_app::model::find_by_name(&st.world, "Contour1").expect("the seeded operation");
+        let tool = camcraft_app::model::operation_of(&st.world, &e).expect("op").tool;
+        st.pending.push_back(CommandKind::SuppressOperation { name: "Contour1".into(), suppressed: true });
+        tool
+    };
+    h.run_steps(4);
+    assert!(camcraft_app::tool_list::for_setup(&h.state().state.world, None).iter().all(|r| r.tool != tool), "not in the list of the setup");
+    to_page(&mut h, "This document");
+    let v = view(&h);
+    assert_eq!(v.row(&tool).map(|(_, r)| (r.cells[rows::STATE].clone(), r.cells[rows::USED].clone())), Some((rows::IN_USE.to_owned(), rows::operations(1))));
+    assert!(v.groups.iter().filter(|g| g.label == rows::UNUSED).all(|g| g.rows.iter().all(|r| r.name != tool)), "nor among the unused ones");
 }
 
 /// The item actions follow the page: a shipped tool is read-only, a tool of

@@ -237,7 +237,9 @@ fn stock_text_is_picked_in_stock_coordinates_and_engraves_through_the_operation_
     );
     let report = posting::verification_report(&st.world);
     assert!(report.problems.is_empty(), "{:?}", report.problems);
-    assert!(report.not_judged.is_none(), "{:?}", report.not_judged);
+    // #8772: text on stock, with no part, still posts. The gouge check did not run.
+    let line = report.not_judged.as_deref().expect("the missing part is named");
+    assert!(line.contains(posting::NO_PART), "{line}");
     let posted = posting::post_setup_unwritten(&st.world).expect("post the typed text engraving");
     assert!(posted.program.lines().any(|line| {
         line.split_whitespace()

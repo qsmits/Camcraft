@@ -24,6 +24,11 @@ of the page drops an edit without a word (flow design v1 2.6, v2 10.1, D9, D34).
   reads the document waits one frame while the field gives its number to the
   draft; an agent's call waits the same way. Ctrl+S, Ctrl+P, Ctrl+G, New, Open
   and Quit fire while a number is typed on the page, and end the field first.
+- A click that is no press of the mouse (a screen reader), and a press with its
+  release in one frame, wait at the entry of the frame until the field of the
+  page has ended (`fields_typed_first.rs`). No button has to ask for it. A
+  command from outside waits in the queue, whatever it is; the four that leave
+  the caret are named there (`leaves_the_caret`).
 - Esc (D34): a field that is typed takes it back; then Esc drops the edits and
   stays; then Esc closes the page. The footer line says what the next Esc does:
   "3 edits not applied - Esc discards them", "Esc closes". Undo takes a discard
@@ -45,5 +50,10 @@ of the page drops an edit without a word (flow design v1 2.6, v2 10.1, D9, D34).
   stays its own undo step, and the draft takes it in as any change of the
   document.
 - A dialog that asks on leave: the design takes D9 (apply).
+- A hold in each button that reads the draft: a new button would miss it, as
+  Close, Apply and Generate did.
+- The typed number in the draft at each key: "12" would pass through 1, with the
+  clamp and the linked fields of 1, and a number is applied at the end of the
+  typing (#4658).
 
 **Cost to change.** `op_draft*.rs`, `EditOperationPage`.

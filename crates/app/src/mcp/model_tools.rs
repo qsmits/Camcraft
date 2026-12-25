@@ -96,9 +96,14 @@ fn delete_model(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     let name = req_str(a, "name")?;
     super::pick::req_model(env, name)?;
     // #5860: the command refuses dangling references, as the GUI deletes do.
+    let note = crate::commands::delete_entity::last_part_loss(env.session.world(), name);
     let cmd = DeleteEntity::unreferenced(env.session.world(), name).map_err(cmd_err)?;
     env.session.execute(cmd);
-    Ok(json!({ "deleted": name }))
+    let mut out = json!({ "deleted": name });
+    if let Some(note) = note {
+        out["note"] = json!(note);
+    }
+    Ok(out)
 }
 
 /// The named entity's current placement; identity when it has none.

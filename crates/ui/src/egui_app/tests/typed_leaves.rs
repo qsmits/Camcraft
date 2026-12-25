@@ -29,42 +29,42 @@ enum Door {
 const DOORS: [Door; 5] = [Door::Mouse, Door::AccessKit, Door::Key, Door::Outside, Door::Document];
 
 /// Two operations of one kind with their own number in the field.
-struct Pair {
-    first: &'static str,
-    second: &'static str,
+pub(super) struct Pair {
+    pub(super) first: &'static str,
+    pub(super) second: &'static str,
     kind: OpType,
-    label: &'static str,
+    pub(super) label: &'static str,
     numbers: (f64, f64),
     get: fn(&OpParams) -> f64,
 }
 
-fn contour_leave(p: &OpParams) -> f64 {
+pub(super) fn contour_leave(p: &OpParams) -> f64 {
     match p {
         OpParams::Contour { stock_to_leave, .. } => *stock_to_leave,
         other => panic!("a contour, not {other:?}"),
     }
 }
 
-fn pocket_stepover(p: &OpParams) -> f64 {
+pub(super) fn pocket_stepover(p: &OpParams) -> f64 {
     match p {
         OpParams::Pocket { stepover, .. } => *stepover,
         other => panic!("a pocket, not {other:?}"),
     }
 }
 
-const CONTOURS: Pair = Pair { first: "Contour1", second: "Contour2", kind: OpType::Contour, label: "Stock to leave", numbers: (0.0, 0.3), get: contour_leave };
-const POCKETS: Pair = Pair { first: "P1", second: "P2", kind: OpType::Pocket, label: "Stepover", numbers: (2.0, 3.0), get: pocket_stepover };
+pub(super) const CONTOURS: Pair = Pair { first: "Contour1", second: "Contour2", kind: OpType::Contour, label: "Stock to leave", numbers: (0.0, 0.3), get: contour_leave };
+pub(super) const POCKETS: Pair = Pair { first: "P1", second: "P2", kind: OpType::Pocket, label: "Stepover", numbers: (2.0, 3.0), get: pocket_stepover };
 
-fn params_of(h: &H, name: &str) -> OpParams {
+pub(super) fn params_of(h: &H, name: &str) -> OpParams {
     let w = &h.state().state.world;
     model::find_by_name(w, name).and_then(|e| model::operation_of(w, &e)).unwrap_or_else(|| panic!("no {name}")).params
 }
 
-fn stored(h: &H, pair: &Pair, name: &str) -> f64 {
+pub(super) fn stored(h: &H, pair: &Pair, name: &str) -> f64 {
     (pair.get)(&params_of(h, name))
 }
 
-fn with_number(mut params: OpParams, number: f64) -> OpParams {
+pub(super) fn with_number(mut params: OpParams, number: f64) -> OpParams {
     match &mut params {
         OpParams::Contour { stock_to_leave, .. } => *stock_to_leave = number,
         OpParams::Pocket { stepover, .. } => *stepover = number,
@@ -74,8 +74,12 @@ fn with_number(mut params: OpParams, number: f64) -> OpParams {
 }
 
 /// The two operations, and the page of the first open at its Passes group.
-fn pair_page(pair: &Pair) -> H {
-    let mut h = shell_harness();
+pub(super) fn pair_page(pair: &Pair) -> H {
+    pair_page_in(shell_harness(), pair)
+}
+
+/// The same in the window `h`.
+pub(super) fn pair_page_in(mut h: H, pair: &Pair) -> H {
     let st = &mut h.state_mut().state;
     let (tool, src) = {
         let e = model::find_by_name(&st.world, "Contour1").expect("the seed's operation");
@@ -96,7 +100,7 @@ fn pair_page(pair: &Pair) -> H {
     h
 }
 
-fn open(h: &mut H, pair: &Pair, name: &str) {
+pub(super) fn open(h: &mut H, pair: &Pair, name: &str) {
     let st = &mut h.state_mut().state;
     crate::actions::target(st, UiTarget::Operation(name.into()));
     st.pending.push_back(CommandKind::Select(Some(name.into())));
@@ -106,7 +110,7 @@ fn open(h: &mut H, pair: &Pair, name: &str) {
 }
 
 /// Type into the field and leave the caret in it.
-fn type_in(h: &mut H, label: &str, text: &str) {
+pub(super) fn type_in(h: &mut H, label: &str, text: &str) {
     h.get_by_role_and_label(Role::SpinButton, label).click();
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
@@ -135,7 +139,7 @@ fn leave(h: &mut H, pair: &Pair, door: Door) {
     h.run_steps(8);
 }
 
-fn page(h: &H) -> UiTarget {
+pub(super) fn page(h: &H) -> UiTarget {
     h.state().state.pane_target()
 }
 

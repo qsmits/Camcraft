@@ -5,6 +5,9 @@
 //! stock along the tool axis, and a Face in a setup that takes the stock of an
 //! earlier one reads the body left there. This salt repeats neither reading:
 //! each such Face is salted. Every other Face, and every other kind, keeps its stamp.
+//! #8903 adds a second salt for a Face on the stock of an earlier setup: after a
+//! tilted cut there the bottom is read from the upright cuts, and a stock with
+//! nothing left in it is said on the path.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #8127
 //! pattern); no vendor material.
 
@@ -43,24 +46,30 @@ pub(in crate::operation) fn write(
     params: &OpParams,
     h: &mut std::hash::DefaultHasher,
 ) {
-    if !skip_salt() && applies(world, tool_name, setup, src, params) {
-        h.write(b"face-floor-and-sweep-8825");
+    if saved_before(8825) || !applies(world, tool_name, setup, src, params) {
+        return;
+    }
+    h.write(b"face-floor-and-sweep-8825");
+    if !saved_before(8903) && crate::setup_stock::uses_carried_stock(world, setup) {
+        h.write(b"face-floor-upright-cuts-8903");
     }
 }
 
 #[cfg(test)]
 thread_local! {
-    /// Test seam: digest as a document saved before the salt did.
-    static SKIP_FACE_FLOOR_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Test seam: digest as a document saved before the salt of this issue
+    /// did; 0 writes each salt.
+    static SAVED_BEFORE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
-fn skip_salt() -> bool {
-    SKIP_FACE_FLOOR_SALT.with(std::cell::Cell::get)
+fn saved_before(issue: u32) -> bool {
+    let at = SAVED_BEFORE.with(std::cell::Cell::get);
+    at != 0 && issue >= at
 }
 
 #[cfg(not(test))]
-const fn skip_salt() -> bool {
+const fn saved_before(_issue: u32) -> bool {
     false
 }
 
@@ -88,16 +97,17 @@ mod tests {
         h.execute(&world, CreateIndexableMill::new(&world, "FM60", &body, Some(&insert), 4, &[]).expect("face mill"));
         let wide = model::find_by_name(&world, "FM60").and_then(|e| model::tool_of(&world, &e)).expect("tool");
         h.execute(&world, AddTool::new(&world, "FM50", Tool { diameter: 50.0, ..wide }).expect("nominal size"));
-        let salted_in = |setup: Option<&str>, tool: &str, p: &OpParams| {
-            let stamp = |before: bool| {
-                SKIP_FACE_FLOOR_SALT.with(|c| c.set(before));
+        let salted_since = |issue: u32, setup: Option<&str>, tool: &str, p: &OpParams| {
+            let stamp = |before: u32| {
+                SAVED_BEFORE.with(|c| c.set(before));
                 let s = current_stamp(&world, tool, &SrcRef::Stock, p, "Op", setup).expect("digest");
-                SKIP_FACE_FLOOR_SALT.with(|c| c.set(false));
+                SAVED_BEFORE.with(|c| c.set(0));
                 s
             };
-            stamp(true) != stamp(false)
+            stamp(issue) != stamp(0)
         };
-        let salted = |tool: &str, p: &OpParams| salted_in(None, tool, p);
+        let salted_in = |setup: Option<&str>, tool: &str, p: &OpParams| salted_since(8825, setup, tool, p);
+        let salted =|tool: &str, p: &OpParams| salted_in(None, tool, p);
         let face = |z: f64, lean: Option<Tilt>| {
             let mut p = seed_params(OpType::Face.ordinal());
             if let OpParams::Face { cut_z, clearance_z, tilt, .. } = &mut p {
@@ -118,5 +128,7 @@ mod tests {
         h.execute(&world, SetSetupStockSource::new(&world, "Setup2", StockSource::FromPrevious).expect("carry"));
         assert!(!salted_in(Some("Setup1"), "EM8", &face(5.0, None)), "its own stock: kept");
         assert!(salted_in(Some("Setup2"), "EM8", &face(5.0, None)), "the stock of an earlier setup: stale");
+        assert!(salted_since(8903, Some("Setup2"), "EM8", &face(5.0, None)), "#8903, the stock of an earlier setup: stale");
+        assert!(!salted_since(8903, Some("Setup1"), "EM8", &face(-1.0, None)), "#8903, its own stock: kept");
     }
 }

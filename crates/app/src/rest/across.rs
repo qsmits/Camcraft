@@ -29,6 +29,9 @@
 #[path = "standing.rs"]
 mod standing;
 pub use standing::{clipped_digest, standing_stock};
+#[path = "upright.rs"]
+mod upright;
+pub use upright::entered_upright_body;
 
 use super::ahead::{all_ahead, Ahead};
 use crate::stock_sim::carry::{self, Entry};
@@ -350,13 +353,17 @@ pub fn entered_body(
     setup: Option<&str>,
     tool_r: f64,
 ) -> Result<Option<(String, Arc<Body>)>, String> {
-    let chain = chain_of(world, name, setup, true)?;
+    entered_by(world, &chain_of(world, name, setup, true)?, tool_r)
+}
+
+/// [`entered_body`] of a chain in hand.
+fn entered_by(world: &World, chain: &Chain, tool_r: f64) -> Result<Option<(String, Arc<Body>)>, String> {
     if !chain.crosses() {
         return Ok(None);
     }
     let min_r = chain.ops().filter(|a| a.cut && a.radius > 0.0).map(|a| a.radius).fold(tool_r, f64::min);
     let origin = chain.origin().unwrap_or_default().to_owned();
-    carried_body(world, &chain, min_r, false).map(|b| Some((origin, b)))
+    carried_body(world, chain, min_r, false).map(|b| Some((origin, b)))
 }
 
 /// #8755: does an operation of the chain ahead of `name` cut? When none does,

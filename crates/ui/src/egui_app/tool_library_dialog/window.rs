@@ -50,12 +50,13 @@ pub(crate) fn tool_library_window(ctx: &egui::Context, state: &mut State) {
         state.tool_list.typing = false;
         return;
     }
-    // A command that waits for a field ends the field: it gives its number to
+    // A command or a call that waits for a field ends the field: it gives its number to
     // the draft as this frame draws, and the command runs after that.
     let field = ctx.memory(|m| m.focused()).filter(|f| egui::TextEdit::load_state(ctx, *f).is_some());
     let waiting = std::mem::take(&mut state.tool_list.waiting);
-    state.tool_list.typing = field.is_some() && waiting.is_empty();
-    if let Some(field) = field.filter(|_| !waiting.is_empty()) {
+    let waits = !waiting.is_empty() || !state.op_page.held_calls.is_empty();
+    state.tool_list.typing = field.is_some() && !waits;
+    if let Some(field) = field.filter(|_| waits) {
         ctx.memory_mut(|m| m.surrender_focus(field));
         ctx.request_repaint();
     }

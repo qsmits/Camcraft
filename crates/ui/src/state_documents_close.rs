@@ -2,6 +2,7 @@
 //! Provenance: CamCraft's own unsaved guard and post-job lifecycle; no third-party implementation.
 
 use super::{DocumentId, State};
+use crate::egui_app::tool_library_dialog::leave;
 use crate::state::CommandKind;
 
 impl State {
@@ -26,6 +27,11 @@ impl State {
             return;
         }
         if !self.discard_confirmed && !self.flush_open_page("the document stays open") {
+            return;
+        }
+        // The tool library of the document that closes: it is active now, also
+        // when its tab was not, and also for a call from outside.
+        if !leave::land_first(self, "the document stays open", true) {
             return;
         }
         if self.history.is_dirty() && !self.discard_confirmed {
@@ -53,6 +59,9 @@ impl State {
         if self.unsaved_prompt.is_some() {
             return;
         }
+        if !self.tools_let_quit() {
+            return;
+        }
         let dirty = self.next_dirty_for_quit();
         let Some(id) = dirty else {
             for slot in self.documents.slots.iter_mut().filter_map(Option::as_mut) {
@@ -71,6 +80,24 @@ impl State {
         }
         self.unsaved_prompt = Some(CommandKind::Quit);
         *self.status = String::from("unsaved changes");
+    }
+
+    /// Whether the program can end: not over an edit of the tool library that
+    /// is refused, nor over a new tool that was typed and not added, here or in
+    /// a tab that was left. A post or a question can stand between the click on
+    /// Quit and its end, so each step asks. A "no" ends the Quit: the next frame
+    /// must not go on with it.
+    fn tools_let_quit(&mut self) -> bool {
+        if !leave::land_first(self, "the document stays open", true) {
+            self.cancel_document_quit();
+            return false;
+        }
+        if let Some(title) = self.document_with_a_new_tool() {
+            *self.status = format!("the document stays open: a new tool in {title} is not in the document yet. Add tool or Cancel there first");
+            self.cancel_document_quit();
+            return false;
+        }
+        true
     }
 
     pub(crate) fn resume_document_quit(&mut self) {

@@ -9,25 +9,40 @@ use egui::{Context, Key, Ui};
 use crate::op_draft::NextEsc;
 use crate::state::State;
 
-use super::super::fields::numeric;
+use super::super::fields::{numeric, refused, typed_first};
 use super::super::kit_window;
 
 /// Before the panes draw: end a field that a command waits for, and read what
 /// Esc is for in this frame.
 pub(in crate::egui_app) fn before(ctx: &Context, state: &mut State) -> Option<NextEsc> {
     state.op_page.drawn = false;
-    state.op_page.refused_text = super::super::fields::numeric::refused_label(ctx);
+    let page = super::super::pages::page_id::of(state);
+    if std::mem::take(&mut state.op_page.refusals_dropped) {
+        refused::discard(ctx, &page);
+    }
+    state.op_page.refused_text = refused::label(ctx, &page);
     let ending = std::mem::take(&mut state.op_page.end_typing);
+    // A press that waited for the field runs in this frame; the next one says
+    // what could not land.
+    let given = typed_first::take_given(ctx);
+    let mut ran = std::mem::replace(&mut state.op_page.given, given);
+    if given {
+        ctx.request_repaint();
+    }
     if !ending && !state.op_page.held.is_empty() {
         // The field gave its number to the draft in the last frame: the doors
         // that waited for it run now.
         for door in std::mem::take(&mut state.op_page.held) {
             door(state);
         }
-        // Text that is no number cannot land: the user leaves, and is told.
-        if let Some(field) = state.op_page.refused_text.take() {
-            *state.status = format!("{field}: not applied, the text is no number");
-        }
+        ran = true;
+    }
+    // Text that is no number cannot land: the user leaves, and is told.
+    let left = std::mem::replace(&mut state.op_page.page, page);
+    if (ran || left != state.op_page.page)
+        && let Some(field) = refused::say_once(ctx, &left)
+    {
+        *state.status = format!("{} - {field}: not applied, the text is no number", state.status.as_str());
     }
     if ending {
         // The field commits its number in this frame; the command that waits
@@ -74,10 +89,15 @@ pub(in crate::egui_app) fn after(ctx: &Context, state: &mut State, esc: Option<N
 /// keys, and what stands over the page.
 pub(super) fn note(ui: &Ui, state: &mut State, pane: egui::Rect) {
     let ctx = ui.ctx();
-    let text = ui.memory(egui::Memory::focused).is_some_and(|id| {
+    let focused = ui.memory(egui::Memory::focused);
+    let text = focused.is_some_and(|id| {
         egui::TextEdit::load_state(ctx, id).is_some() && ctx.read_response(id).is_some_and(|r| pane.intersects(r.rect))
     });
     state.op_page.typing = text || numeric::editing(ui);
+    // A number in a window over the page is the window's.
+    let own = focused.filter(|id| state.op_page.typing && typed_first::on_page(ui, pane, *id));
+    state.op_page.typing_here = own.is_some();
+    typed_first::note(ctx, own);
     state.op_page.drawn = true;
     // A window of the key-owner list (#8476) owns Esc as it owns the scene keys.
     state.op_page.esc_above = if kit_window::any_open(ctx) || super::super::panes::window_on_top(state).is_some() {

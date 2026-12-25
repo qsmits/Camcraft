@@ -163,6 +163,7 @@ fn every_way_out_applies_the_edit_first() {
     type Way = fn(&mut State);
     let ways: &[(&str, Way)] = &[
         ("a click on another row", |s| open(s, "Finish")),
+        ("a field button in Issues", |s| crate::egui_app::issues_card::refusal_field::open(s, &egui::Context::default(), "Finish", "Bottom Z")),
         ("the stock of the setup", |s| crate::actions::target(s, UiTarget::Stock)),
         ("the tool page", |s| crate::actions::target(s, UiTarget::Tool(TOOL.into()))),
         ("Close", |s| s.close_operation_editor("Rough")),
@@ -233,6 +234,7 @@ fn a_refused_edit_keeps_the_page_and_stops_the_run() {
             crate::actions::target(s, UiTarget::Operation("Finish".into()));
             s.pending.push_back(CommandKind::Select(Some("Finish".into())));
         }),
+        ("a field button in Issues", |s| crate::egui_app::issues_card::refusal_field::open(s, &egui::Context::default(), "Finish", "Bottom Z")),
         ("Close", |s| s.close_operation_editor("Rough")),
         ("Save", |s| s.pending.push_back(CommandKind::SaveProjectFile(temp("refused.camproj")))),
         ("Post", |s| s.pending.push_back(CommandKind::PostProgramFile(temp("refused.nc")))),
@@ -253,7 +255,7 @@ fn a_refused_edit_keeps_the_page_and_stops_the_run() {
         assert_eq!(state.history.done_len(), steps, "{what}: nothing is half applied");
         assert!(state.status.contains("the edits of Rough are not applied"), "{what}: {}", *state.status);
         assert!(!state.request_quit && state.document_id() == first, "{what}");
-        if matches!(*what, "a click on another row" | "Close") {
+        if matches!(*what, "a click on another row" | "a field button in Issues" | "Close") {
             assert_eq!(state.selected_names(), vec!["Rough".to_owned()], "{what}: what the click that left queued does not run");
         }
         let mark = state.op_page.mark.as_ref().map(|(page, mark)| (page.as_str(), mark.label));

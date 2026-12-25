@@ -4,16 +4,19 @@
 //! Provenance: the probe of the review, over the plate of the parent suite.
 use super::turn::{drill_holes, upright_drill};
 use super::*;
-use camcraft_app::commands::turn_places::{DIRECTION, Places, review_notes};
+use camcraft_app::commands::turn_places::{Places, review_notes};
 use camcraft_app::commands::{
     CreatePatternFolder, CreateSetup, EditPatternFolder, MarkOperationReviewed, MoveModel, PasteOperation, PatternEdit,
-    SetOperationSetup, SetPatternInstanceEnabled, SetPatternMembers,
+    RenameOperation, SetOperationSetup, SetPatternInstanceEnabled, SetPatternMembers,
 };
 use camcraft_app::operation::{FeatureSel, GeoSel};
 use camcraft_app::schema::{PatternKind, PatternOrder};
 
 pub(super) const PITCH: f64 = 2.0 * CELL;
 const MILL: &str = "EM-0600-4FL";
+
+/// The note of a member of the folder that `patterned` makes.
+pub(super) const DIRECTION: &str = "the part was turned after the direction of its pattern folder 'Pattern1' was stated: check the direction of the copies, and correct it";
 
 pub(super) fn row(dir: [f64; 3], count: u32) -> PatternKind {
     PatternKind::Linear { dir, count, spacing: PITCH }
@@ -63,6 +66,27 @@ fn a_turn_of_a_patterned_drill_holds_the_post_until_the_direction_is_checked() {
         assert!(notes(&world, "Cut").is_empty(), "undo removes the hold");
         post(&world, &mut h).expect("as before the turn");
     }
+}
+
+/// #8528: two folders of one setup, and each member names its own one, by the
+/// label that the user gave it. The post says the same.
+#[test]
+fn the_note_names_the_folder_by_its_label() {
+    let (world, mut h, folder) = patterned(2);
+    let op = model::operation_of(&world, &model::find_by_name(&world, "Cut").unwrap()).unwrap();
+    h.execute(&world, PasteOperation::new(&world, "B", op, Vec::new()).expect("a second drill"));
+    let other = CreatePatternFolder::new(&world, &row([0.0, 1.0, 0.0], 2), PatternOrder::ByTool, &["B".into()]).expect("folder");
+    let other_key = other.name().to_owned();
+    h.execute(&world, other);
+    h.execute(&world, AlignPartToSetup::angles(&world, "Setup1", [0.0, 0.0, 90.0]).expect("turn"));
+    h.execute(&world, RenameOperation::new(&world, &folder, "Bolt row").expect("a label"));
+    let named = |label: &str| DIRECTION.replace("Pattern1", label);
+    assert_eq!(notes(&world, "Cut"), [named("Bolt row")]);
+    assert_eq!(notes(&world, "B"), [named(&other_key)], "no label: the name in the list");
+    let why = post(&world, &mut h).expect_err("the copies are not on the part");
+    assert!(why.contains("Cut: needs review before posting") && why.contains("pattern folder 'Bolt row'"), "{why}");
+    assert!(h.undo(&world) && h.undo(&world), "the path and the label");
+    assert_eq!(notes(&world, "Cut"), [DIRECTION]);
 }
 
 /// No edit is the answer, also not the right direction: only the user knows
@@ -157,8 +181,8 @@ fn a_member_with_no_stored_place_is_held_and_a_saved_file_keeps_the_note() {
     let reopened = new_world();
     camcraft_app::project::load(&reopened, &path).unwrap();
     for w in [&world, &reopened] {
-        for op in ["Cut", "One", "Two"] {
-            assert_eq!(notes(w, op), [DIRECTION], "{op}");
+        for (op, folder) in [("Cut", "Pattern1"), ("One", "Pattern2"), ("Two", "Pattern3")] {
+            assert_eq!(notes(w, op), [DIRECTION.replace("Pattern1", folder)], "{op}");
         }
     }
 }

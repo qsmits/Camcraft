@@ -170,6 +170,81 @@ fn another_command_keeps_the_stack_draft() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Review of #8822: a stack draft that the user emptied is an edit too. A
+/// command that gives the tool another stack says that it went.
+#[test]
+fn an_emptied_stack_draft_does_not_go_without_a_word() {
+    let dir = lib_dir("unapplied8822empty");
+    let mut h = shell(&dir);
+    shop(&mut h, true);
+    open_in(&mut h);
+    let mut links = stored_stack(&h, A).expect("the tool has a stack");
+    draft_stack(&mut h, &[]);
+    assert_eq!(drafts(&h), ["the component stack"]);
+    let turned = links.get_mut(1).and_then(|l| l.mount.as_mut()).expect("the cutter head on its arbor");
+    turned.z_rot_deg = 90.0;
+    let set = CommandKind::Component(ComponentAction::SetStack { tool: A.to_owned(), links: Some(links.clone()) });
+    h.state_mut().state.pending.push_back(set);
+    h.run_steps(4);
+    let status = h.state().state.status.to_string();
+    assert_eq!(stored_stack(&h, A), Some(links), "{status}");
+    assert!(status.contains("replaced its unapplied edits in the component stack"), "{status}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Review of #8822: the same for an imported body. The body that its own Apply
+/// lands says nothing of a lost edit.
+#[test]
+fn an_imported_body_draft_does_not_go_without_a_word() {
+    let path = super::super::tool_body::temp_stl("unapplied8822body");
+    super::super::tool_body::prism_stl(&path, 15.0, 0.0, 30.0, 24);
+    for own in [true, false] {
+        let mut h = tall_window(TOOL);
+        open_body(&mut h);
+        let top = super::super::tool_body::shank_top(&h.state().state);
+        h.state_mut().state.with_library_draft(|st, _| {
+            st.import_tool_body_from(&path);
+            st.tool_body_ui.offset = top;
+        });
+        h.run_steps(2);
+        assert_eq!(drafts(&h), ["the body"]);
+        if own {
+            click_window_button(&mut h, APPLY);
+        } else {
+            h.state_mut().state.pending.push_back(CommandKind::SetToolHolder { name: TOOL.into(), entry: "BT30 ER20".into(), gauge: None, projection: None });
+        }
+        h.run_steps(4);
+        let status = h.state().state.status.to_string();
+        assert_eq!(landed(&h, TOOL).is_some_and(|b| b.source == "holder.stl"), own, "{status}");
+        assert_eq!(status.contains("replaced its unapplied edits in the body"), !own, "{status}");
+        assert!(drafts(&h).is_empty(), "{:?}", drafts(&h));
+    }
+    let _ = std::fs::remove_dir_all(path.parent().unwrap_or(std::path::Path::new(".")));
+}
+
+/// A tool that is deleted under its editor takes both drafts along, and the
+/// status line names them.
+#[test]
+fn a_deleted_tool_names_the_body_and_the_stack_that_went() {
+    let dir = lib_dir("unapplied8822gone");
+    let path = super::super::tool_body::temp_stl("unapplied8822gone");
+    super::super::tool_body::prism_stl(&path, 15.0, 0.0, 30.0, 24);
+    let mut h = shell(&dir);
+    shop(&mut h, true);
+    open_in(&mut h);
+    draft_stack(&mut h, &[]);
+    h.state_mut().state.with_library_draft(|st, _| st.import_tool_body_from(&path));
+    h.run_steps(2);
+    assert_eq!(drafts(&h), ["the body", "the component stack"]);
+    h.state_mut().state.pending.push_back(CommandKind::DeleteTool(A.to_owned()));
+    h.run_steps(4);
+    let status = h.state().state.status.to_string();
+    assert!(status.contains("is gone, and its unapplied edits in the body, the component stack went with it"), "{status}");
+    for d in [dir.as_path(), path.parent().unwrap_or(std::path::Path::new("."))] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
 /// NIT-2: a door from the Holders page that asks shows the Tools page
 /// first, so Keep editing finds the editor and its drafts.
 #[test]

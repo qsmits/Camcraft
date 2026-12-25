@@ -96,31 +96,14 @@ pub(in crate::egui_app) fn take_text_commit(ui: &Ui) -> bool {
     ui.data_mut(|d| d.remove_temp::<bool>(text_commit_key()).unwrap_or(false))
 }
 
-/// The row whose text is no number, while its refusal line stands: the id of
-/// its field and the label of its row.
-fn refused_slot() -> Id {
-    Id::unique("numeric_refused_row")
-}
-
-/// The label of that row, for what says that the field was not applied.
-pub(in crate::egui_app) fn refused_label(ctx: &egui::Context) -> Option<String> {
-    ctx.data(|d| d.get_temp::<(Id, String)>(refused_slot())).map(|(_, label)| label)
-}
-
-fn note_refused(ui: &Ui, id: Id, refused: bool) {
-    let label = ui.ctx().data(|d| d.get_temp::<String>(Id::unique("row_label"))).unwrap_or_else(|| "A number field".to_owned());
-    ui.ctx().data_mut(|d| {
-        if refused {
-            d.insert_temp(refused_slot(), (id, label));
-        } else if d.get_temp::<(Id, String)>(refused_slot()).is_some_and(|(i, _)| i == id) {
-            d.remove::<(Id, String)>(refused_slot());
-        }
-    });
+/// Where a field keeps that its last text was no number.
+pub(super) fn refusal_key(id: Id) -> Id {
+    id.with("numeric_refusal")
 }
 
 /// A rejected text edit still needs a correction before the form can submit.
 pub(super) fn refused(ui: &Ui, id: Id) -> bool {
-    ui.data(|d| d.get_temp::<bool>(id.with("numeric_refusal"))).unwrap_or(false)
+    ui.data(|d| d.get_temp::<bool>(refusal_key(id))).unwrap_or(false)
 }
 
 /// Draw the kit number field for `value`. Typed text stays in the field
@@ -210,23 +193,24 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
             d.remove::<Pending>(pending_key);
             d.remove_temp::<String>(typed_key)
         });
-        let refusal = id.with("numeric_refusal");
+        let refusal = refusal_key(id);
         if pending.is_some() && escape {
             commit = false;
+            super::refused::ended(ui, id, false);
         } else if pending.is_some() || typed.is_some() {
             // The end of a text edit: its last text decides.
             let was_typed = typed.is_some();
             let invalid = typed.is_some_and(|t| solidcraft_ui_kit::parse_number(&t).is_none());
             commit &= !invalid;
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
-            note_refused(ui, id, invalid);
+            super::refused::ended(ui, id, invalid);
             if !invalid && was_typed {
                 ui.data_mut(|d| d.insert_temp(text_commit_key(), true));
             }
         } else if commit {
             // A drag or an AccessKit value also supplies a new number.
             ui.data_mut(|d| d.remove::<bool>(refusal));
-            note_refused(ui, id, false);
+            super::refused::ended(ui, id, false);
         }
     }
     let typed = focus && !commit && (moved || ui.data(|d| d.get_temp::<String>(typed_key)).is_some());
@@ -237,11 +221,20 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
         response.mark_changed();
     }
     if refused(ui, id) {
-        ui.colored_label(ui.visuals().error_fg_color, "Enter a finite number; previous value kept.");
+        super::refused::drew(ui, id);
+        line(ui, id, ui.visuals().error_fg_color, "Enter a finite number; previous value kept.");
     } else if ui.data(|d| d.get_temp::<bool>(said_key)).unwrap_or(false) {
-        ui.colored_label(ui.visuals().warn_fg_color, FRAME_CHANGED);
+        line(ui, id, ui.visuals().warn_fg_color, FRAME_CHANGED);
     }
     response
+}
+
+/// The line of `field` under it. It takes no id from the page: the line comes in
+/// the frame that ends the field, and the button that was pressed must still be
+/// the same button in the next one.
+fn line(ui: &mut Ui, field: Id, ink: egui::Color32, words: &str) {
+    ui.push_id(field.with("line"), |ui| ui.colored_label(ink, words));
+    ui.skip_ahead_auto_ids(1_usize.wrapping_neg());
 }
 
 /// The kit field at `field`'s size, with the fixed-decimal text of the

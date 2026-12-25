@@ -39,7 +39,7 @@ mod tool;
 pub use tool::Kept;
 #[path = "op_draft_hold.rs"]
 mod hold;
-pub(crate) use hold::needs_the_page;
+pub(crate) use hold::{leaves_the_caret, needs_the_page};
 pub(crate) use names::Mark;
 
 /// Fields edited on the operation page.
@@ -121,6 +121,8 @@ pub(crate) struct PageState {
     /// A text field of the page has the keys, as the last frame drew it: a
     /// typed number is not in the draft yet.
     pub typing: bool,
+    /// That field is one of the page, and not of a window over it.
+    pub typing_here: bool,
     /// The next frame takes the keys from that field, so that its number gets
     /// to the draft before the command that waits for it.
     pub end_typing: bool,
@@ -130,6 +132,12 @@ pub(crate) struct PageState {
     pub held: Vec<HeldDoor>,
     /// The row whose text is no number, while its refusal line stands.
     pub refused_text: Option<String>,
+    /// "Discard edits" or Esc: the next frame takes the refusals of the page back.
+    pub refusals_dropped: bool,
+    /// The page of the last frame (`page_id`), and whether a press that waited
+    /// for its field ran in that frame.
+    pub page: String,
+    pub given: bool,
     /// Calls of an agent that wait for that number too.
     pub held_calls: Vec<(camcraft_app::mcp::Request, bool)>,
     /// The page drew this frame, so Esc is its key.
@@ -216,6 +224,13 @@ impl State {
         // The page cannot edit an absent operation, another one of its name, or another kind.
         let kind = self.entity_of_draft(ui).and_then(|e| model::operation_of(&self.world, &e)).map(|op| op.params.kind());
         kind == Some(ui.params.kind()) && Fields::of_draft(ui) != *base
+    }
+
+    /// The page shows `op` as it is stored, in each field: a pick in the
+    /// viewport builds on the stored operation, so it waits until this holds.
+    /// A pick that is queued and has not run yet makes it false too.
+    pub(crate) fn page_is_stored(&self, op: &Operation) -> bool {
+        Fields::of_draft(&self.op_ui) == Fields::of(op)
     }
 
     /// The draft has edits, and they are for another kind of operation.

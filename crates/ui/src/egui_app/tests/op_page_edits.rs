@@ -22,6 +22,10 @@ mod page_look;
 mod page_reads;
 #[path = "typed_leaves.rs"]
 mod typed_leaves;
+#[path = "typed_doors.rs"]
+mod typed_doors;
+#[path = "typed_walk.rs"]
+mod typed_walk;
 
 type H = Harness<'static, ShellUi>;
 

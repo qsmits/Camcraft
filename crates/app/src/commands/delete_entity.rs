@@ -12,7 +12,7 @@ use crate::stock::StockShape;
 use super::tool::ToolRecords;
 
 mod refs;
-pub use refs::{user_of, ModelUser};
+pub use refs::{last_part_loss, user_of, ModelUser};
 
 pub struct DeleteEntity {
     name: String,

@@ -7,6 +7,7 @@
 //! Provenance: our own rule over our own command queue; no HSMWorks material
 //! involved.
 
+use crate::egui_app::tool_library_dialog::leave;
 use crate::state::{CommandKind, DocumentId, State};
 
 /// What does not happen while an edit is refused, and whether the command
@@ -39,16 +40,6 @@ impl State {
             self.tool_list.waiting.push(action);
             return None;
         }
-        if !crate::egui_app::tool_library_dialog::leave::land_first(self, what, leaves) {
-            return None;
-        }
-        // A tab that was left keeps a new tool that was typed in it.
-        if matches!(action, CommandKind::Quit)
-            && let Some(title) = self.document_with_a_new_tool()
-        {
-            *self.status = format!("the document stays open: a new tool in {title} is not in the document yet. Add tool or Cancel there first");
-            return None;
-        }
-        Some(action)
+        leave::land_first(self, what, leaves).then_some(action)
     }
 }

@@ -28,9 +28,9 @@ use camcraft_app::units::Unit;
 use camcraft_app::{fixture_struck, model, posting};
 use flecs_ecs::prelude::World;
 
-const UNDER: &str = "below the stock bottom";
+pub(super) const UNDER: &str = "below the stock bottom";
 
-fn face(step: f64, cut: Height, clearance: f64) -> OpParams {
+pub(super) fn face(step: f64, cut: Height, clearance: f64) -> OpParams {
     let mut p = seed_params(OpType::Face.ordinal());
     if let OpParams::Face { stepover, cut_z, clearance_z, top_z, stepdown, .. } = &mut p {
         (*stepover, *cut_z, *clearance_z) = (step, cut, Height::fixed(clearance));
@@ -48,13 +48,13 @@ fn plate() -> (World, History) {
     (world, h)
 }
 
-fn add_mill(world: &World, h: &mut History) {
+pub(super) fn add_mill(world: &World, h: &mut History) {
     let mill = catalog().into_iter().find(|(n, _)| *n == "EM-0800-4FL").map(|(_, t)| t).expect("catalog");
     h.execute(world, AddTool::new(world, "T", mill).expect("tool"));
 }
 
 /// Create `F` and generate it: its path, or the refusal.
-fn cut(world: &World, h: &mut History, params: OpParams) -> Result<Toolpath, String> {
+pub(super) fn cut(world: &World, h: &mut History, params: OpParams) -> Result<Toolpath, String> {
     h.execute(world, CreateOperation::new(world, "F", "T", SrcRef::Stock, params).expect("a Face is created; generate judges it"));
     let cmd = GenerateOperation::new(world, "F").map_err(|e| e.to_string())?;
     h.execute(world, cmd);
@@ -66,7 +66,7 @@ fn lowest(path: &Toolpath) -> f64 {
     path.moves.iter().map(|m| m.to.z).fold(f64::INFINITY, f64::min)
 }
 
-fn posts(world: &World, tag: &str) -> bool {
+pub(super) fn posts(world: &World, tag: &str) -> bool {
     let out = std::env::temp_dir().join(format!("camcraft-8825-{tag}-{}.nc", std::process::id()));
     let _ = std::fs::remove_file(&out);
     let ok = posting::post_setup(world, &out).is_ok();
@@ -159,12 +159,12 @@ fn tilted_in_setup1(world: &World, h: &mut History) {
 
 #[test]
 fn a_face_after_a_tilted_cut_says_that_the_stock_bottom_was_not_read() {
-    const UNREAD: &str = "cannot be read, so Cut Z was checked only against the bottom of the uncut stock";
+    const UNREAD: &str = "cannot be read after a tilted cut, so Cut Z was checked only against the stock without the tilted cuts";
     let said = |p: &Toolpath| p.notes.iter().any(|n| n.contains(UNREAD));
     for (turned, uncut) in [(false, -2.0), (true, -8.0)] {
         // Turned over, the rows at +0 and +3.9 are under the face that Setup1
-        // made: the uncut block cannot refuse them, so the path must say so.
-        for (off, legal) in [(20.0, true), (3.9, true), (0.0, true), (-0.01, false)] {
+        // made upright. The body without the tilted cut holds it (#8903).
+        for (off, legal) in [(20.0, true), (4.0, true), (3.9, !turned), (0.0, !turned), (-0.01, false)] {
             let (world, mut h) = second_setup(turned);
             tilted_in_setup1(&world, &mut h);
             match cut(&world, &mut h, face(4.0, Height::fixed(uncut + off), uncut + 60.0)) {

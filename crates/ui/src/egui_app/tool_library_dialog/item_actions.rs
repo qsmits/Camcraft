@@ -53,6 +53,8 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
     let no_folder = super::my_tools::no_folder(state);
     // While the editor is open, the actions that would replace it wait.
     let busy = editing.then_some(CLOSE_FIRST);
+    // What copies the stored tool waits for an edit that is not applied.
+    let dirty = unapplied(state, editing);
     if !editing {
         kit_menu(ui, "tool-library-new", NEW, 0.0, |ui| {
             if entry(ui, NEW_TOOL, None) {
@@ -90,7 +92,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
         first.or((!document && !own).then_some(SHIPPED))
     };
     kit_menu(ui, "tool-library-more", MORE, 0.0, |ui| {
-        if entry(ui, EXPORT, None) {
+        if entry(ui, EXPORT, dirty.as_deref()) {
             state.export_tool_library_dialog();
         }
         if entry(ui, super::convert::OPEN, busy) {
@@ -101,7 +103,7 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
         {
             v.source = ToolSource::Library;
         }
-        let shut = first.or((!document).then_some(ON_DOCUMENT)).or(no_folder);
+        let shut = first.or((!document).then_some(ON_DOCUMENT)).or(no_folder).or(dirty.as_deref());
         if entry(ui, SAVE_MINE, shut)
             && let Some(r) = &picked
         {
@@ -129,12 +131,18 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, source: ToolSource, editing: 
     }
 }
 
+/// Why Duplicate, Export and Save to My tools wait: each copies the tool of the
+/// document, which does not have the typed values yet.
+fn unapplied(state: &State, editing: bool) -> Option<String> {
+    let drafts = if editing { state.unapplied_drafts() } else { Vec::new() };
+    (!drafts.is_empty()).then(|| super::frame::duplicate_dirty(&drafts))
+}
+
 /// Duplicate: a copy in the document, or (Library) in the user's own library.
 pub(super) fn duplicate(ui: &mut Ui, state: &mut State, source: ToolSource, editing: bool) {
     let picked = super::list::selected(state);
     let document = source == ToolSource::Document;
-    let drafts = if editing { state.unapplied_drafts() } else { Vec::new() };
-    let dirty = (!drafts.is_empty()).then(|| super::frame::duplicate_dirty(&drafts));
+    let dirty = unapplied(state, editing);
     let first = picked.is_none().then_some(PICK_FIRST);
     let shut = first.or(super::my_tools::no_folder(state).filter(|_| !document)).or(dirty.as_deref());
     let words = if document { "A new tool of this document, copied from the selected one with its holder (one undo step)" } else { "A copy in My tools" };

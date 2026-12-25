@@ -5,7 +5,10 @@
 //! component stack. The file states no tool number of a job. An edit is
 //! planned in an empty world through the same export and import that a user
 //! runs, so the format has one writer and one reader, and it is written
-//! whole or not at all. Nothing here touches a document or its history.
+//! whole or not at all: what goes in comes back the same, or the save is
+//! refused and the file stays (`parts`: the component ids of two documents).
+//! Nothing here touches a document or its history; `landing` says what "Add
+//! to document" gives the import.
 //! Provenance: our own store over our own format, the folder order of the
 //! user machines folder (`machine::store`); no HSMWorks material involved.
 
@@ -15,9 +18,14 @@ use std::path::{Path, PathBuf};
 use flecs_ecs::prelude::World;
 
 use crate::commands::{History, ImportTools};
+use crate::data_dir::{MAX_LIBRARY_BYTES, check_written_size, read_bounded_text};
 use crate::machine::store::write_atomic;
-use crate::tool_library::{EXTENSION, LibraryTool, export_tool_library, parse_tool_library};
+use crate::tool_library::{EXTENSION, LibraryTool, export_tool, export_tool_library, parse_tool_library};
 use crate::tools::Tool;
+
+mod landing;
+mod parts;
+pub use landing::{for_document, is_in};
 
 /// The override: an absolute folder for the user's tool library.
 pub const ENV_VAR: &str = "CAMCRAFT_TOOLS";
@@ -53,35 +61,69 @@ pub fn library_path(dir: &Path) -> PathBuf {
 /// The tools of the file. A file that does not exist yet holds none; a file
 /// that does not read is refused by name, and never written over.
 pub fn load(path: &Path) -> Result<Vec<LibraryTool>, String> {
-    match std::fs::read_to_string(path) {
+    load_within(path, MAX_LIBRARY_BYTES)
+}
+
+fn load_within(path: &Path, max_bytes: u64) -> Result<Vec<LibraryTool>, String> {
+    match read_bounded_text(path, max_bytes) {
         Ok(text) => parse_tool_library(&text).map_err(|e| format!("{}: {e}", path.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(format!("{}: {e}", path.display())),
+        Err(e) => Err(e.to_string()),
     }
 }
 
 /// Write `tools` as the whole file. A library with no tool has no file.
-fn save(path: &Path, tools: Vec<LibraryTool>) -> Result<(), String> {
+fn save(path: &Path, tools: &[LibraryTool]) -> Result<(), String> {
+    save_within(path, tools, MAX_LIBRARY_BYTES)
+}
+
+fn save_within(path: &Path, tools: &[LibraryTool], max_bytes: u64) -> Result<(), String> {
     if tools.is_empty() {
         return match std::fs::remove_file(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", path.display())),
             _ => Ok(()),
         };
     }
-    let count = tools.len();
+    let mut table = Vec::new();
+    let mut landing = Vec::with_capacity(tools.len());
+    for t in tools {
+        // A number belongs to a job: the empty world gives each tool a free one,
+        // and no number of a job reaches the file's reader as a wish.
+        let mut t = LibraryTool { number: None, ..t.clone() };
+        if let Some(a) = &t.assembly {
+            t.assembly = Some(parts::fit(a, &mut table)?.0);
+        }
+        landing.push(t);
+    }
     let scratch = crate::world::new_world();
-    // A number belongs to a job: the empty world gives each tool a free one,
-    // and no number of a job reaches the file's reader as a wish.
-    let tools = tools.into_iter().map(|t| LibraryTool { number: None, ..t }).collect();
-    let import = ImportTools::new(&scratch, tools).map_err(|e| e.to_string())?;
+    let import = ImportTools::new(&scratch, landing).map_err(|e| e.to_string())?;
     History::default().execute(&scratch, import);
     let text = export_tool_library(&scratch)?;
-    // What the file will give back is checked before it takes the old one's place.
-    let read = parse_tool_library(&text)?;
-    if read.len() != count {
-        return Err(format!("{} of {count} tools would be kept; nothing is written", read.len()));
-    }
+    // What the file will give back is checked before it takes the old one's
+    // place: the new tool, and each tool that was there.
+    kept(tools, &parse_tool_library(&text)?)?;
+    check_written_size(path, text.len(), max_bytes).map_err(|e| e.to_string())?;
     write_atomic(path, &text).map_err(|e| e.to_string())
+}
+
+/// Refuse by name when `back`, read from the text to write, is not `tools`.
+fn kept(tools: &[LibraryTool], back: &[LibraryTool]) -> Result<(), String> {
+    for t in tools {
+        let same = back.iter().find(|b| b.name == t.name).map_or(Ok(false), |b| parts::same(t, b))?;
+        if !same {
+            return Err(format!("My tools would not give '{}' back as it is now; nothing is written", t.name));
+        }
+    }
+    if back.len() != tools.len() {
+        return Err(format!("My tools would hold {} tools in place of {}; nothing is written", back.len(), tools.len()));
+    }
+    Ok(())
+}
+
+/// The document's tool `name` as the file would hold it. The other tools of
+/// the document are not read: one that the reader refuses stops nothing here.
+fn of_document(world: &World, name: &str) -> Result<LibraryTool, String> {
+    parse_tool_library(&export_tool(world, name)?)?.pop().ok_or_else(|| format!("the document has no tool '{name}'"))
 }
 
 /// `name`, or the first "name (2)", "name (3)"... that `tools` does not hold.
@@ -98,9 +140,7 @@ pub fn free_name(tools: &[LibraryTool], name: &str) -> Result<String, String> {
 /// file holds gets a number, so no tool is ever replaced. Returns the name
 /// that the copy has.
 pub fn add_from(world: &World, name: &str, path: &Path) -> Result<String, String> {
-    let all = parse_tool_library(&export_tool_library(world)?)?;
-    let tool = all.into_iter().find(|t| t.name == name).ok_or_else(|| format!("the document has no tool '{name}'"))?;
-    add(tool, path)
+    add(of_document(world, name)?, path)
 }
 
 /// Put a bare tool (a shipped one) into the file, as [`add_from`] does.
@@ -114,7 +154,7 @@ pub fn add(mut tool: LibraryTool, path: &Path) -> Result<String, String> {
     tool.name = free_name(&tools, &tool.name)?;
     let name = tool.name.clone();
     tools.push(tool);
-    save(path, tools)?;
+    save(path, &tools)?;
     Ok(name)
 }
 
@@ -126,7 +166,7 @@ pub fn remove(path: &Path, name: &str) -> Result<(), String> {
     if tools.len() == before {
         return Err(format!("My tools holds no tool '{name}'"));
     }
-    save(path, tools)
+    save(path, &tools)
 }
 
 #[cfg(test)]
@@ -188,6 +228,38 @@ mod tests {
         assert!(add_tool("BN-0600", shipped("BN-0600"), &path).is_err_and(|why| why.contains("my-tools")));
         assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), Some("{ not a library"));
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// A file over the limit is not read, and none is written that would not
+    /// open again: the one that is there stays.
+    #[test]
+    fn a_file_over_the_limit_is_neither_read_nor_written() {
+        let path = library_path(&dir("limit"));
+        add_tool("BN-0600", shipped("BN-0600"), &path).expect("added");
+        let text = std::fs::read(&path).expect("the file");
+        let size = text.len() as u64;
+        assert_eq!(load_within(&path, size).map(|t| t.len()), Ok(1), "at the limit");
+        assert!(load_within(&path, size - 1).is_err_and(|why| why.contains("byte limit")), "over it");
+        let mut tools = load(&path).expect("reads");
+        save_within(&path, &tools, size).expect("at the limit");
+        tools.push(LibraryTool::bare("Two", shipped("EM-0600-4FL")));
+        assert!(save_within(&path, &tools, size).is_err_and(|why| why.contains("would not open again")));
+        assert_eq!(std::fs::read(&path).expect("the file"), text, "the file stays");
+        let _ = std::fs::remove_dir_all(dir("limit"));
+    }
+
+    /// The proof of a save: a tool that would come back different is named.
+    #[test]
+    fn a_tool_that_would_come_back_different_stops_the_save() {
+        let tools = ["EM-0600-4FL", "BN-0600"].map(|n| LibraryTool::bare(n, shipped(n)));
+        assert_eq!(kept(&tools, &tools), Ok(()));
+        for i in 0..2 {
+            let mut back = tools.clone();
+            back[i].tool.rpm += 1.0;
+            assert!(kept(&tools, &back).is_err_and(|why| why.contains(&tools[i].name)), "a changed one");
+        }
+        assert!(kept(&tools, &tools[..1]).is_err_and(|why| why.contains("BN-0600")), "a lost one");
+        assert!(kept(&tools[..1], &tools).is_err(), "one too many");
     }
 
     #[test]

@@ -138,6 +138,9 @@ pub struct SetupsUi {
     pub pick: usize,
     pub datum: bool,
     pub(crate) guide: Option<guided_setup::GuidedSetup>,
+    /// The timeline of the document that the window started with its first
+    /// setup (`start_with_setup`): while nothing was done in it, the page is blank.
+    pub(crate) started: Option<u64>,
 }
 
 /// The fixtures section's placement draft (M3.2 stage B): one fixture's
@@ -323,7 +326,7 @@ impl OpUi {
         (self.params, self.area, self.coolant, self.spindle_rpm) = (params, area, coolant, spindle_rpm);
     }
 
-    fn set_src(&mut self, src: &SrcRef) {
+    pub(crate) fn set_src(&mut self, src: &SrcRef) {
         (self.src_kind, self.src_name, self.geo) = match src {
             SrcRef::Stock => (0, String::new(), Vec::new()),
             SrcRef::Entity(n) => (1, n.clone(), Vec::new()),
