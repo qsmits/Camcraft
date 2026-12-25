@@ -114,7 +114,16 @@ pub fn words(world: &World, op: &Operation, tool: &Tool) -> Option<String> {
     for n in [Number::Feed, Number::Plunge] {
         origins::put(&mut base, n, &start);
     }
-    let with = |h: FeedHold| origins::given(&base, tool, material, document, h);
+    // At a stated speed: the feed per tooth of the tool at that speed.
+    let ratio = op.spindle_rpm.map(|s| s / crate::cutting_rows::rpm_in(world, setup, tool)).filter(|k| k.is_finite() && *k > 0.0);
+    let with = |h: FeedHold| {
+        let mut q = origins::given(&base, tool, material, document, if ratio.is_some() { FeedHold::default() } else { h });
+        if let Some(k) = ratio {
+            origins::scale_feeds(&mut q, k);
+            h.axes(&mut q);
+        }
+        q
+    };
     let mut none = base.clone();
     if let Some(f) = crate::cutting::feed_mut(&mut none) {
         *f = 0.0;

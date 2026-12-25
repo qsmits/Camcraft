@@ -148,7 +148,8 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
     if op.spindle_rpm.is_some() {
         hold = hold.at_a_stated_speed();
     }
-    let own = origins::given(&op.params, new, material, document, hold);
+    // At a typed speed the tool's own feeds are scaled below, and held then.
+    let own = origins::given(&op.params, new, material, document, if op.spindle_rpm.is_some() { FeedHold::default() } else { hold });
     let followed = origins::follow(&op.params, op.origins, old.map(|t| (t, material)), (new, material), document, None, hold);
     let mut as_before = Changed { params: followed.params, origins: followed.origins, spindle_rpm: op.spindle_rpm, kept: None };
     let steps = fit_steps(&mut as_before, old, name, new, &own, u);

@@ -297,7 +297,7 @@ pub(crate) struct TypedSpeed {
     pub now: f64,
 }
 
-fn scale_feeds(p: &mut OpParams, k: f64) {
+pub(super) fn scale_feeds(p: &mut OpParams, k: f64) {
     for n in [Number::Feed, Number::Plunge] {
         if let Some(v) = number(p, n) {
             write(p, n, Some(Value::Plain(Some((v * k).round().max(1.0)))));
@@ -317,11 +317,12 @@ pub(crate) fn follow(
     speed: Option<TypedSpeed>,
     hold: FeedHold,
 ) -> Followed {
-    let hold = if speed.is_some() { hold.at_a_stated_speed() } else { hold };
-    let mut to = given(params, tool, material, document, hold);
+    // Under a typed speed the machine holds the feed of that speed, below.
+    let first = if speed.is_some() { FeedHold::default() } else { hold };
+    let mut to = given(params, tool, material, document, first);
     let mut before = Vec::new();
     if let Some((t, m)) = old {
-        before.extend([given(params, t, m, document, hold), given(params, t, m, m, hold)]);
+        before.extend([given(params, t, m, document, first), given(params, t, m, m, first)]);
         before.extend(super::tool_seeded(params, t, m));
     }
     // What the tool gave: where it gives the same now, nothing follows.

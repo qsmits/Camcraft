@@ -194,6 +194,15 @@ fn a_stated_speed_is_not_held_twice() {
     h.execute(&w, SetStockMaterial::new(&w, STEEL).expect("steel"));
     assert_eq!(pocket(&w).0, 1170.0, "0.26 mm for each revolution at S4500");
     assert_eq!(words(&w), None);
+    // The limit is for the feed of that speed: 5000 at S10000 is 2250 at S4500.
+    let t = Tool { rpm: 4000.0, ..mill(800.0, &[CuttingRow::plain(STEEL, 10000.0, 5000.0)]) };
+    let (w, mut h) = doc_at(&[("T", t.clone())], None);
+    add(&w, &mut h, "2D Pocket", "T", &t);
+    let e = EditOperationParams::with_params_and_spindle_rpm(&w, "Op", op(&w).params, Some(4500.0), false).expect("speed");
+    h.execute(&w, e);
+    h.execute(&w, SetStockMaterial::new(&w, STEEL).expect("steel"));
+    assert_eq!(pocket(&w), (2000.0, 400.0));
+    assert_eq!(words(&w).as_deref(), Some("tool feed 2250 mm/min held to the machine's 2000; tool plunge feed 563 mm/min held to the machine's 400"));
 }
 
 /// A typed feed goes to a tool whose speed is above the spindle: its feed per
