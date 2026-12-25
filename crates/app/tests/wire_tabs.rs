@@ -341,7 +341,7 @@ fn assert_refused(world: &World, case: &str) {
 
 /// The world's punch is held by its tab and the program posts.
 fn assert_posts(world: &World, case: &str) {
-    let out = std::env::temp_dir().join(format!("camcraft-8347-{}.nc", std::process::id()));
+    let out = std::env::temp_dir().join(format!("camcraft-8347-{}-{:?}.nc", std::process::id(), std::thread::current().id()));
     assert!(posting::verification_gate(world).is_empty(), "{case}: {:?}", posting::verification_gate(world));
     let line = posting::wire_clause(world).line.expect("judged");
     assert!(line.contains("Punch1 holds its slug by tabs through the main cut"), "{case}: {line}");

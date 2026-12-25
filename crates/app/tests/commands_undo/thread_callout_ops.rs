@@ -86,7 +86,10 @@ impl Job {
 
     /// The posted program, or why the post was refused.
     pub(super) fn post(&mut self, tag: &str) -> Result<String, String> {
-        let out = std::env::temp_dir().join(format!("camcraft-6374-{tag}-{}.nc", std::process::id()));
+        // The tests of one process run side by side, and two can have one tag.
+        static POSTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = POSTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let out = std::env::temp_dir().join(format!("camcraft-6374-{tag}-{}-{n}.nc", std::process::id()));
         let _ = std::fs::remove_file(&out);
         let args = json!({ "output": out.display().to_string(), "post": "Haas" });
         let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "post", "arguments": args.clone() } });
