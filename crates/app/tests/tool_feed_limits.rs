@@ -233,3 +233,54 @@ fn the_page_says_a_held_feed_until_another_one_is_typed() {
     add(&w, &mut h, "2D Pocket", "T", &slow);
     assert_eq!(words(&w), None, "nothing to hold");
 }
+
+/// The page says a feed per tooth over the one that the tool states, beside a
+/// number that stays as it was typed. Nothing is said at or under it, or for a
+/// tool that states no feed or no speed.
+#[test]
+fn a_feed_per_tooth_over_the_tools_own_is_said() {
+    // S9500 F1800 with four flutes.
+    let t = mill(1800.0, &[]);
+    let said = |tool: &Tool, feed: f64, speed: Option<f64>| {
+        let w = new_world();
+        let mut p = seeded(&w, "2D Pocket", &t);
+        if let OpParams::Pocket { feed: f, .. } = &mut p {
+            *f = feed;
+        }
+        let mut h = History::default();
+        h.execute(&w, AddTool::new(&w, "T", t.clone()).expect("tool"));
+        h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+        h.execute(&w, CreateOperation::new(&w, "Op", "T", SrcRef::Stock, p).expect("op"));
+        feed_hold::above_tool(&w, &Operation { spindle_rpm: speed, ..op(&w) }, tool)
+    };
+    assert_eq!(said(&t, 5000.0, Some(6667.0)).as_deref(), Some("0.187 mm/tooth, T states 0.047"));
+    assert_eq!(said(&t, 3600.0, None).as_deref(), Some("0.095 mm/tooth, T states 0.047"));
+    assert_eq!(said(&t, 1800.0, Some(4000.0)).as_deref(), Some("0.113 mm/tooth, T states 0.047"), "a typed speed alone makes it more");
+    for (feed, speed) in [(1800.0, None), (1801.0, None), (1000.0, None), (1263.0, Some(6667.0)), (1800.0, Some(12000.0))] {
+        assert_eq!(said(&t, feed, speed), None, "F{feed} S{speed:?}");
+    }
+    let per_rev = Tool { flutes: None, ..t.clone() };
+    assert_eq!(said(&per_rev, 3600.0, None).as_deref(), Some("0.379 mm/rev, T states 0.189"));
+    for none in [Tool { feed: 0.0, ..t.clone() }, Tool { rpm: 0.0, ..t.clone() }] {
+        assert_eq!(said(&none, 9000.0, Some(6667.0)), None, "S{} F{}", none.rpm, none.feed);
+    }
+}
+
+/// The owner's rule for a typed feed: it keeps its feed per tooth with a smaller
+/// tool, and the note names what that tool states; a larger tool gets no note.
+#[test]
+fn a_typed_feed_on_a_smaller_tool_stays_and_is_said() {
+    let base = |d: f64, rpm: f64, feed: f64| Tool { diameter: d, shank_d: d, rpm, ..mill(feed, &[]) };
+    let (large, small) = (base(10.0, 5800.0, 3000.0), base(6.0, 9500.0, 1800.0));
+    for (from, to, typed, stays, note) in [(&large, &small, 2900.0, 4750.0, Some("0.125 mm/tooth, NEW states 0.047")), (&small, &large, 1700.0, 1038.0, None)] {
+        let (w, mut h) = (new_world(), History::default());
+        h.execute(&w, AddTool::new(&w, "OLD", from.clone()).expect("old"));
+        h.execute(&w, AddTool::new(&w, "NEW", to.clone()).expect("new"));
+        h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+        add(&w, &mut h, "2D Pocket", "OLD", from);
+        type_feed(&w, &mut h, typed);
+        h.execute(&w, EditOperationLinks::new(&w, "Op", Some("NEW"), None).expect("tool"));
+        assert_eq!(pocket(&w).0, stays, "the feed per tooth that was typed");
+        assert_eq!(feed_hold::above_tool(&w, &op(&w), to).as_deref(), note);
+    }
+}

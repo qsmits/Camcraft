@@ -155,3 +155,36 @@ fn a_number_typed_after_a_tool_change_stays_at_the_next_one() {
     st.put_tool_in_draft(&first);
     assert_eq!(step(&mut st.op_ui.params, None), 0.7);
 }
+
+/// A typed feed keeps its feed per tooth with a smaller tool. The page says
+/// beside the cutting data what that tool states; nothing is held or stopped.
+#[test]
+fn the_page_says_a_typed_feed_over_the_feed_per_tooth_of_the_tool() {
+    use camcraft_app::operation::OpParams;
+    let mut h = shell_harness();
+    h.run();
+    h.get_by_label("Tool group").click();
+    h.run_steps(3);
+    let st = &mut h.state_mut().state;
+    let small = st.op_ui.tool.clone();
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").expect("catalog tool").1;
+    let add = camcraft_app::commands::AddTool::new(&st.world, "EM-1000-4FL", tool).expect("add");
+    st.history.execute(&st.world, add);
+    st.doc_version += 1;
+    st.put_tool_in_draft("EM-1000-4FL");
+    // S5800 with four flutes: 0.125 mm per tooth, under the 0.129 of this tool.
+    if let OpParams::Contour { feed, .. } = &mut st.op_ui.params {
+        *feed = 2900.0;
+    }
+    h.run_steps(3);
+    let notes = |h: &Harness<'static, ShellUi>| h.query_all_by_label_contains("mm/tooth, ").count();
+    assert_eq!(notes(&h), 0, "under the tool's own");
+    h.state_mut().state.put_tool_in_draft(&small);
+    h.run_steps(3);
+    let words = format!("0.125 mm/tooth, {small} states 0.047");
+    assert_eq!(h.query_all_by_label(&words).count(), 1, "{words}: {:?}", h.state().state.op_ui.params);
+    assert_eq!(camcraft_app::cutting::feed_of(&h.state().state.op_ui.params), Some(4750.0), "the typed feed per tooth stays");
+    h.state_mut().state.put_tool_in_draft("EM-1000-4FL");
+    h.run_steps(3);
+    assert_eq!(notes(&h), 0, "back on the large tool");
+}

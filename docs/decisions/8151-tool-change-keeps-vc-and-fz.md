@@ -38,3 +38,9 @@ another tool and back can end a few rpm beside the first number.
 
 **Cost to change later:** one function (`app/src/tool_change.rs`), with its
 table in `app/tests/tool_change.rs`.
+
+**A typed feed over the feed per tooth of the new tool:** the number stays, and
+the page says it beside the cutting data: "0.188 mm/tooth, EM-0600-4FL states
+0.047". It is a note: it changes no number and stops nothing. It reads the
+tool's own feed and speed, so it also speaks where no material is stated and
+the chip table cannot. A tool without a feed or a speed gives no note.

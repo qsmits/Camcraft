@@ -251,6 +251,11 @@ pub(crate) fn put(p: &mut OpParams, n: Number, from: &OpParams) {
     write(p, n, read(from).of(n));
 }
 
+/// Take the number `n` out of `p`: what then stands there, a tool gave.
+pub(crate) fn zero(p: &mut OpParams, n: Number) {
+    write(p, n, Some(Value::Plain(Some(0.0))));
+}
+
 /// The number `n` of `p`, where the kind has one that is set.
 #[must_use]
 pub(crate) fn number(p: &OpParams, n: Number) -> Option<f64> {

@@ -55,7 +55,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
         }
     }
 
-    if let Some(words) = state.held_feed_words(name, op) {
+    for words in state.feed_notes(name, op) {
         list_row_wrapped(ui, words);
     }
 

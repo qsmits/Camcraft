@@ -11,7 +11,8 @@
 //!   the speed.
 //!
 //! A limit that the machine does not state holds nothing. A typed number is
-//! not touched. [`words`] says what was held, for the operation page.
+//! not touched. [`words`] says what was held, for the operation page, and
+//! [`above_tool`] says a feed per tooth over the one that the tool states.
 //!
 //! Provenance: our own law; F = fz z n of any machining handbook.
 
@@ -162,4 +163,38 @@ pub fn words(world: &World, op: &Operation, tool: &Tool) -> Option<String> {
         }
     }
     (!said.is_empty()).then(|| said.join("; "))
+}
+
+/// A feed of `op` that is more per tooth than `tool` states for this material:
+/// "0.188 mm/tooth, EM-0600-4FL states 0.047". A note: a typed feed keeps its
+/// feed per tooth with another tool, and only a chip table judges it, which
+/// needs a stated material. `None` where the tool states no feed or speed.
+#[must_use]
+pub fn above_tool(world: &World, op: &Operation, tool: &Tool) -> Option<String> {
+    use crate::posting::{feed_depends_on_spindle, posted_rpm_in, spins_spindle};
+    if !spins_spindle(tool.kind) || tool.turning.is_some() || feed_depends_on_spindle(&op.params, Some(tool.kind)) {
+        return None;
+    }
+    let setup = op.setup.as_deref();
+    let usable = |v: f64| (v.is_finite() && v > 0.0).then_some(v);
+    let drill = matches!(op.params, OpParams::Drill { .. });
+    // The feed that the program runs: a drill feeds down.
+    let main = |p: &OpParams| crate::cutting_hole::hole_feed(p).or_else(|| crate::cutting::feed_of(p)).and_then(usable);
+    let mut bare = op.params.clone();
+    for n in [Number::Feed, Number::Plunge] {
+        origins::zero(&mut bare, n);
+    }
+    let (material, document) = (crate::stock_material::in_force(world, setup), crate::cutting::material_of(world));
+    let own = main(&origins::given(&bare, tool, material, document, FeedHold::default()))?;
+    let own_rpm = usable(crate::cutting_rows::rpm_in(world, setup, tool))?;
+    let (now, rpm) = (main(&op.params)?, usable(posted_rpm_in(world, op, tool))?);
+    let (edges, per) = match tool.flutes {
+        Some(z) if z > 0 && !drill => (f64::from(z), "tooth"),
+        _ => (1.0, "rev"),
+    };
+    let u = units::of(world);
+    let words = |v: f64| units::len(v, u, 3);
+    let (has, states) = (now / (rpm * edges), own / (own_rpm * edges));
+    // What reads the same is the rounding of a whole feed.
+    (has > states && words(has) != words(states)).then(|| format!("{} {}/{per}, {} states {}", words(has), u.suffix(), op.tool, words(states)))
 }
