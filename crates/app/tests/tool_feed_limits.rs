@@ -183,13 +183,13 @@ fn a_drill_over_the_spindle_keeps_its_feed_per_revolution() {
 /// not a second time for the spindle.
 #[test]
 fn a_stated_speed_is_not_held_twice() {
-    let t = Tool { rpm: 4000.0, ..mill(800.0, &[CuttingRow::plain(STEEL, 10000.0, 2000.0)]) };
+    let t = Tool { rpm: 4000.0, ..mill(800.0, &[CuttingRow::plain(STEEL, 10000.0, 2600.0)]) };
     let (w, mut h) = doc_at(&[("T", t.clone())], Some(5000.0));
     add(&w, &mut h, "2D Pocket", "T", &t);
     let e = EditOperationParams::with_params_and_spindle_rpm(&w, "Op", op(&w).params, Some(4500.0), false).expect("speed");
     h.execute(&w, e);
     h.execute(&w, SetStockMaterial::new(&w, STEEL).expect("steel"));
-    assert_eq!(pocket(&w).0, 900.0, "0.2 mm for each revolution at S4500");
+    assert_eq!(pocket(&w).0, 1170.0, "0.26 mm for each revolution at S4500");
     assert_eq!(words(&w), None);
 }
 

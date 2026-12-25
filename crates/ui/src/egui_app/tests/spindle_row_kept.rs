@@ -115,10 +115,9 @@ fn the_page_says_that_the_machine_held_the_feed_of_the_tool() {
     let kind = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "2D Pocket").expect("kind");
     crate::actions::add_operation_with(st, kind, "EM-1000-4FL");
     h.run_steps(4);
-    if h.query_by_label_contains("held to the machine's 700").is_none() {
-        h.get_by_label("Tool group").click();
-        h.run_steps(4);
-    }
+    // This kind has its cutting data on the Feeds tab.
+    h.get_by_label("Feeds").click();
+    h.run_steps(4);
     let words = format!("tool feed {:.0} mm/min held to the machine's 700", tool.feed);
     assert!(h.query_by_label_contains(&words).is_some(), "{words}: {}", h.state().state.status);
     let st = &mut h.state_mut().state;
