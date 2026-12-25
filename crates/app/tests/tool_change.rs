@@ -99,7 +99,7 @@ fn the_table_of_a_tool_change() {
         row("speed typed", &d6, Some(3820.0), None, None, (6367.0, 637.0, 159.0), Some("Vc 120 kept: 6367 rpm · 0.050 mm/tooth of NEW: F637")),
         // Twice the diameter and more per tooth: the small tool does not get it.
         Row { old: mill(10.0, 4, 5800.0, 3000.0), ..row("speed typed, a small tool", &mill(6.0, 4, 9500.0, 1800.0), Some(4000.0), None, None, (6667.0, 1263.0, 316.0), Some("Vc 126 kept: 6667 rpm · 0.047 mm/tooth of NEW: F1263")) },
-        Row { old: mill(10.0, 4, 5800.0, 3000.0), ..row("speed typed, the plunge feed too", &mill(6.0, 4, 9500.0, 1800.0), Some(4000.0), Some((3000.0, Some(400.0))), None, (6667.0, 1263.0, 667.0), Some("Vc 126 kept: 6667 rpm · 0.047 mm/tooth of NEW: F1263")) },
+        Row { old: mill(10.0, 4, 5800.0, 3000.0), ..row("speed typed, the plunge feed too", &mill(6.0, 4, 9500.0, 1800.0), Some(4000.0), Some((3000.0, Some(400.0))), None, (6667.0, 1263.0, 400.0), Some("Vc 126 kept: 6667 rpm · 0.047 mm/tooth of NEW: F1263")) },
         // The tool's own S8000; the typed F600 at S5000 is 0.03; the plunge is the new tool's.
         row("feed typed", &d6, None, Some((600.0, None)), None, (8000.0, 480.0, 200.0), Some("0.030 mm/tooth kept: F480")),
         // The machine: the feed per tooth holds at the speed that is left.
@@ -108,7 +108,7 @@ fn the_table_of_a_tool_change() {
         row("more flutes", &mill(10.0, 6, 5000.0, 1500.0), Some(3820.0), Some((764.0, Some(191.0))), None, (3820.0, 1146.0, 287.0), Some("0.050 mm/tooth kept: F1146")),
         row("the same size", &mill(10.0, 4, 4000.0, 900.0), Some(3820.0), Some((764.0, Some(191.0))), None, (3820.0, 764.0, 191.0), None),
         // A tool that states no flutes: per revolution.
-        row("no flutes stated", &Tool { flutes: None, ..d6.clone() }, None, Some((600.0, None)), None, (8000.0, 960.0, 200.0), Some("0.120 mm/rev kept: F960")),
+        row("no flutes stated", &Tool { flutes: None, ..d6.clone() }, None, Some((600.0, None)), None, (8000.0, 800.0, 200.0), Some("F800 of NEW taken, not raised to F960 (0.120 mm/rev)")),
         // Drills: per revolution, and the feed that posts is the plunge feed.
         Row { what: "drill", kind: "Drill", old: drill(6.0, 3000.0, 450.0), new: drill(10.0, 2000.0, 400.0), speed: Some(2650.0), feed: Some((318.0, Some(318.0))), max: None, out: (1590.0, 191.0, 191.0), says: Some("Vc 50 kept: 1590 rpm · 0.120 mm/rev kept: F191") },
         Row { what: "drill, nothing typed", kind: "Drill", old: drill(6.0, 3000.0, 450.0), new: drill(10.0, 2000.0, 400.0), speed: None, feed: None, max: None, out: (2000.0, 400.0, 400.0), says: None },
@@ -221,8 +221,8 @@ fn what_was_typed_stays_and_the_rest_follows() {
     let rows = [
         (None, None, (9500.0, 1800.0), (1500.0, 120.0)),
         (Some(4000.0), None, (6667.0, 1263.0), (4000.0, 320.0)),
-        (None, Some(2900.0), (9500.0, 4750.0), (1500.0, 2900.0)),
-        (Some(4000.0), Some(2900.0), (6667.0, 4834.0), (4000.0, 2900.0)),
+        (None, Some(2900.0), (9500.0, 2900.0), (1500.0, 2900.0)),
+        (Some(4000.0), Some(2900.0), (6667.0, 2900.0), (4000.0, 2900.0)),
     ];
     for (speed, feed, with_tool, in_steel) in rows {
         let typed = |op: &mut Operation| {
@@ -240,5 +240,68 @@ fn what_was_typed_stays_and_the_rest_follows() {
         let op = model::find_by_name(&w, "Op").and_then(|e| model::operation_of(&w, &e)).expect("op");
         let (s, f, _) = numbers(&w, &op, &large);
         assert_eq!((s, f), in_steel, "S {speed:?} F {feed:?}, steel");
+    }
+}
+
+/// The limit on the owner's rule: a typed feed goes down with a larger, slower
+/// tool, and is never raised above itself or the new tool's own. Several tools
+/// after each other: each step takes the number as it stands, so back on the
+/// first tool it is at most the one that was typed, and lower where a tool
+/// between them held it.
+#[test]
+fn a_typed_feed_is_never_raised_over_itself_or_the_tools_own() {
+    let tools = [(10.0, 5800.0, 3000.0), (16.0, 3000.0, 1500.0), (6.0, 9500.0, 1800.0), (3.0, 12000.0, 900.0)];
+    let tool = |d: f64| tools.iter().find(|t| t.0 == d).map(|(d, s, f)| mill(*d, 4, *s, *f)).expect("a tool of the table");
+    let run = |speed: Option<f64>, typed: f64, plunge: f64, way: &[f64], inches: bool| {
+        let (w, mut h) = (new_world(), History::default());
+        for (d, ..) in tools {
+            h.execute(&w, AddTool::new(&w, &format!("D{d}"), tool(d)).expect("tool"));
+        }
+        h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+        if inches {
+            camcraft_app::units::set(&w, camcraft_app::units::Unit::Inches);
+        }
+        let mut p = seed_params(KindInfo::ALL.iter().position(|k| k.label == "2D Pocket").expect("kind"));
+        seed_for_tool(&w, &mut p, &tool(way[0]));
+        h.execute(&w, CreateOperation::new(&w, "Op", &format!("D{}", way[0]), SrcRef::Stock, p).expect("op"));
+        let op = || model::find_by_name(&w, "Op").and_then(|e| model::operation_of(&w, &e)).expect("op");
+        let mut first = op();
+        set_feeds(&mut first, typed, Some(plunge));
+        h.execute(&w, camcraft_app::commands::EditOperationParams::with_params_and_spindle_rpm(&w, "Op", first.params, speed, false).expect("typed"));
+        let mut kept = None;
+        for d in &way[1..] {
+            let cmd = EditOperationLinks::new(&w, "Op", Some(&format!("D{d}")), None).expect("the tool change");
+            kept = cmd.kept().map(str::to_owned);
+            h.execute(&w, cmd);
+        }
+        (numbers(&w, &op(), &tool(way[way.len() - 1])), kept.unwrap_or_default())
+    };
+    // The smaller, faster tool: both typed feeds stay.
+    let (got, words) = run(None, 2900.0, 700.0, &[10.0, 6.0], false);
+    assert_eq!(got, (9500.0, 2900.0, 700.0), "{words}");
+    assert_eq!(words, "F2900 kept, not raised to F4750 (0.125 mm/tooth)");
+    // The larger, slower one: down, with the feed per tooth.
+    assert_eq!(run(None, 2900.0, 700.0, &[10.0, 16.0], false).0, (3000.0, 1500.0, 362.0));
+    // Under the tool's own there is room to follow the feed per tooth.
+    assert_eq!(run(None, 500.0, 100.0, &[10.0, 6.0], false).0, (9500.0, 819.0, 164.0));
+    assert_eq!(run(None, 500.0, 100.0, &[10.0, 6.0, 10.0], false).0, (5800.0, 500.0, 100.0));
+    // 1500 on the 16 mm tool would be F4750: the 6 mm tool's own F1800.
+    let (got, words) = run(None, 2900.0, 700.0, &[10.0, 16.0, 6.0], false);
+    assert_eq!((got.1, words.as_str()), (1800.0, "F1800 of D6 taken, not raised to F4750 (0.125 mm/tooth)"));
+    // Back again: the number as it stood on the small tool, not the first one.
+    assert_eq!(run(None, 2900.0, 700.0, &[10.0, 6.0, 10.0], false).0.1, 1771.0);
+    // An inch document has the same numbers, in its own words.
+    let (got, words) = run(None, 2900.0, 700.0, &[10.0, 6.0], true);
+    assert_eq!(got, (9500.0, 2900.0, 700.0));
+    assert!(words.starts_with("F114.17 kept, not raised to F187.01 (") && words.contains("in/tooth"), "{words}");
+    // No way through the tools ends higher than it began.
+    let ways: [&[f64]; 6] = [&[10.0, 16.0, 6.0, 10.0], &[10.0, 6.0, 16.0, 10.0], &[10.0, 3.0, 10.0], &[16.0, 3.0, 6.0, 16.0], &[6.0, 10.0, 16.0, 3.0, 6.0], &[3.0, 16.0, 3.0]];
+    for way in ways {
+        for speed in [None, Some(4000.0)] {
+            for (feed, plunge) in [(300.0, 60.0), (1700.0, 500.0), (2900.0, 700.0), (6000.0, 3000.0)] {
+                let ((s, f, p), _) = run(speed, feed, plunge, way, false);
+                assert!(f <= feed + 1.0 && p <= plunge + 1.0, "{way:?} S{speed:?} F{feed} plunge {plunge}: S{s} F{f} plunge {p}");
+            }
+        }
     }
 }

@@ -140,14 +140,14 @@ fn a_kept_feed_per_tooth_is_held_to_the_machine() {
     h.execute(&w, CreateOperation::new(&w, "Op", "OLD", SrcRef::Stock, seeded(&w, "2D Pocket", &old)).expect("op"));
     let mut p = seeded(&w, "2D Pocket", &old);
     if let OpParams::Pocket { feed, .. } = &mut p {
-        *feed = 1500.0;
+        *feed = 2500.0;
     }
     h.execute(&w, EditOperationParams::new(&w, "Op", p).expect("typed"));
     let cmd = EditOperationLinks::new(&w, "Op", Some("NEW"), None).expect("tool");
     let words = cmd.kept().map(str::to_owned).unwrap_or_default();
     h.execute(&w, cmd);
-    assert_eq!(pocket(&w).0, 2000.0, "three times 1500 is over the machine: {words}");
-    assert!(words.contains("needs F4500: held to the machine's 2000"), "{words}");
+    assert_eq!(pocket(&w).0, 2000.0, "the typed 2500 is over the machine: {words}");
+    assert!(words.contains("needs F7500: held to the machine's 2000"), "{words}");
 }
 
 /// The tool runs S10000 F2000; the machine takes S5000. The feed keeps the
@@ -266,13 +266,13 @@ fn a_feed_per_tooth_over_the_tools_own_is_said() {
     }
 }
 
-/// The owner's rule for a typed feed: it keeps its feed per tooth with a smaller
-/// tool, and the note names what that tool states; a larger tool gets no note.
+/// A typed feed is not raised for a smaller, faster tool, and the note names what
+/// that tool states; a larger one takes the feed down and gets no note.
 #[test]
 fn a_typed_feed_on_a_smaller_tool_stays_and_is_said() {
     let base = |d: f64, rpm: f64, feed: f64| Tool { diameter: d, shank_d: d, rpm, ..mill(feed, &[]) };
     let (large, small) = (base(10.0, 5800.0, 3000.0), base(6.0, 9500.0, 1800.0));
-    for (from, to, typed, stays, note) in [(&large, &small, 2900.0, 4750.0, Some("0.125 mm/tooth, NEW states 0.047")), (&small, &large, 1700.0, 1038.0, None)] {
+    for (from, to, typed, stays, note) in [(&large, &small, 2900.0, 2900.0, Some("0.076 mm/tooth, NEW states 0.047")), (&small, &large, 1700.0, 1038.0, None)] {
         let (w, mut h) = (new_world(), History::default());
         h.execute(&w, AddTool::new(&w, "OLD", from.clone()).expect("old"));
         h.execute(&w, AddTool::new(&w, "NEW", to.clone()).expect("new"));
@@ -280,7 +280,19 @@ fn a_typed_feed_on_a_smaller_tool_stays_and_is_said() {
         add(&w, &mut h, "2D Pocket", "OLD", from);
         type_feed(&w, &mut h, typed);
         h.execute(&w, EditOperationLinks::new(&w, "Op", Some("NEW"), None).expect("tool"));
-        assert_eq!(pocket(&w).0, stays, "the feed per tooth that was typed");
+        assert_eq!(pocket(&w).0, stays);
         assert_eq!(feed_hold::above_tool(&w, &op(&w), to).as_deref(), note);
     }
+}
+
+/// The limit of a typed feed reads the feed of the new tool at a speed that the
+/// machine runs: S10000 F2000 on a spindle of 5000 is F1000.
+#[test]
+fn a_typed_feed_is_limited_by_the_feed_at_the_speed_of_the_machine() {
+    let (old, new) = (Tool { rpm: 2000.0, ..mill(400.0, &[]) }, Tool { rpm: 10000.0, ..mill(2000.0, &[]) });
+    let (w, mut h) = doc_at(&[("OLD", old.clone()), ("NEW", new)], Some(5000.0));
+    add(&w, &mut h, "2D Pocket", "OLD", &old);
+    type_feed(&w, &mut h, 700.0);
+    h.execute(&w, EditOperationLinks::new(&w, "Op", Some("NEW"), None).expect("tool"));
+    assert_eq!(pocket(&w).0, 1000.0, "700 x 5000 / 2000 is 1750");
 }

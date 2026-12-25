@@ -12,6 +12,8 @@
 //!   typed speed it is the feed per tooth of the new tool at that speed, as
 //!   after a change of material. The feed per tooth of a large tool can break
 //!   a small one.
+//! - A typed feed can go down by this rule. It is never raised above the larger
+//!   of the number that stood there and the new tool's own at that speed.
 //! - A feed per tooth over the chip table of the new tool (`chip_pair`) is
 //!   not taken: the new tool's own is, never a higher one, and a line says so.
 //! - A typed depth per pass stays; one deeper than the new
@@ -150,7 +152,13 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
         hold = hold.at_a_stated_speed();
     }
     // At a typed speed the tool's own feeds are scaled below, and held then.
-    let own = origins::given(&op.params, new, material, document, if op.spindle_rpm.is_some() { FeedHold::default() } else { hold });
+    let first = if op.spindle_rpm.is_some() { FeedHold::default() } else { hold };
+    let own = origins::given(&op.params, new, material, document, first);
+    // The feeds that the tool itself states: a 0 where it states none.
+    let mut bare = op.params.clone();
+    origins::zero(&mut bare, Number::Feed);
+    origins::zero(&mut bare, Number::Plunge);
+    let its = feeds(&origins::given(&bare, new, material, document, first));
     // The numbers that nobody typed, and the steps, with the words on those.
     let follow = |speed: Option<TypedSpeed>| {
         let f = origins::follow(&op.params, op.origins, old.map(|t| (t, material)), (new, material), document, speed, hold);
@@ -230,9 +238,14 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
     let scale = (z_new * s_new) / (z_old * s_old);
     let ceiling = limits.max_feed.and_then(usable);
     let hold = |f: f64| ceiling.map_or(f, |hi| f.min(hi.floor()));
+    let own = feeds(&own);
+    let at = if op.spindle_rpm.is_some() { s_new / own_s } else { 1.0 };
+    // The feeds that the new tool itself states, at the speed that stands.
+    let gives = |what: &str| of(&its, what).filter(|_| matches!(what, "feed" | "plunge feed")).and_then(|v| usable((v * at).round()));
+    let limit = |what: &str, v: f64| gives(what).map_or(v, |o| o.max(v));
     each_feed(&mut out.params, |what, f| {
         if let Some(v) = of(&was, what).filter(|v| states(what, *v)) {
-            *f = hold((v * scale).round().max(1.0));
+            *f = hold((v * scale).round().max(1.0).min(limit(what, v)));
         }
     });
     // The feed that the words speak of: the one the program runs.
@@ -243,8 +256,6 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
     // The chip law of the new tool, each stated feed by itself (the others at
     // a crawl): where one is over, the tool's own feed per tooth. With the
     // main feed, the others that belong to it give way too.
-    let own = feeds(&own);
-    let at = if op.spindle_rpm.is_some() { s_new / own_s } else { 1.0 };
     let own_of = |what: &str| of(&own, what).or_else(|| of(&own, main)).map(|v| (v * at).round().max(1.0)).filter(|v| v.is_finite());
     let asked = out.params.clone();
     let over = |what: &str| {
@@ -274,6 +285,9 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
         let (kept, wanted) = (fz(was / (s_old * z_old)), (was * scale).round().max(1.0));
         if gave_way.contains(&main) {
             said.push(format!("{kept} is too much for {name}: {} taken, F{}", fz(now / (s_new * z_new)), units::feed(now, u)));
+        } else if now + 0.5 < wanted && limit(main, was) < wanted && now + 0.5 >= limit(main, was) {
+            let whose = if now > was { format!("F{} of {name} taken", units::feed(now, u)) } else { format!("F{} kept", units::feed(now, u)) };
+            said.push(format!("{whose}, not raised to F{} ({kept})", units::feed(wanted, u)));
         } else if now + 0.5 < wanted {
             said.push(format!("{kept} needs F{}: held to the machine's {}", units::feed(wanted, u), units::feed(now, u)));
         } else if (now - was).abs() > 1e-6 {

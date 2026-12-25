@@ -6,6 +6,11 @@
 - a typed feed keeps its feed per tooth (a Drill: its feed per revolution),
   also when it was typed in mm/min. The feed is calculated for the new
   number of flutes and the speed that posts, held to the machine's maximum;
+- on top of that a limit (coordinator, 25 Dec): a typed feed, and each other
+  feed that was typed, can go down by this rule, but it is never raised above
+  the larger of the number that stood there and the new tool's own feed at the
+  speed that stands. A 10 mm mill with a typed F2900 gave a 6 mm one F4750,
+  0.125 mm per tooth where it states 0.047; now F2900 stays;
 - when the new tool cannot take that feed per tooth (the chip table of
   #8151), its own is taken, never a higher one;
 - the typed stepover of a Face is a share of the cutter and keeps that share;
@@ -31,6 +36,12 @@
 end mill is Vc 120, and Vc 72 on 6 mm. The same mm/min with half the flutes
 is twice the chip.
 
+**Several tools after each other:** each change takes the number as it stands;
+the operation does not remember the first one. So a typed F2900 that a 6 mm
+tool held back is F1771 on the first 10 mm tool again, not F2900: the feed per
+tooth of the 6 mm tool. It can end lower than it began, never higher. An undo
+gives the typed number back.
+
 **Dropped:** storing Vc and feed per tooth in the operation. It would change
 the file format; the operation keeps its rpm and mm/min, so saved projects
 load and post as they did. The cost is whole-number rounding: a change to
@@ -40,7 +51,7 @@ another tool and back can end a few rpm beside the first number.
 table in `app/tests/tool_change.rs`.
 
 **A typed feed over the feed per tooth of the new tool:** the number stays, and
-the page says it beside the cutting data: "0.188 mm/tooth, EM-0600-4FL states
+the page says it beside the cutting data: "0.076 mm/tooth, EM-0600-4FL states
 0.047". It is a note: it changes no number and stops nothing. It reads the
 tool's own feed and speed, so it also speaks where no material is stated and
 the chip table cannot. A tool without a feed or a speed gives no note.

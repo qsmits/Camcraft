@@ -156,7 +156,7 @@ fn a_number_typed_after_a_tool_change_stays_at_the_next_one() {
     assert_eq!(step(&mut st.op_ui.params, None), 0.7);
 }
 
-/// A typed feed keeps its feed per tooth with a smaller tool. The page says
+/// A typed feed stays with a smaller, faster tool. The page says
 /// beside the cutting data what that tool states; nothing is held or stopped.
 #[test]
 fn the_page_says_a_typed_feed_over_the_feed_per_tooth_of_the_tool() {
@@ -181,9 +181,9 @@ fn the_page_says_a_typed_feed_over_the_feed_per_tooth_of_the_tool() {
     assert_eq!(notes(&h), 0, "under the tool's own");
     h.state_mut().state.put_tool_in_draft(&small);
     h.run_steps(3);
-    let words = format!("0.125 mm/tooth, {small} states 0.047");
+    let words = format!("0.076 mm/tooth, {small} states 0.047");
     assert_eq!(h.query_all_by_label(&words).count(), 1, "{words}: {:?}", h.state().state.op_ui.params);
-    assert_eq!(camcraft_app::cutting::feed_of(&h.state().state.op_ui.params), Some(4750.0), "the typed feed per tooth stays");
+    assert_eq!(camcraft_app::cutting::feed_of(&h.state().state.op_ui.params), Some(2900.0), "the typed feed is not raised");
     h.state_mut().state.put_tool_in_draft("EM-1000-4FL");
     h.run_steps(3);
     assert_eq!(notes(&h), 0, "back on the large tool");
