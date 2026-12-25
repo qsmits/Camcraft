@@ -95,3 +95,37 @@ fn the_page_says_what_another_material_did_under_a_typed_speed() {
     h.run_steps(4);
     assert_eq!(h.query_all_by_label(words).count(), 0, "undone");
 }
+
+/// A new operation on a machine that is slower than its tool: the page says
+/// beside the cutting data what the machine held, and a typed feed ends it.
+#[test]
+fn the_page_says_that_the_machine_held_the_feed_of_the_tool() {
+    use camcraft_app::machine::{AxisLimits, Machine};
+    let mut h = shell_harness();
+    h.run();
+    let st = &mut h.state_mut().state;
+    let axis = |name: &str| AxisLimits { name: name.into(), feed: Some(700.0), ..Default::default() };
+    let m = Machine { model: "Slow".into(), kind: Some("mill".into()), axes: ["X", "Y", "Z"].map(axis).to_vec(), ..Default::default() };
+    let load = camcraft_app::commands::LoadMachine::new(&st.world, "slow.mch".into(), Some(m)).expect("machine");
+    st.history.execute(&st.world, load);
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").expect("catalog tool").1;
+    let add = camcraft_app::commands::AddTool::new(&st.world, "EM-1000-4FL", tool.clone()).expect("add");
+    st.history.execute(&st.world, add);
+    st.doc_version += 1;
+    let kind = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "2D Pocket").expect("kind");
+    crate::actions::add_operation_with(st, kind, "EM-1000-4FL");
+    h.run_steps(4);
+    if h.query_by_label_contains("held to the machine's 700").is_none() {
+        h.get_by_label("Tool group").click();
+        h.run_steps(4);
+    }
+    let words = format!("tool feed {:.0} mm/min held to the machine's 700", tool.feed);
+    assert!(h.query_by_label_contains(&words).is_some(), "{words}: {}", h.state().state.status);
+    let st = &mut h.state_mut().state;
+    assert_eq!(camcraft_app::cutting::feed_of(&st.op_ui.params), Some(700.0), "the held number is the one that is stored");
+    if let camcraft_app::operation::OpParams::Pocket { feed, .. } = &mut st.op_ui.params {
+        *feed = 650.0;
+    }
+    h.run_steps(3);
+    assert!(h.query_by_label_contains(&words).is_none(), "typed now");
+}

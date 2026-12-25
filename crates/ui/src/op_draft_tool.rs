@@ -34,6 +34,16 @@ pub(crate) struct MaterialWords {
     kept: Kept,
 }
 
+/// The words on the feeds that the machine held, and what they were read from.
+pub(crate) struct HeldFeed {
+    document: (u64, u64),
+    name: String,
+    tool: String,
+    spindle_rpm: Option<f64>,
+    params: OpParams,
+    words: Option<String>,
+}
+
 fn main_feed(p: &OpParams) -> Option<f64> {
     hole_feed(p).or_else(|| feed_of(p))
 }
@@ -49,6 +59,19 @@ pub(super) fn origins_of(draft: &OpUi, op: &Operation) -> NumberOrigins {
 }
 
 impl State {
+    /// What the machine held of the feeds that the tool gives to `op`, the
+    /// operation `name` as the page shows it. Read once for each edit.
+    pub(crate) fn held_feed_words(&mut self, name: &str, op: &Operation) -> Option<String> {
+        let document = (self.history.identity(), self.doc_version);
+        let kept = self.op_page.held_feed.as_ref().filter(|h| h.document == document && h.name == name && h.tool == op.tool && h.spindle_rpm == op.spindle_rpm && h.params == op.params);
+        if let Some(h) = kept {
+            return h.words.clone();
+        }
+        let words = self.tool_named(&op.tool).and_then(|t| camcraft_app::operation::feed_hold::words(&self.world, op, &t));
+        self.op_page.held_feed = Some(HeldFeed { document, name: name.to_owned(), tool: op.tool.clone(), spindle_rpm: op.spindle_rpm, params: op.params.clone(), words: words.clone() });
+        words
+    }
+
     fn tool_named(&self, name: &str) -> Option<Tool> {
         model::find_by_name(&self.world, name).and_then(|e| model::tool_of(&self.world, &e))
     }

@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use super::OpParams;
 use super::tool_seed;
-use crate::cutting_limits::FeedHold;
+use super::feed_hold::FeedHold;
 use crate::machining2d::Lead;
 use crate::tools::{Tool, WorkMaterial};
 
@@ -266,6 +266,7 @@ pub(crate) fn number(p: &OpParams, n: Number) -> Option<f64> {
 /// no arc stay so.
 #[must_use]
 pub(crate) fn given(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>, document: Option<WorkMaterial>, hold: FeedHold) -> OpParams {
+    let tool = &*hold.tool(tool);
     let mut q = params.clone();
     tool_seed::seed_from_tool(&mut q, tool, material);
     crate::cutting_rows::seed_into(&mut q, tool, material);
@@ -276,7 +277,7 @@ pub(crate) fn given(params: &OpParams, tool: &Tool, material: Option<WorkMateria
     if !matches!(read(params).of(Number::Lead), Some(Value::Shape(Lead::Arc { .. }))) {
         put(&mut q, Number::Lead, params);
     }
-    hold.hold(&mut q);
+    hold.axes(&mut q);
     q
 }
 
@@ -316,6 +317,7 @@ pub(crate) fn follow(
     speed: Option<TypedSpeed>,
     hold: FeedHold,
 ) -> Followed {
+    let hold = if speed.is_some() { hold.at_a_stated_speed() } else { hold };
     let mut to = given(params, tool, material, document, hold);
     let mut before = Vec::new();
     if let Some((t, m)) = old {
@@ -326,10 +328,10 @@ pub(crate) fn follow(
     let mut gave = before.first().cloned();
     if let Some(s) = speed {
         scale_feeds(&mut to, s.now);
-        hold.hold(&mut to);
+        hold.axes(&mut to);
         if let Some(p) = &mut gave {
             scale_feeds(p, s.before);
-            hold.hold(p);
+            hold.axes(p);
         }
         // The feeds of an earlier change under this speed are the tool's too.
         before.extend(gave.clone());

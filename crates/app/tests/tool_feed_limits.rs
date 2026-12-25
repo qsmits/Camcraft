@@ -2,13 +2,14 @@
 //! that is slower than the tool, a cut that can drive Z, and a tool that
 //! states no feed.
 //!
-//! Gate map: covers app::cutting_limits (FeedHold), app::operation
-//! (seed_for_tool, tool_seed, origins), app::tool_change.
+//! Gate map: covers app::operation (feed_hold, seed_for_tool, tool_seed,
+//! origins), app::tool_change.
 //! Provenance: our own tests over our own commands.
 
 use camcraft_app::commands::{AddTool, CreateOperation, EditOperationLinks, EditOperationParams, History, LoadMachine, SetStock, SetStockMaterial};
 use camcraft_app::machine::{AxisLimits, Machine};
-use camcraft_app::operation::{KindInfo, OpParams, SrcRef, seed_for_tool, seed_params};
+use camcraft_app::operation::{KindInfo, OpParams, SrcRef, feed_hold, seed_for_tool, seed_params};
+use camcraft_app::schema::Operation;
 use camcraft_app::stock::StockShape;
 use camcraft_app::tool_cutting_rows::CuttingRow;
 use camcraft_app::tools::{Tool, WorkMaterial, catalog};
@@ -25,10 +26,15 @@ fn mill(feed: f64, rows: &[CuttingRow]) -> Tool {
 
 /// A mill whose X and Y take 2000 mm/min and whose Z takes 400.
 fn doc(tools: &[(&str, Tool)]) -> (World, History) {
+    doc_at(tools, None)
+}
+
+/// The same with a spindle maximum.
+fn doc_at(tools: &[(&str, Tool)], spindle_max: Option<f64>) -> (World, History) {
     let (w, mut h) = (new_world(), History::default());
     let axis = |name: &str, feed: f64| AxisLimits { name: name.into(), feed: Some(feed), ..Default::default() };
     let axes = vec![axis("X", 2000.0), axis("Y", 2000.0), axis("Z", 400.0)];
-    let m = Machine { model: "M".into(), kind: Some("mill".into()), axes, ..Default::default() };
+    let m = Machine { model: "M".into(), kind: Some("mill".into()), spindle_max, axes, ..Default::default() };
     h.execute(&w, LoadMachine::new(&w, "m.mch".into(), Some(m)).expect("machine"));
     for (n, t) in tools {
         h.execute(&w, AddTool::new(&w, n, t.clone()).expect("tool"));
@@ -43,8 +49,31 @@ fn seeded(w: &World, kind: &str, tool: &Tool) -> OpParams {
     p
 }
 
+fn op(w: &World) -> Operation {
+    model::find_by_name(w, "Op").and_then(|e| model::operation_of(w, &e)).expect("op")
+}
+
+/// The words of the operation page on the held feeds.
+fn words(w: &World) -> Option<String> {
+    let op = op(w);
+    let tool = model::find_by_name(w, &op.tool).and_then(|e| model::tool_of(w, &e)).expect("tool");
+    feed_hold::words(w, &op, &tool)
+}
+
+fn add(w: &World, h: &mut History, kind: &str, name: &str, tool: &Tool) {
+    h.execute(w, CreateOperation::new(w, "Op", name, SrcRef::Stock, seeded(w, kind, tool)).expect("op"));
+}
+
+fn type_feed(w: &World, h: &mut History, v: f64) {
+    let mut p = op(w).params;
+    if let OpParams::Pocket { feed, .. } = &mut p {
+        *feed = v;
+    }
+    h.execute(w, EditOperationParams::new(w, "Op", p).expect("typed"));
+}
+
 fn pocket(w: &World) -> (f64, f64) {
-    let op = model::find_by_name(w, "Op").and_then(|e| model::operation_of(w, &e)).expect("op");
+    let op = op(w);
     let OpParams::Pocket { feed, plunge_feed, .. } = op.params else { panic!("a pocket") };
     (feed, plunge_feed)
 }
@@ -116,4 +145,79 @@ fn a_kept_feed_per_tooth_is_held_to_the_machine() {
     h.execute(&w, cmd);
     assert_eq!(pocket(&w).0, 2000.0, "three times 1500 is over the machine: {words}");
     assert!(words.contains("needs F4500: held to the machine's 2000"), "{words}");
+}
+
+/// The tool runs S10000 F2000; the machine takes S5000. The feed keeps the
+/// chip load at the speed that the machine can run, as a shipped tool that is
+/// added to the document (#6537). The operation states no speed for it: the
+/// speed is the tool's, and the check of the post names it.
+#[test]
+fn a_speed_over_the_spindle_gives_the_feed_that_keeps_the_chip_load() {
+    let t = Tool { rpm: 10000.0, ..mill(2000.0, &[]) };
+    let (w, mut h) = doc_at(&[("T", t.clone())], Some(5000.0));
+    add(&w, &mut h, "2D Pocket", "T", &t);
+    assert_eq!(pocket(&w), (1000.0, 250.0));
+    assert_eq!(op(&w).spindle_rpm, None);
+    assert_eq!(words(&w).as_deref(), Some("tool speed 10000 rpm is above the machine's 5000; feed 2000 -> 1000 mm/min (chip load kept); plunge feed 500 -> 250 mm/min (chip load kept)"));
+    // The shipped way: the tool itself enters at the limit. The same feed.
+    let mut shipped = AddTool::new(&w, "SHIPPED", t).expect("tool");
+    assert!(shipped.clamp_to_spindle(&w).is_some_and(|l| l.contains("chip load kept")));
+    h.execute(&w, shipped);
+    let its = model::find_by_name(&w, "SHIPPED").and_then(|e| model::tool_of(&w, &e)).expect("tool");
+    assert_eq!((its.rpm, its.feed), (5000.0, 1000.0));
+    let OpParams::Pocket { feed, plunge_feed, .. } = seeded(&w, "2D Pocket", &its) else { panic!("a pocket") };
+    assert_eq!((feed, plunge_feed), pocket(&w));
+}
+
+/// A drill keeps its feed per revolution in the same way.
+#[test]
+fn a_drill_over_the_spindle_keeps_its_feed_per_revolution() {
+    let base = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog tool");
+    let t = Tool { rpm: 8000.0, feed: 800.0, cutting: Vec::new(), ..base };
+    let (w, _h) = doc_at(&[("D", t.clone())], Some(2000.0));
+    let OpParams::Drill { feed, plunge_feed, .. } = seeded(&w, "Drill", &t) else { panic!("a drill") };
+    assert_eq!((feed, plunge_feed), (200.0, 200.0));
+}
+
+/// The operation states its own speed: its feed is made for that speed, and
+/// not a second time for the spindle.
+#[test]
+fn a_stated_speed_is_not_held_twice() {
+    let t = Tool { rpm: 4000.0, ..mill(800.0, &[CuttingRow::plain(STEEL, 10000.0, 2000.0)]) };
+    let (w, mut h) = doc_at(&[("T", t.clone())], Some(5000.0));
+    add(&w, &mut h, "2D Pocket", "T", &t);
+    let e = EditOperationParams::with_params_and_spindle_rpm(&w, "Op", op(&w).params, Some(4500.0), false).expect("speed");
+    h.execute(&w, e);
+    h.execute(&w, SetStockMaterial::new(&w, STEEL).expect("steel"));
+    assert_eq!(pocket(&w).0, 900.0, "0.2 mm for each revolution at S4500");
+    assert_eq!(words(&w), None);
+}
+
+/// A typed feed goes to a tool whose speed is above the spindle: its feed per
+/// tooth is kept at the speed that the machine can run.
+#[test]
+fn a_kept_feed_is_made_for_the_speed_that_the_machine_runs() {
+    let old = Tool { rpm: 4000.0, ..mill(800.0, &[]) };
+    let new = Tool { rpm: 10000.0, ..mill(2000.0, &[]) };
+    let (w, mut h) = doc_at(&[("OLD", old.clone()), ("NEW", new)], Some(5000.0));
+    add(&w, &mut h, "2D Pocket", "OLD", &old);
+    type_feed(&w, &mut h, 1200.0);
+    h.execute(&w, EditOperationLinks::new(&w, "Op", Some("NEW"), None).expect("tool"));
+    assert_eq!(pocket(&w), (1500.0, 250.0), "1200 at S4000 is 1500 at S5000; the plunge is the tool's 500, halved");
+}
+
+#[test]
+fn the_page_says_a_held_feed_until_another_one_is_typed() {
+    let t = mill(3000.0, &[]);
+    let (w, mut h) = doc(&[("T", t.clone())]);
+    add(&w, &mut h, "2D Pocket", "T", &t);
+    assert_eq!(words(&w).as_deref(), Some("tool feed 3000 mm/min held to the machine's 2000; tool plunge feed 750 mm/min held to the machine's 400"));
+    type_feed(&w, &mut h, 1500.0);
+    assert_eq!(words(&w).as_deref(), Some("tool plunge feed 750 mm/min held to the machine's 400"));
+    type_feed(&w, &mut h, 2000.0);
+    assert_eq!(words(&w).as_deref(), Some("tool plunge feed 750 mm/min held to the machine's 400"), "the same number, typed");
+    let slow = mill(900.0, &[]);
+    let (w, mut h) = doc(&[("T", slow.clone())]);
+    add(&w, &mut h, "2D Pocket", "T", &slow);
+    assert_eq!(words(&w), None, "nothing to hold");
 }

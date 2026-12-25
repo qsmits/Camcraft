@@ -55,6 +55,10 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
         }
     }
 
+    if let Some(words) = state.held_feed_words(name, op) {
+        list_row_wrapped(ui, words);
+    }
+
     // The op's tool: edge material and flutes, edited through ChangeTool
     // (the tool is shared by every op that names it - the hover says so).
     let tool_name = op.tool.clone();

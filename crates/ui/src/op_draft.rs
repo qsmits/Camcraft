@@ -139,6 +139,8 @@ pub(crate) struct PageState {
     pub esc_above: Option<&'static str>,
     /// What each operation kept at the last change of a material.
     pub material_words: Vec<tool::MaterialWords>,
+    /// What the machine held of the tool's feeds, for the page that it was read for.
+    pub(crate) held_feed: Option<tool::HeldFeed>,
 }
 
 fn op_of(state: &State, name: &str) -> Option<Operation> {

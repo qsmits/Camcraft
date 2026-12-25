@@ -80,10 +80,12 @@ pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     seed_finish3d_for_tool(params, tool.kind);
     // Flow slice 12d: the feeds, steps, lead, helix and peck from the
     // tool, before the cutting-data rows (a row's step still wins).
+    let hold = super::feed_hold::FeedHold::of(world, crate::setup::active(world).as_deref());
+    let tool = &*hold.tool(tool);
     let material = crate::stock_material::in_force(world, crate::setup::active(world).as_deref());
     super::tool_seed::seed_from_tool(params, tool, material);
     seed_feed_for_tool(world, params, tool);
-    crate::cutting_limits::FeedHold::of(world, crate::setup::active(world).as_deref()).hold(params);
+    hold.axes(params);
 }
 
 /// The numbers a NEW operation of `params`' kind took from `tool` under

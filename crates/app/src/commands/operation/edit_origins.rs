@@ -33,7 +33,7 @@ pub(in crate::commands) fn follow_material(
     let synced = posting::feed_depends_on_spindle(&op.params, Some(tool.kind));
     let typed = op.spindle_rpm.filter(|r| r.is_finite() && *r > 0.0 && !synced);
     let speed = typed.zip(was.zip(now)).map(|(s, (was, now))| TypedSpeed { before: s / was, now: s / now });
-    let f = origins::follow(&op.params, op.origins, Some((tool, prev)), (running, next), document, speed, crate::cutting_limits::FeedHold::of(world, op.setup.as_deref()));
+    let f = origins::follow(&op.params, op.origins, Some((tool, prev)), (running, next), document, speed, crate::operation::feed_hold::FeedHold::of(world, op.setup.as_deref()));
     let u = crate::units::of(world);
     let after = Operation { params: f.params, origins: f.origins, ..op.clone() };
     let mut said: Vec<String> = origins::unclear_line(&f.unclear, u).into_iter().collect();

@@ -28,7 +28,8 @@ use std::f64::consts::PI;
 
 use flecs_ecs::prelude::World;
 
-use crate::cutting_limits::{FeedHold, Limits, judged_machine};
+use crate::cutting_limits::{Limits, judged_machine};
+use crate::operation::feed_hold::FeedHold;
 use crate::operation::OpParams;
 use crate::operation::origins::{self, Number, NumberOrigins, Origin};
 use crate::schema::Operation;
@@ -143,7 +144,10 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
     let setup = op.setup.as_deref();
     let (material, document) = (stock_material::in_force(world, setup), cutting::material_of(world));
     let u = units::of(world);
-    let hold = FeedHold::of(world, setup);
+    let mut hold = FeedHold::of(world, setup);
+    if op.spindle_rpm.is_some() {
+        hold = hold.at_a_stated_speed();
+    }
     let own = origins::given(&op.params, new, material, document, hold);
     let followed = origins::follow(&op.params, op.origins, old.map(|t| (t, material)), (new, material), document, None, hold);
     let mut as_before = Changed { params: followed.params, origins: followed.origins, spindle_rpm: op.spindle_rpm, kept: None };
@@ -191,7 +195,9 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
         spindle_rpm = Some(rpm);
     }
     let s_old = crate::posting::posted_rpm_in(world, op, old);
-    let s_new = spindle_rpm.unwrap_or_else(|| cutting_rows::rpm_in(world, setup, new));
+    // A speed of the tool above the spindle: the feeds are made for the maximum.
+    let own_s = cutting_rows::rpm_in(world, setup, new);
+    let s_new = spindle_rpm.unwrap_or_else(|| limits.max_rpm.and_then(usable).map_or(own_s, |hi| own_s.min(hi.floor().max(1.0))));
     let mut out = Changed { spindle_rpm, ..as_before };
     let (Some(s_old), Some(s_new)) = (usable(s_old), usable(s_new)) else {
         return done(out, said);
@@ -226,7 +232,7 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
     // a crawl): where one is over, the tool's own feed per tooth. With the
     // main feed, the others that belong to it give way too.
     let own = feeds(&own);
-    let at = s_new / cutting_rows::rpm_in(world, setup, new);
+    let at = if op.spindle_rpm.is_some() { s_new / own_s } else { 1.0 };
     let own_of = |what: &str| of(&own, what).or_else(|| of(&own, main)).map(|v| (v * at).round().max(1.0)).filter(|v| v.is_finite());
     let asked = out.params.clone();
     let over = |what: &str| {
