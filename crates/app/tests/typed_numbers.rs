@@ -294,3 +294,13 @@ fn a_typed_feed_stays_at_the_speed_of_the_new_material_and_an_over_load_is_said(
     // To aluminium it is inside the table: nothing to say.
     assert!(SetStockMaterial::new(&w, alu).expect("aluminium").kept().is_empty());
 }
+
+/// A file that a person or another program changed: a name under both words
+/// is typed, so it stays, and a word or a name that nobody knows is not read.
+#[test]
+fn a_name_under_both_words_of_the_file_is_typed() {
+    use camcraft_app::operation::origins::{Number, NumberOrigins, Origin};
+    let text = r#"{"tool": ["feed", "plunge_feed"], "typed": ["feed", "colour"], "guess": ["stepdown"]}"#;
+    let o: NumberOrigins = serde_json::from_str(text).expect("reads");
+    assert_eq!((o.of(Number::Feed), o.of(Number::Plunge), o.of(Number::Stepdown)), (Origin::Typed, Origin::Given, Origin::Unknown));
+}
