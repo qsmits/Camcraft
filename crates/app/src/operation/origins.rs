@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use super::OpParams;
 use super::tool_seed;
+use crate::cutting_limits::FeedHold;
 use crate::machining2d::Lead;
 use crate::tools::{Tool, WorkMaterial};
 
@@ -117,7 +118,7 @@ impl NumberOrigins {
         let (material, document) = (crate::stock_material::in_force(world, setup), crate::cutting::material_of(world));
         let mut from = vec![super::seed_params(params.kind().ordinal())];
         if let Some(t) = tool {
-            from.push(given(params, t, material, document));
+            from.push(given(params, t, material, document, FeedHold::of(world, setup)));
             from.extend(super::tool_seeded(params, t, material));
         }
         let mut out = Self::default();
@@ -261,10 +262,10 @@ pub(crate) fn number(p: &OpParams, n: Number) -> Option<f64> {
 
 /// `params` with every number that `tool` gives for `material` (`document` is
 /// the document's material, which the tool's running feed follows, #2724).
-/// The one chain of a new operation; a Face in one level and a lead that is
+/// The one chain of a new operation, held to the machine (`hold`); a Face in one level and a lead that is
 /// no arc stay so.
 #[must_use]
-pub(crate) fn given(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>, document: Option<WorkMaterial>) -> OpParams {
+pub(crate) fn given(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>, document: Option<WorkMaterial>, hold: FeedHold) -> OpParams {
     let mut q = params.clone();
     tool_seed::seed_from_tool(&mut q, tool, material);
     crate::cutting_rows::seed_into(&mut q, tool, material);
@@ -275,6 +276,7 @@ pub(crate) fn given(params: &OpParams, tool: &Tool, material: Option<WorkMateria
     if !matches!(read(params).of(Number::Lead), Some(Value::Shape(Lead::Arc { .. }))) {
         put(&mut q, Number::Lead, params);
     }
+    hold.hold(&mut q);
     q
 }
 
@@ -312,19 +314,22 @@ pub(crate) fn follow(
     (tool, material): (&Tool, Option<WorkMaterial>),
     document: Option<WorkMaterial>,
     speed: Option<TypedSpeed>,
+    hold: FeedHold,
 ) -> Followed {
-    let mut to = given(params, tool, material, document);
+    let mut to = given(params, tool, material, document, hold);
     let mut before = Vec::new();
     if let Some((t, m)) = old {
-        before.extend([given(params, t, m, document), given(params, t, m, m)]);
+        before.extend([given(params, t, m, document, hold), given(params, t, m, m, hold)]);
         before.extend(super::tool_seeded(params, t, m));
     }
     // What the tool gave: where it gives the same now, nothing follows.
     let mut gave = before.first().cloned();
     if let Some(s) = speed {
         scale_feeds(&mut to, s.now);
+        hold.hold(&mut to);
         if let Some(p) = &mut gave {
             scale_feeds(p, s.before);
+            hold.hold(p);
         }
         // The feeds of an earlier change under this speed are the tool's too.
         before.extend(gave.clone());

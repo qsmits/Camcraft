@@ -28,7 +28,7 @@ use std::f64::consts::PI;
 
 use flecs_ecs::prelude::World;
 
-use crate::cutting_limits::{Limits, judged_machine};
+use crate::cutting_limits::{FeedHold, Limits, judged_machine};
 use crate::operation::OpParams;
 use crate::operation::origins::{self, Number, NumberOrigins, Origin};
 use crate::schema::Operation;
@@ -143,8 +143,9 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
     let setup = op.setup.as_deref();
     let (material, document) = (stock_material::in_force(world, setup), cutting::material_of(world));
     let u = units::of(world);
-    let own = origins::given(&op.params, new, material, document);
-    let followed = origins::follow(&op.params, op.origins, old.map(|t| (t, material)), (new, material), document, None);
+    let hold = FeedHold::of(world, setup);
+    let own = origins::given(&op.params, new, material, document, hold);
+    let followed = origins::follow(&op.params, op.origins, old.map(|t| (t, material)), (new, material), document, None, hold);
     let mut as_before = Changed { params: followed.params, origins: followed.origins, spindle_rpm: op.spindle_rpm, kept: None };
     let steps = fit_steps(&mut as_before, old, name, new, &own, u);
     let done = |out: Changed, mut said: Vec<String>| {

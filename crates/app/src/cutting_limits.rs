@@ -101,6 +101,47 @@ pub fn judged_machine(world: &World, setup: Option<&str>) -> (Option<Machine>, b
     }
 }
 
+/// The feeds that the machine of a setup takes, for the numbers that a tool
+/// gives to an operation: a number that nobody typed is never one that the
+/// post refuses for the machine. An unstated feed holds nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FeedHold {
+    plane: Option<f64>,
+    driven: Option<f64>,
+    down: Option<f64>,
+}
+
+impl FeedHold {
+    #[must_use]
+    pub fn of(world: &World, setup: Option<&str>) -> Self {
+        judged_machine(world, setup).0.map_or_else(Self::default, |m| Self {
+            plane: m.feed_ceiling([1.0, 1.0, 0.0]),
+            driven: m.feed_ceiling([1.0, 1.0, 1.0]),
+            down: m.feed_ceiling([0.0, 0.0, 1.0]),
+        })
+    }
+
+    /// Hold the cutting and the plunge feed of a milling operation. A hole
+    /// cycle keeps the feed of its tool: it belongs to the speed.
+    pub(crate) fn hold(self, p: &mut OpParams) {
+        if matches!(p, OpParams::Drill { .. } | OpParams::Thread { .. }) {
+            return;
+        }
+        let top = if is_tilted(p) || follows_slopes(p) { self.driven } else { self.plane };
+        let put = |f: &mut f64, top: Option<f64>| {
+            if let Some(top) = top.filter(|t| t.is_finite() && *t >= 1.0 && *f > *t) {
+                *f = top.floor();
+            }
+        };
+        if let Some(f) = crate::cutting::feed_mut(p) {
+            put(f, top);
+        }
+        if let Some(f) = crate::plunge_feed::plunge_mut(p) {
+            put(f, self.down);
+        }
+    }
+}
+
 /// The machine limits a feeds-and-speeds edit is checked against.
 /// Each limit is `None` where the machine states none.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

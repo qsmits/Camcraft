@@ -83,6 +83,7 @@ pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     let material = crate::stock_material::in_force(world, crate::setup::active(world).as_deref());
     super::tool_seed::seed_from_tool(params, tool, material);
     seed_feed_for_tool(world, params, tool);
+    crate::cutting_limits::FeedHold::of(world, crate::setup::active(world).as_deref()).hold(params);
 }
 
 /// The numbers a NEW operation of `params`' kind took from `tool` under

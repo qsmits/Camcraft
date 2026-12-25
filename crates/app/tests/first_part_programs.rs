@@ -38,3 +38,31 @@ fn first_part_posts_the_shipped_program() {
 fn first_router_part_posts_the_shipped_program() {
     assert_example_program("first-router-part");
 }
+
+/// `first-part` was saved before an operation took its feeds from its tool:
+/// F1200 and plunge 300 beside tools with F1800 and F3000. It opens with
+/// those feeds, saves without a new field, and the program above is the one
+/// that it always gave.
+#[test]
+fn an_operation_that_was_saved_keeps_its_feeds_beside_a_tool_with_others() {
+    use camcraft_app::operation::OpParams;
+    use camcraft_app::{model, project, world::new_world};
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let world = new_world();
+    project::load(&world, &repo.join("examples/first-part.camproj")).expect("the example opens");
+    let mut milled = 0;
+    for (name, e) in model::named_entities(&world) {
+        let Some(op) = model::operation_of(&world, &e) else { continue };
+        assert!(op.origins.is_empty(), "{name}: the file does not say who gave its numbers");
+        if let OpParams::Pocket { feed, plunge_feed, .. } | OpParams::Face { feed, plunge_feed, .. } = &op.params {
+            let tool = model::find_by_name(&world, &op.tool).and_then(|e| model::tool_of(&world, &e)).expect("its tool");
+            assert_eq!((*feed, *plunge_feed), (1200.0, 300.0), "{name}");
+            assert!(tool.feed > 1700.0, "{name}: the tool has another feed: {}", tool.feed);
+            milled += 1;
+        }
+    }
+    assert_eq!(milled, 2, "the Pocket and the Face");
+    assert!(!project::save_text(&world).expect("saves").contains("\"origins\""));
+    let program = std::fs::read_to_string(repo.join("examples/first-part.nc")).expect("its program");
+    assert!(program.contains("F1200") && !program.contains("F1800") && !program.contains("F3000"), "the program that the test above compares");
+}
