@@ -294,13 +294,14 @@ fn a_typed_feed_is_never_raised_over_itself_or_the_tools_own() {
     let (got, words) = run(None, 2900.0, 700.0, &[10.0, 6.0], true);
     assert_eq!(got, (9500.0, 2900.0, 700.0));
     assert!(words.starts_with("F114.17 kept, not raised to F187.01 (") && words.contains("in/tooth"), "{words}");
-    // No way through the tools ends higher than it began.
+    // No way through the tools ends higher than it began. Each step rounds to
+    // whole mm/min and rpm, which is at most 2 mm/min after these ways.
     let ways: [&[f64]; 6] = [&[10.0, 16.0, 6.0, 10.0], &[10.0, 6.0, 16.0, 10.0], &[10.0, 3.0, 10.0], &[16.0, 3.0, 6.0, 16.0], &[6.0, 10.0, 16.0, 3.0, 6.0], &[3.0, 16.0, 3.0]];
     for way in ways {
         for speed in [None, Some(4000.0)] {
             for (feed, plunge) in [(300.0, 60.0), (1700.0, 500.0), (2900.0, 700.0), (6000.0, 3000.0)] {
                 let ((s, f, p), _) = run(speed, feed, plunge, way, false);
-                assert!(f <= feed + 1.0 && p <= plunge + 1.0, "{way:?} S{speed:?} F{feed} plunge {plunge}: S{s} F{f} plunge {p}");
+                assert!(f <= feed + 2.0 && p <= plunge + 2.0, "{way:?} S{speed:?} F{feed} plunge {plunge}: S{s} F{f} plunge {p}");
             }
         }
     }

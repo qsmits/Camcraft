@@ -39,7 +39,8 @@ is twice the chip.
 **Several tools after each other:** each change takes the number as it stands;
 the operation does not remember the first one. So a typed F2900 that a 6 mm
 tool held back is F1771 on the first 10 mm tool again, not F2900: the feed per
-tooth of the 6 mm tool. It can end lower than it began, never higher. An undo
+tooth of the 6 mm tool. It can end lower than it began, never higher (but for the rounding of whole
+numbers). An undo
 gives the typed number back.
 
 **Dropped:** storing Vc and feed per tooth in the operation. It would change

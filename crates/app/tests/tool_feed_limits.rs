@@ -213,9 +213,9 @@ fn a_kept_feed_is_made_for_the_speed_that_the_machine_runs() {
     let new = Tool { rpm: 10000.0, ..mill(2000.0, &[]) };
     let (w, mut h) = doc_at(&[("OLD", old.clone()), ("NEW", new)], Some(5000.0));
     add(&w, &mut h, "2D Pocket", "OLD", &old);
-    type_feed(&w, &mut h, 1200.0);
+    type_feed(&w, &mut h, 700.0);
     h.execute(&w, EditOperationLinks::new(&w, "Op", Some("NEW"), None).expect("tool"));
-    assert_eq!(pocket(&w), (1500.0, 250.0), "1200 at S4000 is 1500 at S5000; the plunge is the tool's 500, halved");
+    assert_eq!(pocket(&w), (875.0, 250.0), "700 at S4000 is 875 at S5000; the plunge is the tool's 500, halved");
 }
 
 #[test]
