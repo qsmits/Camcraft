@@ -208,3 +208,37 @@ fn the_finish_and_the_ramp_feed_go_the_same_way_and_inches_read_as_inches() {
     let words = changed.kept.expect("words");
     assert!(words.starts_with("394 SFM kept: 6367 rpm") && words.contains("0.00197 in/tooth kept: F25.08"), "{words}");
 }
+
+/// What stays and what follows, for the four ways that a speed and a feed can
+/// be typed, with another tool and with another material. The table of the
+/// decision records #8143 and #8151.
+#[test]
+fn what_was_typed_stays_and_the_rest_follows() {
+    let steel = Some(WorkMaterial::MildSteel);
+    let large = Tool { cutting: vec![CuttingRow::plain(steel, 1500.0, 120.0)], ..mill(10.0, 4, 5800.0, 3000.0) };
+    let small = mill(6.0, 4, 9500.0, 1800.0);
+    // The typed S and F; then (S, F) with the small tool, and in steel.
+    let rows = [
+        (None, None, (9500.0, 1800.0), (1500.0, 120.0)),
+        (Some(4000.0), None, (6667.0, 1263.0), (4000.0, 320.0)),
+        (None, Some(2900.0), (9500.0, 4750.0), (1500.0, 2900.0)),
+        (Some(4000.0), Some(2900.0), (6667.0, 4834.0), (4000.0, 2900.0)),
+    ];
+    for (speed, feed, with_tool, in_steel) in rows {
+        let typed = |op: &mut Operation| {
+            op.spindle_rpm = speed;
+            if let Some(f) = feed {
+                set_feeds(op, f, None);
+            }
+        };
+        let (op, _, w, _) = change("2D Pocket", &large, &small, None, None, typed);
+        let (s, f, _) = numbers(&w, &op, &small);
+        assert_eq!((s, f), with_tool, "S {speed:?} F {feed:?}, the small tool");
+        // The same tool again keeps the numbers; then the material.
+        let (_, _, w, mut h) = change("2D Pocket", &large, &large, None, None, typed);
+        h.execute(&w, SetStockMaterial::new(&w, steel).expect("steel"));
+        let op = model::find_by_name(&w, "Op").and_then(|e| model::operation_of(&w, &e)).expect("op");
+        let (s, f, _) = numbers(&w, &op, &large);
+        assert_eq!((s, f), in_steel, "S {speed:?} F {feed:?}, steel");
+    }
+}
