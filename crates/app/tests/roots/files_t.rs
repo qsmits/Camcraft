@@ -91,6 +91,14 @@ mod f0_tool_list;
 mod f0_tool_list_export_holder;
 #[path = "../tool_neck_laws.rs"]
 mod f0_tool_neck_laws;
+#[path = "../tool_change.rs"]
+mod f0_tool_change;
+#[path = "../tool_edit_holds.rs"]
+mod f0_tool_edit_holds;
+#[path = "../tool_feed_limits.rs"]
+mod f0_tool_feed_limits;
+#[path = "../typed_numbers.rs"]
+mod f0_typed_numbers;
 #[path = "../tool_numbers.rs"]
 mod f0_tool_numbers;
 #[path = "../tool_reservations.rs"]

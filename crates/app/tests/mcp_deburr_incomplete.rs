@@ -66,6 +66,8 @@ fn generated(tag: &str, mode: &str) -> (Client, PathBuf, Value) {
     c.ok("add_operation", json!({ "kind": "multi_axis_deburr", "tool": "CM-0600-90", "name": "M1", "source": "part" }));
     c.ok("edit_operation", json!({ "name": "M1", "params": {
         "axis_mode": mode, "max_tilt_deg": 45.0, "bottom_z": 1.0,
+        // Typed feeds: a new spindle speed then moves no number of the path.
+        "feed": 500.0, "plunge_feed": 125.0,
     } }));
     let made = c.ok("generate", json!({ "name": "M1" }));
     (c, dir, made)

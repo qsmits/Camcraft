@@ -185,6 +185,7 @@ mod tests {
     fn only_a_tabbed_contour_beside_an_item_takes_the_8472_salt() {
         let case = |kind: OpType, tabs: u32, item: bool| {
             let mut op = Operation {
+                origins: Default::default(),
                 tool: "EM".into(),
                 src: SrcRef::Entity("part".into()),
                 params: seed_params(kind.ordinal()),
@@ -236,7 +237,7 @@ mod tests {
                 coolant: Default::default(),
                 after: Default::default(),
                 suppressed: false,
-                spindle_rpm: None,
+                spindle_rpm: None, origins: Default::default(),
             };
             if let OpParams::Contour { links, .. } | OpParams::Pocket { links, .. } = &mut op.params {
                 links.approach.lead_height = height;

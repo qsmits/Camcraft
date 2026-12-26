@@ -52,7 +52,7 @@ fn op_for(tool: &str, params: OpParams) -> Operation {
         setup: None,
         area: Default::default(),
         coolant: Default::default(),
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
         after: Default::default(),
         suppressed: false,
     }

@@ -7,7 +7,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::operation::{self, OpParams, SrcRef};
+use crate::operation::{self, OpParams, SrcRef, numbers};
 use crate::schema::Operation;
 
 pub(super) use super::spindle_gate::validate_spindle_rpm;
@@ -21,8 +21,8 @@ use super::gates::{
 /// path stays on screen, visibly marked as not matching its definition.
 pub struct EditOperationParams {
     name: String,
-    prev: Operation,
-    next: Operation,
+    pub(super) prev: Operation,
+    pub(super) next: Operation,
     review: crate::commands::turn_places::Review,
 }
 
@@ -74,8 +74,8 @@ impl EditOperationParams {
     }
 
     /// Change only the per-operation spindle speed override (#5172): one
-    /// undo unit. Changing RPM shapes the post's S word and machine/power
-    /// checks without changing the cut geometry, so the stamp survives.
+    /// undo unit. A feed that nobody typed follows the speed. Where none
+    /// moves, the cut stays the same and the stamp survives.
     pub fn with_spindle_rpm(
         world: &World,
         name: &str,
@@ -85,7 +85,7 @@ impl EditOperationParams {
         if let Some(rpm) = spindle_rpm {
             validate_spindle_rpm(world, &prev.tool, &prev.params, rpm)?;
         }
-        let next = Operation { spindle_rpm, ..prev.clone() };
+        let next = numbers::after_edit(world, &prev, Operation { spindle_rpm, ..prev.clone() });
         Ok(EditOperationParams { name: name.to_string(), review: Default::default(), prev, next })
     }
 
@@ -278,13 +278,9 @@ impl EditOperationParams {
                 prev.spindle_rpm
             }
         };
-        let next = Operation {
-            params,
-            stamp: None,
-            area,
-            spindle_rpm,
-            ..prev.clone()
-        };
+        // What an edit changes was typed (`by_tool`: or is the tool's).
+        let origins = prev.origins.clone().edited(&prev.params, &params);
+        let next = numbers::after_edit(world, &prev, Operation { params, stamp: None, area, spindle_rpm, origins, ..prev.clone() });
         let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next);
         Ok(EditOperationParams { name: name.to_string(), prev, next, review })
     }
@@ -390,7 +386,8 @@ impl ChangeOperationKind {
             operation::AreaControls::default()
         };
         super::spindle_gate::kept_override_gate(world, &prev, &params)?;
-        let next = Operation { params, stamp: None, area, ..prev.clone() };
+        let origins = prev.origins.clone().retyped(&prev.params, &params);
+        let next = numbers::after_edit(world, &prev, Operation { params, stamp: None, area, origins, ..prev.clone() });
         Ok(ChangeOperationKind { name: name.to_string(), prev, next })
     }
 }

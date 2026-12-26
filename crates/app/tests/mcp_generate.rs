@@ -56,7 +56,7 @@ fn three_faces() -> Client {
 #[test]
 fn unnamed_generate_rechecks_downstream_freshness_in_program_order() {
     let mut c = three_faces();
-    c.ok("edit_operation", json!({ "name": "First", "params": { "stepover": 2.0 } }));
+    c.ok("edit_operation", json!({ "name": "First", "params": { "stepover": 1.5 } }));
     assert_eq!(c.statuses(), ["stale", "ok", "ok"], "downstream paths initially stay current");
     let generated = c.ok("generate", json!({}));
     assert_eq!(c.statuses(), ["ok", "ok", "ok"], "one call must leave every operation current: {generated}");
@@ -72,7 +72,7 @@ fn named_generate_always_regenerates_only_the_named_operation() {
     let generated = c.ok("generate", json!({ "name": "First" }));
     assert_eq!(generated["generated"].as_array().expect("generated").len(), 1);
     assert_eq!(generated["generated"][0]["key"], json!("First"));
-    c.ok("edit_operation", json!({ "name": "First", "params": { "stepover": 2.0 } }));
+    c.ok("edit_operation", json!({ "name": "First", "params": { "stepover": 1.5 } }));
     c.ok("generate", json!({ "name": "First" }));
     assert_eq!(c.statuses(), ["ok", "stale", "stale"]);
 }

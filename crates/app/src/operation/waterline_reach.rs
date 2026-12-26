@@ -88,20 +88,22 @@ fn most_of(tool: &Tool, how: PocketStrategy, step: f64, pocket: bool, rest: bool
 }
 
 /// #8798: clamps a newly seeded stepover to the reach limit of `tool` for
-/// 3D Pocket, Rotary Offset and Multi-Axis Rough, so a small ball or narrow
-/// tool is not refused before the user changes a value. Larger tools and
+/// 3D Pocket, Rotary Offset and Multi-Axis Rough, and of the 2D Pocket
+/// (#8540), so a ball, a bull nose or a body with a lead angle is not refused
+/// before the user changes a value. Larger tools and
 /// unusable tool diameters stay unchanged.
 pub(super) fn seed_stepover_for_tool(params: &mut OpParams, tool: &Tool) {
-    let (how, stepover) = match params {
+    let (how, stepover, pocket, rest) = match params {
         OpParams::Pocket3D { strategy, stepover, .. }
         | OpParams::RotaryOffset { strategy, stepover, .. }
-        | OpParams::MultiAxisRough { strategy, stepover, .. } => (*strategy, stepover),
+        | OpParams::MultiAxisRough { strategy, stepover, .. } => (*strategy, stepover, false, false),
+        OpParams::Pocket { strategy, stepover, rest, .. } => (*strategy, stepover, true, rest.is_some()),
         _ => return,
     };
     if !(tool.diameter.is_finite() && tool.diameter > 0.0) {
         return;
     }
-    let Some((bound, _)) = most_of(tool, how, *stepover, false, false) else {
+    let Some((bound, _)) = most_of(tool, how, *stepover, pocket, rest) else {
         return;
     };
     if bound.is_finite() && bound > 0.0 && *stepover > bound {

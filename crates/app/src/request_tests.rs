@@ -254,6 +254,7 @@ fn probe_3_refused_undo_returns_err_and_keeps_stack_and_revision() {
     let mut s = seeded_session();
     let op_e = crate::model::spawn(s.world(), "LegacyFace");
     op_e.entity_view(s.world()).set(Operation {
+        origins: Default::default(),
         tool: "EM-1000-4FL".into(),
         src: SrcRef::Stock,
         params: OpParams::Face {

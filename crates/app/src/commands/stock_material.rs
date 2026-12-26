@@ -14,9 +14,10 @@
 
 use flecs_ecs::prelude::World;
 
+use crate::commands::operation::{follow_material, said};
 use crate::commands::{Command, CommandError, EditOperationParams};
-use crate::cutting_rows;
 use crate::model;
+use crate::operation::numbers::Cut;
 use crate::setup;
 use crate::stock_material;
 use crate::tools::WorkMaterial;
@@ -27,6 +28,7 @@ pub struct SetStockMaterial {
     prev: Option<WorkMaterial>,
     next: Option<WorkMaterial>,
     ops: Vec<EditOperationParams>,
+    kept: Vec<(String, String)>,
 }
 
 impl SetStockMaterial {
@@ -43,7 +45,7 @@ impl SetStockMaterial {
             return Err(CommandError::Invalid(format!("'{stock_name}' already states that workpiece material")));
         }
         let material = next.or_else(|| crate::cutting::material_of(world));
-        let mut ops = Vec::new();
+        let (mut ops, mut kept) = (Vec::new(), Vec::new());
         for (name, e) in model::named_entities(world) {
             let Some(op) = model::operation_of(world, &e) else { continue };
             // #8143: keyed on the stock entity, so setups that share a stock all follow it.
@@ -54,17 +56,30 @@ impl SetStockMaterial {
                 continue;
             };
             let prev_in_force = stock_material::in_force(world, op.setup.as_deref());
-            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material, crate::cutting::material_of(world)) {
-                ops.push(EditOperationParams::new(world, &name, params)?);
-            }
+            let cut = Cut::of(world, op.setup.as_deref(), &op.tool, &tool);
+            let (edit, line) = follow_material(world, &name, &op, &Cut { material: prev_in_force, ..cut }, &Cut { material, ..cut })?;
+            ops.extend(edit);
+            kept.extend(line);
         }
-        Ok(Self { stock_name, prev, next, ops })
+        Ok(Self { stock_name, prev, next, ops, kept })
     }
 
     /// How many operations the material's rows re-seeded.
     #[must_use]
     pub fn seeded(&self) -> usize {
-        self.ops.len()
+        self.ops.iter().filter(|o| o.moves_a_number()).count()
+    }
+
+    /// What it did with the operations' numbers, for the status line.
+    #[must_use]
+    pub fn said(&self) -> String {
+        said(&(if self.seeded() == 0 { String::new() } else { format!("{} operation(s)", self.seeded()) }), &self.kept)
+    }
+
+    /// Each operation that kept a number, and the words on it.
+    #[must_use]
+    pub fn kept(&self) -> &[(String, String)] {
+        &self.kept
     }
 
     /// The stock entity the material was stated on.

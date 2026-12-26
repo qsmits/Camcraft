@@ -47,7 +47,7 @@ fn circular(start: Pick, exit: Pick, vault: bool) -> camcraft_app::schema::Opera
         tool: MILL.into(),
         src: camcraft_app::operation::SrcRef::Entity("block".into()),
         params,
-        stamp: None,
+        origins: Default::default(), stamp: None,
         setup: None,
         area: Default::default(),
         coolant: Default::default(),

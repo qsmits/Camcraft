@@ -50,9 +50,8 @@ fn q01_plate_case_posts_each_operation_for_its_reason() {
         "face, pocket, contour, spot, peck, tap drill, tap, chamfer - in this order"
     );
     assert!(nc.lines().any(|l| l.starts_with("G21 ")), "the Tormach post states millimetres");
-    // The contour keeps its default lead (#3019) and the spot keeps its
-    // default depth into the 5 mm pilot (#3020): the script holds no workaround.
-    assert!(!script.contains("lead"), "the Outside contour must use the default lead");
+    // Keep the 8 mm straight lead that exercised #3019. New operations
+    // now start with a tool-sized arc (#6367), unlike this saved case.
     assert!(!script.contains("lead: \"none\""), "no lead workaround (#3019)");
 
     // Face: one level, 1 mm off the 13 mm stock down to the part top.
@@ -80,6 +79,11 @@ fn q01_plate_case_posts_each_operation_for_its_reason() {
     // Contour: 3 mm levels through the 13 mm stock to its bottom (Z-13), the
     // level Z-12 is the tab top, and the tabs are ridden at Z-11.95.
     let outside = q01_cuts(&nc, "Outside");
+    assert_eq!(
+        outside.get(..2),
+        Some(["G1 X128 Y38.192 Z-4 F300", "G1 X128 Y30.192 Z-4 F1200"].as_slice()),
+        "the first plunge is followed by the full 8 mm straight lead (#3019)"
+    );
     let mut levels: Vec<f64> = Vec::new();
     for z in outside.iter().filter_map(|l| word(l, 'Z')) {
         if !levels.contains(&z) {

@@ -34,6 +34,9 @@ pub(crate) use esc::NextEsc;
 use esc::Discarded;
 #[path = "op_draft_names.rs"]
 mod names;
+#[path = "op_draft_tool.rs"]
+mod tool;
+pub use tool::Kept;
 #[path = "op_draft_hold.rs"]
 mod hold;
 pub(crate) use hold::{leaves_the_caret, needs_the_page};
@@ -84,7 +87,10 @@ impl Fields {
             params: (tool.is_some() || self.params != from.params).then(|| self.params.clone()),
             area: (self.area != from.area).then(|| self.area.clone()),
             coolant: (self.coolant != from.coolant).then_some(self.coolant),
-            spindle_rpm: (self.spindle_rpm != from.spindle_rpm).then_some(self.spindle_rpm),
+            // As the params: the link part calculates a speed for the new tool,
+            // and the page's number (also the old one, typed again) goes over it.
+            spindle_rpm: (tool.is_some() || self.spindle_rpm != from.spindle_rpm).then_some(self.spindle_rpm),
+            origins: None,
             tool,
         }
     }
@@ -139,6 +145,10 @@ pub(crate) struct PageState {
     /// What takes the next Esc in place of the page, as the last frame saw it:
     /// "closes the open window first".
     pub esc_above: Option<&'static str>,
+    /// What each operation kept at the last change of a material.
+    pub material_words: Vec<tool::MaterialWords>,
+    /// What the machine held of the tool's feeds, for the page that it was read for.
+    pub(crate) held_feed: Option<tool::HeldFeed>,
 }
 
 fn op_of(state: &State, name: &str) -> Option<Operation> {
@@ -163,31 +173,15 @@ impl State {
         model::find_by_name(&self.world, name).map_or_else(|| name.to_owned(), |e| model::operation_label(&self.world, name, &e))
     }
 
-    /// Another tool on the open page. The page shows what the document will
-    /// have: the tool's own feeds, and no speed for a tool that does not spin
-    /// (`EditOperationLinks` seeds the same).
-    pub(crate) fn put_tool_in_draft(&mut self, tool: &str) {
-        self.op_ui.tool = tool.to_owned();
-        let Some(t) = model::find_by_name(&self.world, tool).and_then(|e| model::tool_of(&self.world, &e)) else { return };
-        if !camcraft_app::posting::spins_spindle(t.kind) {
-            self.op_ui.spindle_rpm = None;
-        }
-        let setup = op_of(self, &self.op_ui.name).and_then(|op| op.setup);
-        let material = camcraft_app::stock_material::in_force(&self.world, setup.as_deref());
-        let document = camcraft_app::cutting::material_of(&self.world);
-        if let Some(params) = camcraft_app::cutting_rows::retargeted_params(&self.op_ui.params, &t, material, document) {
-            self.op_ui.params = params;
-        }
-    }
-
     /// The open page's draft as an operation, for the rows that read one;
     /// `op` itself on another page.
     pub(crate) fn drafted_operation(&self, name: &str, op: Operation) -> Operation {
         if self.op_ui.name != name {
             return op;
         }
+        let origins = tool::origins_of(&self.op_ui, &op);
         let Fields { tool, src, params, area, coolant, spindle_rpm } = Fields::of_draft(&self.op_ui);
-        Operation { tool, src, params, area, coolant, spindle_rpm, ..op }
+        Operation { tool, src, params, area, coolant, spindle_rpm, origins, ..op }
     }
 
     /// The document changed under the draft: the edits stay, and each field
@@ -203,10 +197,13 @@ impl State {
         if same && !edited && self.op_ui.base.is_some() && self.has_page_edits_over(&now) {
             *self.status = format!("the edits of {} are dropped: its kind changed", self.op_label(name));
         }
+        let followed = self.op_ui.followed.take();
         self.op_ui = OpUi::from_op(name, op);
         self.op_ui.picks = armed;
         if let Some(kept) = kept {
             self.op_ui.take_fields(kept);
+            self.op_ui.followed = followed;
+            self.follow_in_draft();
         }
         // A start or exit pick writes into the draft only, so it goes on while
         // the draft does.
@@ -250,7 +247,8 @@ impl State {
         let (now, mine) = (Fields::of(&op), Fields::of_draft(draft));
         let base = draft.base.as_deref()?;
         let target = if *base == now { mine } else { merge::onto(base, &mine, &now)? };
-        let edit = target.edit_of(&now);
+        let mut edit = target.edit_of(&now);
+        edit.origins = draft.followed.is_some().then(|| tool::origins_of(draft, &op)).filter(|_| !edit.is_empty());
         (!edit.is_empty()).then(|| (edit, names::changed(&now, &target).len().max(1)))
     }
 
@@ -307,7 +305,7 @@ impl State {
                 let mine = Fields::of_draft(&self.op_ui);
                 self.op_ui.take_fields(merge::landed(self.op_ui.base.as_deref(), &before, edit, &mine, &now));
             }
-            self.op_ui.base = Some(Box::new(now));
+            (self.op_ui.base, self.op_ui.followed) = (Some(Box::new(now)), None);
         }
         let line = self.applied_line(name, n, edit);
         self.op_page.note = Some(line.clone());

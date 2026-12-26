@@ -190,6 +190,7 @@ fn only_ladder_kinds_with_adaptive_load_below_half_or_feed_optimization_move() {
     let (world, _) = world();
     let digest = |params: OpParams| {
         let op = Operation {
+            origins: Default::default(),
             tool: TOOL.into(),
             src: SrcRef::Entity("part".into()),
             params,

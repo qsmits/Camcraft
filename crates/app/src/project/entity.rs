@@ -432,21 +432,21 @@ pub struct OperationDto {
     pub area: AreaDto,
     /// The op's coolant (#112), `off` / `flood` / `mist` /
     /// `through-tool`. Absent reads flood - every earlier file's post -
-    /// and flood writes no key, so older files round-trip byte for byte
-    /// with no version bump (the `area` precedent).
+    /// and flood writes no key: no version bump (the `area` precedent).
     #[serde(default, skip_serializing_if = "crate::operation::CoolantMode::is_default")]
     pub coolant: crate::operation::CoolantMode,
-    /// The op's after-action (#110), `optional-stop` / `program-stop` /
-    /// `go-home`; absent reads none (carry on), the coolant's law.
+    /// The op's after-action (#110); absent reads none, the coolant's law.
     #[serde(default, skip_serializing_if = "crate::operation::AfterOperation::is_default")]
     pub after: crate::operation::AfterOperation,
     /// Left out of the posted program (#110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
-    /// Optional per-operation spindle speed override in rpm (#5172);
-    /// absent uses the tool's rpm (byte-identical to earlier saves).
+    /// The operation's own spindle speed (#5172); absent: the tool's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spindle_rpm: Option<f64>,
+    /// Which numbers were typed; absent: not remembered (no output moves: no version bump).
+    #[serde(default, skip_serializing_if = "crate::operation::origins::NumberOrigins::is_empty")]
+    pub origins: crate::operation::origins::NumberOrigins,
     /// Why the last generation failed (#4480); absent - no record, so no
     /// version bump (the `area` precedent).
     #[serde(default, skip_serializing_if = "Option::is_none")]

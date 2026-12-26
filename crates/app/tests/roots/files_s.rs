@@ -168,6 +168,8 @@ mod f0_solid_law;
 mod f0_spot_drill_mouth;
 #[path = "../spot_drill_verify.rs"]
 mod f0_spot_drill_verify;
+#[path = "../start_steps.rs"]
+mod f0_start_steps;
 #[path = "../stale_rapid_law.rs"]
 mod f0_stale_rapid_law;
 #[path = "../start_exit_shared.rs"]
@@ -212,6 +214,8 @@ mod f0_stock_play_cost_bench;
 mod f0_stock_play_picture;
 #[path = "../stock_play_stop.rs"]
 mod f0_stock_play_stop;
+#[path = "../stock_material_reseed.rs"]
+mod f0_stock_material_reseed;
 #[path = "../stock_material_in_force.rs"]
 mod f0_stock_material_in_force;
 #[path = "../stock_shape_stream.rs"]

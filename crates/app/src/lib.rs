@@ -26,6 +26,8 @@ pub mod cutting_rows;
 pub mod cutting_limits;
 // #891: turning cutting data - CSS ops, working diameter, the suggestion.
 pub mod cutting_hole;
+pub mod tool_change; // Vc and feed per tooth stay (owner, 23 Dec)
+pub(crate) mod plunge_feed;
 pub mod cutting_turn;
 pub mod smoothing;
 pub use camcraft_motion::drilling;

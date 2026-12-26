@@ -55,7 +55,7 @@ mod tests {
             coolant: Default::default(),
             after: Default::default(),
             suppressed: false,
-            spindle_rpm: None,
+            spindle_rpm: None, origins: Default::default(),
         };
         State(op, OperationMeta { needs_review: notes.iter().map(|n| (*n).to_owned()).collect(), ..Default::default() })
     }

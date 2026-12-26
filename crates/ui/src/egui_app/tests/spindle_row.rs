@@ -5,6 +5,9 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
 use super::*;
 
+#[path = "spindle_row_kept.rs"]
+mod kept;
+
 #[test]
 fn the_feeds_tab_offers_the_spindle_speed_and_its_unit_switch() {
     let mut harness = shell_harness();

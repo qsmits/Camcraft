@@ -288,7 +288,7 @@ fn a_saved_face_of_the_old_default_keeps_its_numbers_and_its_path() {
     add(&world, &mut h, "Face1", SrcRef::Stock, old.clone());
     let before = generate(&world, &mut h, "Face1").path.moves;
     let text = project::save_text(&world).expect("save");
-    assert!(!text.contains("\"stepdown\""), "the file states no stepdown, as an old file");
+    assert!(!text.contains("\"stepdown\":"), "the file states no stepdown, as an old file");
     let opened = new_world();
     let file = std::env::temp_dir().join(format!("camcraft-7910-old-{}.camproj", std::process::id()));
     std::fs::write(&file, &text).expect("write");

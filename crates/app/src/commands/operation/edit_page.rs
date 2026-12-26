@@ -27,6 +27,9 @@ pub struct PageEdit {
     pub coolant: Option<CoolantMode>,
     /// `Some(None)` takes the operation's own speed away.
     pub spindle_rpm: Option<Option<f64>>,
+    /// Which numbers of `params` were typed, where the page knows it better
+    /// than the document (another tool on the page, then a number).
+    pub origins: Option<crate::operation::origins::NumberOrigins>,
 }
 
 impl PageEdit {
@@ -99,6 +102,7 @@ impl EditOperationPage {
         }
         model::find_by_name(world, name)
             .and_then(|e| model::operation_of(world, &e))
+            .map(|op| Operation { origins: edit.origins.clone().unwrap_or_else(|| op.origins.clone()), ..op })
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))
     }
 

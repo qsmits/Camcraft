@@ -14,7 +14,7 @@ use serde_json::Value;
 use super::fields::split_spindle_rpm;
 use crate::commands::{CommandError, CreateOperation, EditOperationParams};
 use crate::model;
-use crate::operation::{OpParams, SrcRef};
+use crate::operation::{OpParams, SrcRef, numbers, origins};
 
 /// Does the patch name an entry (#3863)?
 fn names_entry(patch: &Value) -> bool {
@@ -60,8 +60,13 @@ impl CreateOperation {
             return Self::with_named_entry(world, name, tool, src, seed, false);
         };
         let (rpm, rest) = split_spindle_rpm(patch).map_err(CommandError::Needs)?;
+        // The feeds of the tool, at the speed that the patch states.
+        let its = rpm.flatten().zip(model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)));
+        let seed = its.map_or_else(|| seed.clone(), |(rpm, t)| numbers::own(&seed, Some(rpm), &numbers::Cut::of(world, crate::setup::active(world).as_deref(), tool, &t)));
         let params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
-        Self::with_spindle_rpm(world, name, tool, src, params, rpm.flatten(), names_entry(&rest))
+        let mut cmd = Self::with_spindle_rpm(world, name, tool, src, params, rpm.flatten(), names_entry(&rest))?;
+        cmd.operation.origins.name(&rest);
+        Ok(cmd)
     }
 }
 
@@ -85,9 +90,15 @@ impl EditOperationParams {
             return Self::with_spindle_rpm(world, key, next_rpm);
         }
         let next = read_patch(&op.params, &rest, tool_diameter(world, &op.tool))?;
-        match rpm {
+        let stated = next.clone();
+        let mut cmd = match rpm {
             Some(next_rpm) => Self::with_params_and_spindle_rpm(world, key, next, next_rpm, names_entry(&rest)),
             None => Self::with_named_entry(world, key, next, names_entry(&rest)),
+        }?;
+        // A named number stands as stated, also where it has the value of before.
+        for n in cmd.next.origins.name(&rest) {
+            origins::put(&mut cmd.next.params, n, &stated);
         }
+        Ok(cmd)
     }
 }

@@ -209,7 +209,7 @@ fn tabbed(tag: &str, circle: bool, guard: bool) -> camcraft_app::cl::Toolpath {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
     };
     if guard {
         use camcraft_app::geometry::{Point3, cube};

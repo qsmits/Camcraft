@@ -91,13 +91,14 @@ pub(super) fn block(p: Part) -> Vec<Triangle> {
     f
 }
 
-/// The seeded Circular on the tool, with a fixed clearance plane, then the edit of the job.
+/// The seeded Circular on the tool, with a fixed clearance plane, stepover 3 and stepdown 5, then the edit of the job.
 pub(super) fn params(world: &World, f: &Fix) -> OpParams {
     let mut p = operation::seed_params(OpType::Circular.ordinal());
     let e = model::find_by_name(world, f.tool).expect("tool entity");
     operation::seed_for_tool(world, &mut p, &model::tool_of(world, &e).expect("tool"));
-    if let OpParams::Circular { clearance_z, .. } = &mut p {
-        *clearance_z = Height::fixed(CLEAR);
+    if let OpParams::Circular { clearance_z, stepover, stepdown, .. } = &mut p {
+        // The levels and the rings of these jobs, the same with each tool.
+        (*clearance_z, *stepover, *stepdown) = (Height::fixed(CLEAR), 3.0, 5.0);
     }
     (f.edit)(&mut p);
     p

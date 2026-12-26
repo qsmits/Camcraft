@@ -226,6 +226,10 @@ pub struct OpUi {
     /// The coolant and the operation's own spindle speed ride the same Apply.
     pub coolant: operation::CoolantMode,
     pub spindle_rpm: Option<f64>,
+    /// What the last tool change on the page kept (owner, 23 Dec).
+    pub kept: Option<crate::op_draft::Kept>,
+    /// The numbers as that tool change left them, and which were typed.
+    pub followed: Option<Box<(OpParams, camcraft_app::operation::origins::NumberOrigins)>>,
     /// The operation as the draft last read it: what differs from it is an
     /// edit of the user (`op_draft`).
     pub base: Option<Box<crate::op_draft::Fields>>,
@@ -248,6 +252,8 @@ impl Default for OpUi {
             area: AreaControls::default(),
             coolant: Default::default(),
             spindle_rpm: None,
+            kept: None,
+            followed: None,
             base: None,
             entity: None,
             start_exit_pick: None,
@@ -288,6 +294,8 @@ impl OpUi {
             area: op.area.clone(),
             coolant: op.coolant,
             spindle_rpm: op.spindle_rpm,
+            kept: None,
+            followed: None,
             base: Some(Box::new(crate::op_draft::Fields::of(op))),
             entity: None,
             start_exit_pick: None,

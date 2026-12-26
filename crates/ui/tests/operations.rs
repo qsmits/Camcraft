@@ -370,7 +370,8 @@ fn retargeting_a_tool_and_bad_params() {
         src: None,
     });
     state.drain_actions();
-    assert_eq!(state.status, "links updated for Face1");
+    // The feed was stated when Face1 was made: the line says what became of it.
+    assert_eq!(state.status, "Face1: F1800 of EM-0600-4FL taken, not raised to F1900 (0.050 mm/tooth)");
     assert_eq!(status(&state, "Face1"), OpStatus::Stale);
     state.pending.push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
@@ -378,7 +379,8 @@ fn retargeting_a_tool_and_bad_params() {
     assert_eq!(state.op_ui.tool, "EM-0600-4FL", "the draft follows the world");
 
     // Degenerate parameters are refused at construction: status explains,
-    // and the operation keeps its exact previous values and stamp.
+    // and the operation keeps the numbers that the new tool brought (#8143).
+    let before = stored_params(&state, "Face1");
     let junk = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 0.0,
@@ -391,13 +393,10 @@ fn retargeting_a_tool_and_bad_params() {
         climb: true,
         picks: Default::default(),
     };
-    state.pending.push_back(CommandKind::EditOperationParams {
-        name: "Face1".into(),
-        params: junk,
-    });
+    state.pending.push_back(CommandKind::EditOperationParams { name: "Face1".into(), params: junk });
     state.drain_actions();
     assert!(state.status.starts_with("parameters not updated"), "{:?}", state.status);
-    assert_eq!(stored_params(&state, "Face1"), face_params(), "world unchanged");
+    assert_eq!(stored_params(&state, "Face1"), before, "world unchanged");
 }
 
 #[test]

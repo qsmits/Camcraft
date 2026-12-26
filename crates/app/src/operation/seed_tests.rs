@@ -68,7 +68,8 @@ fn a_tool_radius_under_the_snap_takes_the_tool_radius() {
 
 fn stepover_of(p: &OpParams) -> Option<f64> {
     match p {
-        OpParams::Pocket3D { stepover, .. }
+        OpParams::Pocket { stepover, .. }
+        | OpParams::Pocket3D { stepover, .. }
         | OpParams::RotaryOffset { stepover, .. }
         | OpParams::MultiAxisRough { stepover, .. } => Some(*stepover),
         _ => None,
@@ -108,23 +109,64 @@ fn seeded_stepover_is_never_refused_for_any_accepted_catalog_tool() {
     }
     assert!(failures.is_empty(), "seeded stepover refused:\n{}", failures.join("\n"));
 
-    // Larger tools keep the 3.0 mm default stepover unchanged; small balls
-    // clamp to their row limit (1.8 mm for 3 mm, 1.905 mm for 1/8 in).
+    // Half the diameter, which is under the row limit of a small ball (1.8 mm
+    // for 3 mm, 1.905 mm for 1/8 in).
     for (kind, name, want) in [
         (OpType::Pocket3D, "EM-0600-4FL", 3.0),
         (OpType::Pocket3D, "BN-0600", 3.0),
         (OpType::RotaryOffset, "BN-0600", 3.0),
         (OpType::MultiAxisRough, "BN-0600", 3.0),
-        (OpType::Pocket3D, "Router ball nose 3 mm", 1.8),
-        (OpType::RotaryOffset, "Router ball nose 3 mm", 1.8),
-        (OpType::MultiAxisRough, "Router ball nose 3 mm", 1.8),
-        (OpType::Pocket3D, "Router ball nose 1/8 in", 1.905),
-        (OpType::RotaryOffset, "Router ball nose 1/8 in", 1.905),
-        (OpType::MultiAxisRough, "Router ball nose 1/8 in", 1.905),
+        (OpType::Pocket3D, "Router ball nose 3 mm", 1.5),
+        (OpType::RotaryOffset, "Router ball nose 3 mm", 1.5),
+        (OpType::MultiAxisRough, "Router ball nose 3 mm", 1.5),
+        (OpType::Pocket3D, "Router ball nose 1/8 in", 1.588),
+        (OpType::RotaryOffset, "Router ball nose 1/8 in", 1.588),
+        (OpType::MultiAxisRough, "Router ball nose 1/8 in", 1.588),
     ] {
         let tool = tools.iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
         let mut params = seed_params(kind.ordinal());
         seed_for_tool(&world, &mut params, tool);
         assert_eq!(stepover_of(&params), Some(want), "{kind:?} + {name} stepover");
+    }
+}
+
+/// The tool's own numbers never go over what its tip clears (#8540, #8798):
+/// a new 2D or 3D Pocket generates with each catalog tool of its kinds, and
+/// with a ball, a bull nose and a body with a lead angle.
+#[test]
+fn the_numbers_of_the_tool_stay_inside_the_reach_of_its_tip() {
+    let world = crate::world::new_world();
+    let tools = catalog();
+    let of = |name: &str| tools.iter().find(|(n, _)| *n == name).map(|(_, t)| t.clone()).expect("catalog tool");
+    let mut bull = of("EM-0600-4FL");
+    (bull.kind, bull.corner_r) = (crate::tools::ToolKind::BullNose, 1.5);
+    let mut lead = bull.clone();
+    lead.diameter = 42.0;
+    let facts = camcraft_tools::milling_cutter::IndexableFacts {
+        nominal_diameter: 30.0,
+        max_diameter: 42.0,
+        diameter_basis: camcraft_tools::milling_cutter::DiameterBasis::Max,
+        lead_angle_deg: Some(45.0),
+        apmx: 6.0,
+        max_ramp_angle_deg: None,
+        insert_grade: None,
+        body_material: None,
+        occupied_seats: 3,
+        engaged_edges_per_insert: 1,
+    };
+    lead.corner_r = 12.0;
+    lead.indexable = Some(facts);
+    let mut all: Vec<(String, crate::tools::Tool)> = tools.iter().map(|(n, t)| ((*n).to_owned(), t.clone())).collect();
+    all.extend([("a bull nose".to_owned(), bull), ("a lead angle".to_owned(), lead)]);
+    for kind in [OpType::Pocket, OpType::Pocket3D] {
+        for (name, tool) in all.iter().filter(|(_, t)| KindInfo::ALL[kind.ordinal()].tool_kinds.contains(&t.kind)) {
+            let mut params = seed_params(kind.ordinal());
+            seed_for_tool(&world, &mut params, tool);
+            let step = stepover_of(&params).expect("a stepover");
+            assert!(step > 0.0 && step <= 0.5 * tool.diameter + 1e-3, "{kind:?} + {name}: {step}");
+            if let Err(why) = super::super::waterline_reach::check(tool, &params) {
+                panic!("{kind:?} + {name}: {why}");
+            }
+        }
     }
 }

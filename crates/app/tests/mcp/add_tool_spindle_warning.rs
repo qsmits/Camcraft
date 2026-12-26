@@ -31,10 +31,10 @@ fn add_tool_holds_a_catalog_speed_to_the_mounted_machine_and_says_so() {
     let mut c = Client::new();
     c.ok("load_machine", json!({ "builtin": MACHINE }));
     let added = c.ok("add_tool", json!({ "catalog": "EM-0300-2FL" }));
-    // The catalog row runs 15000 rpm at 900 mm/min: 10000 rpm keeps the chip load at 600.
+    // The catalog row runs 15000 rpm at 750 mm/min: 10000 rpm keeps the chip load at 500.
     assert_eq!(
         added["clamp"],
-        json!(format!("EM-0300-2FL: catalog speed 15000 rpm held to the {MACHINE}'s 10000; feed 900 -> 600 mm/min (chip load kept)")),
+        json!(format!("EM-0300-2FL: catalog speed 15000 rpm held to the {MACHINE}'s 10000; feed 750 -> 500 mm/min (chip load kept)")),
         "{added}"
     );
     assert_eq!(added["warning"], Value::Null, "the post is not held for it: {added}");

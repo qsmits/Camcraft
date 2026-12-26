@@ -5,7 +5,7 @@
 //! the cutting edge, silently.
 //!
 //! Gate map: covers app::operation::feed_rating (the seed and the post
-//! clause), app::cutting_rows (seed_feed_for_tool, retargeted_params),
+//! clause), app::cutting_rows (seed_feed_for_tool), app::operation::origins,
 //! app::commands::operation (EditOperationLinks), app::posting
 //! (verification_report), app::mcp::edit (add_operation, set_tool) and the
 //! project file round trip of a hand-set feed.
@@ -250,9 +250,17 @@ fn setting_a_new_tool_takes_its_feed_and_undo_restores_the_old_one() {
     let dir = temp_dir("retarget");
     let mut c = setup(&dir);
     c.ok("add_tool", json!({ "catalog": "DR-0300" }));
-    c.ok("edit_operation", json!({ "name": "D", "params": { "feed": 90.0, "plunge_feed": 80.0 } }));
+    let before = c.feeds("D");
     c.ok("set_tool", json!({ "operation": "D", "tool": "DR-0300" }));
     assert_eq!(c.feeds("D"), (420.0, 420.0), "the drill takes DR-0300's 420 mm/min in the same step");
+    c.ok("undo", json!({}));
+    assert_eq!(c.feeds("D"), before);
+    // A typed feed keeps its feed per revolution. The Ø3 drill turns 1.6
+    // times as fast as the Ø6.
+    c.ok("edit_operation", json!({ "name": "D", "params": { "feed": 90.0, "plunge_feed": 80.0 } }));
+    let out = c.ok("set_tool", json!({ "operation": "D", "tool": "DR-0300" }));
+    assert_eq!(c.feeds("D"), (144.0, 128.0), "{out}");
+    assert!(out["kept"].as_str().is_some_and(|k| k.contains("mm/rev kept: F128")), "{out}");
     c.ok("undo", json!({}));
     assert_eq!(c.feeds("D"), (90.0, 80.0), "undo restores the hand-set feeds");
     let _ = std::fs::remove_dir_all(&dir);
@@ -260,8 +268,8 @@ fn setting_a_new_tool_takes_its_feed_and_undo_restores_the_old_one() {
 
 /// #2724: DR-0600 with a cutting-data row for mild steel at its own 115
 /// mm/min, on a mild-steel document. The user lowers the running feed to
-/// 80; the row stays at 115. The Drill op at 115 was passed by the post
-/// (the row alone was the rating); the lower of the two is the rating now.
+/// 80; the row stays at 115. A Drill op with a typed 115 was passed by the
+/// post (the row alone was the rating); the lower of the two is the rating now.
 #[test]
 fn a_running_feed_lowered_below_the_material_row_is_the_rating() {
     let dir = temp_dir("running");
@@ -272,6 +280,8 @@ fn a_running_feed_lowered_below_the_material_row_is_the_rating() {
     c.ok("edit_tool", json!({ "name": "DR-0600", "patch": { "cutting_data": def["cutting_data"].clone() } }));
     c.ok("set_work_material", json!({ "material": "mild_steel" }));
     assert_eq!(c.feeds("D"), (115.0, 115.0), "the drill feeds at the steel row's 115 mm/min");
+    // Typed: a feed that nobody typed goes down with the tool.
+    c.ok("edit_operation", json!({ "name": "D", "params": { "feed": 115.0, "plunge_feed": 115.0 } }));
     c.ok("generate", json!({}));
     assert_eq!(c.ok("verify", json!({}))["ok"], json!(true), "the row feed posts while the tool runs it");
 

@@ -380,7 +380,7 @@ fn a_whole_job_over_the_tools() {
     assert_eq!(job["operations"][0]["status"], json!("never"), "undoing the first generation drops its cache: {job}");
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));
-    assert_eq!(job["operations"][0]["params"]["face"]["feed"], json!(1200.0));
+    assert_eq!(job["operations"][0]["params"]["face"]["feed"], json!(800.0));
     c.ok("redo", json!({}));
     let job = c.ok("get_job", json!({}));
     assert_eq!(job["operations"][0]["params"]["face"]["feed"], json!(1000.0));
@@ -425,7 +425,7 @@ fn bad_input_is_a_tool_error_never_a_panic() {
     c.refused("add_tool", json!({ "definition": { "kind": "end_mill" } }));
     // None of the refusals reached the History: one undo per real change.
     let job = c.ok("get_job", json!({}));
-    assert_eq!(job["operations"][0]["params"]["face"]["stepover"], json!(3.0));
+    assert_eq!(job["operations"][0]["params"]["face"]["stepover"], json!(2.0));
     for _ in 0..3 {
         c.ok("undo", json!({}));
     }

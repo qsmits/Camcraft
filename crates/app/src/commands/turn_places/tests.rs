@@ -101,6 +101,7 @@ fn a_radial_drill_needs_a_known_mouth_and_an_x_or_y_axis() {
 #[test]
 fn a_sideways_turn_of_a_drill_with_a_2d_start_is_refused_by_name() {
     let mut op = super::Operation {
+        origins: Default::default(),
         tool: "DR-0600".into(),
         src: super::SrcRef::Stock,
         params: seed_params(OpType::Drill.ordinal()),

@@ -58,7 +58,7 @@ pub(super) fn channel_state() -> State {
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
-        spindle_rpm: None,
+        spindle_rpm: None, origins: Default::default(),
     };
     state.history.execute(w, PasteOperation::new(w, OP, op, Vec::new()).expect("op"));
     state.history.execute(w, GenerateOperation::new(w, OP).expect("generate"));
