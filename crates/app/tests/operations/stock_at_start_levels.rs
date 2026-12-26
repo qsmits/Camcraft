@@ -398,3 +398,6 @@ fn rings_with_an_open_run_read_the_stock_over_the_joined_path() {
         assert_eq!(levels(&path), expected, "Top stays when standing stock reaches the joined path");
     }
 }
+
+#[path = "stock_at_start_read4.rs"]
+mod read4_probe;

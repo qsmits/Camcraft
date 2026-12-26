@@ -737,3 +737,13 @@ pub(super) fn region_for_job(
         section_z.take().unwrap_or(Ok(0.0)),
     )
 }
+
+// The box-only reference of the exact-cut probe (`tests/operations/stock_at_start_read4.rs`): the same job with the read along the plan off.
+impl GenJob {
+    pub fn read4_box_only(mut self) -> (bool, Self) {
+        let listed = self.tool.center_cutting
+            && super::top_stock::reads_along(&self.params, self.area_is_default, self.tool.kind);
+        self.area_is_default = false;
+        (listed, self)
+    }
+}
