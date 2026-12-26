@@ -67,6 +67,37 @@ fn grid(cell: f64, cut: impl Fn(Point2) -> bool) -> Dexel {
     d
 }
 
+/// #9281: what [`Reads::Whole`] names on the uncut block, with the solid read first as for a copy.
+fn whole(moves: Vec<Move>, mode: Mode) -> Vec<Warning> {
+    let path = Toolpath::new(moves);
+    let cx = VerifyContext { tool: &TOOL, mode, stock_top_z: 30.0, clearance_z: 50.0, gouge_tol: 0.01, z_tol: 1e-3, ..Default::default() };
+    let low = rapid_stack_suspects(&path, &cx, None, Reads::Whole);
+    let struck = rapid_stack_unproved(&path, &cx, &[block().0.facets.to_vec()], 0.0, &low, Reads::Whole);
+    let grid = grid(0.375, |_| false);
+    let mut w = Vec::new();
+    rapid_stack_hits(&path, &cx, &[], (&struck, Reads::Whole), &StandingStock { solid: None, outline: None, prior: Some(&Columns::of_grid(&grid)) }, &mut w);
+    w
+}
+
+/// A rapid straight down and the cutter on a lateral one are read, with the cuts of the path before them. A rapid straight up is not.
+#[test]
+fn the_whole_tool_is_read_on_a_rapid_down_and_on_a_lateral_one() {
+    let at = |y: f64, from: f64, to: f64| go(MoveKind::Rapid, (0.0, y, from), (0.0, y, to));
+    let cutter = |at: usize| vec![Warning::RapidInStock { at }];
+    for mode in [Mode::Boundary, Mode::Undercut] {
+        assert_eq!(whole(vec![at(0.0, 50.0, 12.0)], mode), cutter(0), "{mode:?}: the cutter goes down in the block");
+        assert_eq!(whole(vec![at(24.0, 50.0, 12.0)], mode), hit(0), "{mode:?}: only the holder is over the edge");
+        assert_eq!(whole(vec![at(30.1, 50.0, 12.0)], mode), vec![], "{mode:?}: beside the block");
+        assert_eq!(whole(vec![at(0.0, 50.0, 30.0)], mode), vec![], "{mode:?}: down to the top");
+        assert_eq!(whole(vec![at(0.0, 12.0, 50.0)], mode), vec![], "{mode:?}: up");
+        assert_eq!(whole(vec![hop(0.0, 28.0)], mode), cutter(0), "{mode:?}: a hop 2 mm under the top");
+    }
+    let peck = |low: f64| vec![go(MoveKind::Plunge, (0.0, 0.0, 31.0), (0.0, 0.0, 20.0)), at(0.0, 20.0, 31.0), at(0.0, 31.0, low)];
+    assert_eq!(whole(peck(21.0), Mode::Boundary), vec![], "back into its own hole");
+    assert_eq!(whole(peck(19.0), Mode::Boundary), cutter(2), "1 mm under its own floor");
+    assert_eq!(whole(vec![at(0.0, 50.0, 12.0)], Mode::Rotary), vec![], "another law has the rapids of a rotary path");
+}
+
 #[test]
 fn a_holder_over_the_edge_is_a_hit_and_beside_it_is_air() {
     let raw = |y: f64, z: f64| judged(vec![hop(y, z)], Mode::Boundary, true, None);
