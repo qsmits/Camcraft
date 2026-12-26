@@ -299,6 +299,30 @@ fn a_pick_stays_while_its_control_is_drawn() {
     found.none();
 }
 
+/// The picks that write into the draft of an operation: they collect while their
+/// button is on its page, and leaving it for the stock or another operation ends
+/// them by the one rule, with its line and without their highlight.
+#[test]
+fn a_pick_of_a_left_operation_says_that_it_ended() {
+    let mut found = Found::default();
+    for pick in [Collector::TiltFace, Collector::WireSync] {
+        for target in [UiTarget::Stock, op("Contour2")] {
+            let mut h = stage(pick);
+            // An edit that waits would be applied on the way out, and its line stays.
+            let name = page_of(pick).1;
+            st(&mut h).apply_operation_params(name);
+            h.run_steps(4);
+            arm(&mut h, pick, &mut found);
+            st(&mut h).hover_mesh = Some(camcraft_app::geometry::Triangle::new(Point3::ZERO, Point3::ZERO, Point3::ZERO));
+            open(&mut h, target.clone());
+            let s = &h.state().state;
+            let want = format!("The pick of {} ended: its page does not draw its button now.", pick.noun());
+            found.want(none_armed(&h) && s.hover_mesh.is_none() && s.status == want, &h, &format!("{pick:?} left for {target:?}"));
+        }
+    }
+    found.none();
+}
+
 /// Without a window: another project in the same tab, before any frame.
 #[test]
 fn no_pick_goes_into_another_document() {

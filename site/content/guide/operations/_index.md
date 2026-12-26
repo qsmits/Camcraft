@@ -66,7 +66,9 @@ The tabs are:
   their own.
 
 Edits on a page are pending until you click **Apply** or {{ <icon name="act-generate" /> }} **Generate**.
-Both are undoable with Ctrl+Z (Cmd+Z on macOS).
+**Close** and a change to another page apply them too; **Discard edits** in
+the page's more menu drops them. Applied edits are undoable with Ctrl+Z
+(Cmd+Z on macOS).
 
 Each turning kind has its own section, with its settings, defaults and
 common refusals, in [Turning operations](@/guide/operations/operations-turning.md).

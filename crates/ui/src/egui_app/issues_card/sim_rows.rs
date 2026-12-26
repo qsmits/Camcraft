@@ -167,6 +167,7 @@ mod tests {
         assert_eq!(note.len(), 1, "{note:?}");
         assert_eq!(note[0].level, Level::Note);
         assert_eq!(note[0].cause, posting::NO_PART);
+        assert!(!note[0].say.stops, "a missing part is a note, it stops no post: {note:?}");
     }
 
     /// #8772: a refusal that already quotes the sim line names the missing

@@ -35,7 +35,7 @@ impl State {
     /// to `next`: remember the old one. A click that changes nothing keeps
     /// the memory as it is.
     pub(crate) fn remember_selection_for_undo(&mut self, next: Option<&str>) {
-        if self.op_ui.name.is_empty() {
+        if self.open_operation().is_none() {
             return;
         }
         let prev = self.selection.first_name(&self.world);

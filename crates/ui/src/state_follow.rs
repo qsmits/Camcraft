@@ -3,7 +3,7 @@
 //! Each one keeps what it saw last and does nothing while that stands.
 //! Provenance: our own document law; no vendor material.
 
-use crate::state::{CommandKind, State};
+use crate::state::{CommandKind, State, UiTarget};
 
 #[path = "state_heights_follow.rs"]
 mod heights;
@@ -35,6 +35,10 @@ struct Caret {
 
 impl State {
     pub(crate) fn follow_the_document(&mut self) {
+        // No operation page draws now that would bring its draft up to date.
+        if !matches!(self.pane_target(), UiTarget::Operation(_)) {
+            self.sync_ops_ui();
+        }
         self.note_moved_zero();
         self.say_applied_edits();
         self.start_waiting_mode();

@@ -111,6 +111,27 @@ fn an_armed_click_on_an_automatic_tab_suppresses_it_in_one_undo_step_and_a_click
     assert!(st.status.contains("not applied"), "{}", st.status);
 }
 
+/// Review of #8857: a Source that is only on the page is an edit too, and the
+/// message names the way that drops the edits. Close applies them.
+#[test]
+fn a_tab_pick_waits_for_a_source_that_is_only_on_the_page() {
+    let mut st = job();
+    st.history.execute(&st.world, ImportModel::from_mesh("other", cube(Point3::new(-5.0, -5.0, 0.0), Point3::new(5.0, 5.0, 5.0))));
+    st.doc_version += 1;
+    st.sync_ops_ui();
+    let view = view(&st).expect("a sheet profile is open").expect("the tabs lie");
+    let auto = view.marks.iter().find(|m| m.auto).copied().expect("an automatic tab");
+    arm(&mut st);
+    st.op_ui.set_src(&SrcRef::Entity("other".into()));
+    let before = stored(&st);
+    let px = pixel(&st, [auto.at.x, auto.at.y, view.z]);
+    click(&mut st, px);
+    st.drain_actions();
+    assert_eq!(stored(&st), before, "{}", st.status);
+    assert!(st.status.contains("Apply them, or Discard edits in the page's menu"), "{}", st.status);
+    assert!(!st.status.contains("close the page"), "{}", st.status);
+}
+
 #[test]
 fn marks_draw_for_the_open_sheet_profile_and_hide_elsewhere() {
     let mut st = job();

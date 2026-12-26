@@ -12,6 +12,9 @@ use egui::accesskit::Role;
 use super::typed_leaves::{CONTOURS, POCKETS, open, page, pair_page, params_of, pocket_stepover, stored, type_in};
 use super::*;
 
+#[path = "typed_over_editor.rs"]
+mod over_editor;
+
 type H = Harness<'static, ShellUi>;
 
 /// Press the button `label` of the Properties card as a screen reader does.

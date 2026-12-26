@@ -28,6 +28,8 @@ mod band;
 mod bodies;
 mod groups;
 mod header;
+#[cfg(test)]
+pub(crate) use header::CHOOSE;
 pub(super) mod keys;
 mod menu;
 mod plan_b;

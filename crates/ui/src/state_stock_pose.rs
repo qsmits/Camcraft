@@ -68,12 +68,15 @@ impl State {
     /// The room between the stock and the parts, for the fields "Add sides",
     /// "Add top" and "Add bottom". The first read of a stock also picks the
     /// size mode: a box around the parts reads "Around the model", each other
-    /// stock "Fixed size". After that the mode is the user's.
+    /// stock "Fixed size". After that the mode is the user's, and so is one
+    /// field for four different sides (the page says them) until they change.
     pub(super) fn sync_stock_room(&mut self, setup: Option<&str>, stock_name: &str) {
         let sides = camcraft_app::stock_fit::sides(&self.world, setup);
         if let Some(sides) = sides {
+            let first = self.stock_ui.fit_read.as_ref().is_none_or(|(id, name)| *id != self.history.identity() || name != stock_name);
+            let moved = self.stock_ui.fit_sides[..4] != sides[..4];
             self.stock_ui.fit_sides = sides;
-            if !sides[..4].iter().all(|s| s == &sides[0]) {
+            if (first || moved) && !sides[..4].iter().all(|s| s == &sides[0]) {
                 self.stock_ui.fit_per_side = true;
             }
         } else if !self.stock_ui.fit_per_side {

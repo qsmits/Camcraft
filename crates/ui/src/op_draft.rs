@@ -230,6 +230,13 @@ impl State {
         kind == Some(ui.params.kind()) && Fields::of_draft(ui) != *base
     }
 
+    /// The page shows `op` as it is stored, in each field: a pick in the
+    /// viewport builds on the stored operation, so it waits until this holds.
+    /// A pick that is queued and has not run yet makes it false too.
+    pub(crate) fn page_is_stored(&self, op: &Operation) -> bool {
+        Fields::of_draft(&self.op_ui) == Fields::of(op)
+    }
+
     /// The draft has edits, and they are for another kind of operation.
     fn has_page_edits_over(&self, now: &Fields) -> bool {
         let mine = Fields::of_draft(&self.op_ui);

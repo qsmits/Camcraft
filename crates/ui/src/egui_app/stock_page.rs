@@ -137,6 +137,17 @@ fn shape_row(ui: &mut Ui, state: &mut State) {
     }
 }
 
+fn sides_differ(sides: &[f64; 6]) -> bool {
+    sides[..4].iter().any(|s| s != &sides[0])
+}
+
+/// The four sides of a box that shows one field for them: that field is not
+/// the room of each side.
+pub(super) fn sides_line([x0, x1, y0, y1, ..]: &[f64; 6], u: Unit) -> String {
+    let [a, b, c, d] = [x0, x1, y0, y1].map(|v| super::stock_info::shown_len(*v, u));
+    format!("The four sides differ: -X {a}, +X {b}, -Y {c}, +Y {d} {}. A number in \"Add sides\" makes them equal.", u.suffix())
+}
+
 /// The size of the chosen shape, or the source picker.
 fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
     if state.stock_ui.shape == 2 {
@@ -163,8 +174,12 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
             }
         };
         let was: Vec<u64> = fields.iter().map(|(_, v)| v.to_bits()).collect();
-        for (label, v) in &mut fields {
+        let mut first_typed = false;
+        for (k, (label, v)) in fields.iter_mut().enumerate() {
             grid_row(ui, *label, |ui| num(ui, u, v));
+            if k == 0 {
+                first_typed = numeric::take_text_commit(ui);
+            }
         }
         let changed: Vec<bool> = fields.iter().zip(was).map(|((_, v), was)| v.to_bits() != was).collect();
         let edited = changed.iter().any(|c| *c);
@@ -175,12 +190,16 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         // A number typed and entered is the user's word, also when it is the
         // number that stood there: it states a proposal, and it makes the
         // stock of a page that has none.
-        let typed = numeric::take_text_commit(ui);
-        if edited {
-            if mode == 0 && s.shape == 0 && !s.fit_per_side && sides_edited {
-                let side = s.fit_sides[0];
-                s.fit_sides[..4].fill(side);
-            }
+        let typed = numeric::take_text_commit(ui) || first_typed;
+        // Of four different sides the field shows the first: the same number,
+        // typed, is an edit of the others.
+        let folded = mode == 0 && s.shape == 0 && !s.fit_per_side;
+        let evened = folded && first_typed && sides_differ(&s.fit_sides);
+        if folded && (sides_edited || evened) {
+            let side = s.fit_sides[0];
+            s.fit_sides[..4].fill(side);
+        }
+        if edited || evened {
             s.edit = Some(if mode == 0 { StockEdit::Fit } else { StockEdit::Pose });
         } else if typed && s.edit.is_none() {
             s.edit = Some(if proposed { StockEdit::Confirm } else if mode == 0 { StockEdit::Fit } else { StockEdit::Pose });
@@ -198,6 +217,10 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         }
     }
     if mode == 0 && state.stock_ui.shape == 0 {
+        let s = &state.stock_ui;
+        if !s.fit_per_side && sides_differ(&s.fit_sides) {
+            ui.label(sides_line(&s.fit_sides, u));
+        }
         ui.checkbox(&mut state.stock_ui.fit_per_side, "Each side on its own")
             .on_hover_text("A room of its own on each side of the box"); // #198
     }

@@ -55,7 +55,7 @@ UI_STRINGS = {
     "Height (Z)": UI + "stock_page.rs",
     "X center": UI + "stock_page.rs",
     "Y center": UI + "stock_page.rs",
-    "Z bottom": UI + "stock_page.rs",
+    "Z bottom": UI + "stock_page.rs", "Position and rotation": UI + "stock_page.rs",
     "X origin": UI + "wcs_page.rs",
     "Y origin": UI + "wcs_page.rs",
     "Z origin": UI + "wcs_page.rs",

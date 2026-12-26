@@ -25,6 +25,7 @@ use camcraft_app::tools::Tool;
 use camcraft_app::verify::Warning;
 use camcraft_app::{model, posting};
 
+use super::declared_between_9140::{held, takes};
 use super::declared_gaps_9139::{ROUND, from_step, full, round};
 use super::declared_over_9073::{Doc, disc_at};
 use super::low_hop_beside_9001::{catalog_tool, drill};
@@ -107,6 +108,28 @@ fn a_holder_through_the_empty_corner_of_the_box_posts() {
 #[test]
 fn a_holder_through_a_block_declared_in_the_empty_corner_holds_the_post() {
     refused("a declared block over the corner", declaring(round(), full(100.0, 100.0, 30.0)), corner(1.0));
+}
+
+/// Setup3 takes the round through Setup2, and only Setup2 declares the block in
+/// the corner. This law reads the round and what Setup3 declares, so the hop has
+/// no finding. The hold of #9140 stops the post, also when Setup3 declares a
+/// block that does not reach the corner.
+#[test]
+fn a_corner_that_only_a_middle_setup_declares_is_held_by_the_carry() {
+    for third in [None, Some(full(100.0, 60.0, 30.0))] {
+        let what = format!("Setup3 declares {third:?}");
+        let mut d = declaring(round(), full(100.0, 100.0, 30.0));
+        takes(&mut d, "Setup3", "Setup2");
+        if let Some(shape) = third {
+            d.declare(shape);
+        }
+        let (warns, _, _) = hop(&mut d, corner(1.0));
+        assert_eq!(warns, vec![], "{what}");
+        held(&what, &d, "Setup2");
+    }
+    let mut d = round();
+    takes(&mut d, "Setup3", "Setup2");
+    posts("no block in the middle", d, corner(1.0));
 }
 
 /// An operation ahead in Setup2 gives a grid that starts as the full box. The

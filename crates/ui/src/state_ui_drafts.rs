@@ -318,7 +318,7 @@ impl OpUi {
         (self.params, self.area, self.coolant, self.spindle_rpm) = (params, area, coolant, spindle_rpm);
     }
 
-    fn set_src(&mut self, src: &SrcRef) {
+    pub(crate) fn set_src(&mut self, src: &SrcRef) {
         (self.src_kind, self.src_name, self.geo) = match src {
             SrcRef::Stock => (0, String::new(), Vec::new()),
             SrcRef::Entity(n) => (1, n.clone(), Vec::new()),

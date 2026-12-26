@@ -227,8 +227,8 @@ row (**Clearance**, **Retract**, **Top**, **Bottom**) shows its result under
 it as the Z in the setup's work offset; where no work offset Z can be
 claimed (a turned, flipped or part-in-spindle WCS), it shows the world Z
 and says why. **Generate**, **Apply** and **Close** are at the foot of the
-page; **Rename**, **Clear toolpath** and **Delete operation** are in its
-more menu.
+page; **Rename**, **Clear toolpath**, **Discard edits** and **Delete
+operation** are in its more menu.
 
 **Finish in this operation** (Passes group) cuts a finish sequence after the
 rough pass. Off, the operation has no finish record. On, it starts from a

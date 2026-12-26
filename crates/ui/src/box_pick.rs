@@ -39,7 +39,7 @@ pub(crate) fn armed(state: &State, mods: Mods) -> bool {
 pub(crate) fn armed_plain(state: &State) -> bool {
     use crate::pick_collectors::{Gesture, owner_accepts};
     matches!(state.geo_pick, GeoPick::Edge | GeoPick::Face)
-        && !state.op_ui.name.is_empty()
+        && state.open_operation().is_some()
         && !crate::interact::op_pick_locked(state)
         && owner_accepts(state, Gesture::BoxDrag).unwrap_or(true)
 }
@@ -91,7 +91,7 @@ pub(crate) fn picks_in(state: &State, b: [[f32; 2]; 2]) -> Vec<GeoSel> {
 /// The release of a pick box: add what it holds to the open operation's
 /// picks, as one command. Says what it did in the status, a miss too.
 pub(crate) fn finish(state: &mut State, b: [[f32; 2]; 2]) {
-    let name = state.op_ui.name.clone();
+    let name = state.picked_operation();
     if name.is_empty() {
         *state.status = String::from("open an operation first - geometry picks fill the open one");
         return;

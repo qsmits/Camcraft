@@ -145,7 +145,7 @@ fn real_block_passes(world: &World, stands: &str, user: &str, cut: &[String]) ->
 /// The setups before `name` that hold the same block, the nearest one first. A
 /// setup with its own stock in a different hold takes a new block (#320), so
 /// what stands before it is a different piece.
-fn same_block_before(world: &World, name: &str) -> Vec<String> {
+pub(crate) fn same_block_before(world: &World, name: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut at = name.to_owned();
     while let Some(before) = setup_stock::previous(world, &at) {

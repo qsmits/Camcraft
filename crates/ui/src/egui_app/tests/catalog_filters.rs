@@ -9,6 +9,9 @@ use super::*;
 
 mod my_tools;
 mod shelf;
+mod tool_use;
+mod tool_use_page;
+mod unused;
 use crate::egui_app::tool_library_dialog::list::{NO_MATCH, SEARCH};
 
 fn catalog() -> Harness<'static, ShellUi> {

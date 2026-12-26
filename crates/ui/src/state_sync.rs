@@ -138,6 +138,7 @@ impl State {
         self.op_synced = (ident, self.doc_version);
         let name = self.op_synced.0.clone();
         if name.is_empty() {
+            self.mirror_left_page();
             return;
         }
         match model::find_by_name(&self.world, &name).and_then(|e| model::operation_of(&self.world, &e)) {
