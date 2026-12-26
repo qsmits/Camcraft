@@ -256,3 +256,45 @@ fn a_hold_that_is_no_finding_of_the_path_stays_in_a_folder() {
         assert!(inside.contains(words), "{what}: {inside}");
     }
 }
+
+/// The program of Setup1 leaves nothing of the block for a drill in no folder: a Face through it. The carried body is then empty, and the
+/// first traverse is read against the uncut block. A copy that the Face does not reach has stock to Z10, which is lower than that block,
+/// and does not clear the finding.
+#[test]
+fn a_stock_that_only_the_copies_have_clears_no_first_traverse() {
+    let mut d = Doc::new(30.0, None);
+    // The part is out of the way of the cuts.
+    let w = &d.world;
+    d.history.execute(w, DeleteEntity::new(w, "part").expect("delete"));
+    d.history.execute(w, ImportModel::from_mesh("part", camcraft_app::geometry::cube(Point3::new(100.0, 40.0, 0.0), Point3::new(104.0, 44.0, 2.0))));
+    d.activate("Setup1");
+    let deep = |x: f64, z: f64, half: f64| {
+        let mut slot = super::super::declared_over_9073::channel();
+        if let OpParams::Slot { a, b, width, bottom_z, .. } = &mut slot {
+            (*a, *b, *width, *bottom_z) = (Point2::new(x - half, 0.0), Point2::new(x + half, 0.0), 60.0, Height::fixed(z));
+        }
+        slot
+    };
+    let row = ([1.0, 0.0, 0.0], 2, 240.0);
+    d.add("Low", "Mill", SrcRef::Stock, deep(0.0, 10.0, 60.0));
+    folder(&mut d, "Low", row, &[]);
+    d.add("Through", "Mill", SrcRef::Stock, deep(0.0, -1.0, 60.0));
+    d.activate("Setup2");
+    let w = &d.world;
+    let tool = Tool { diameter: 4.0, flute_len: 40.0, shank_d: 4.0, shank_len: 30.0, holder_d: 4.0, holder_len: 25.0, ..catalog_tool("DR-0600") };
+    d.history.execute(w, AddTool::new(w, "Drill", tool).expect("tool"));
+    let mut params = drill(0.0, 15.0, 2.0);
+    if let OpParams::Drill { holes, clearance_z, retract_z, top_z, .. } = &mut params {
+        holes.truncate(1);
+        holes[0].xy.x = 80.0;
+        (*clearance_z, *retract_z, *top_z) = (Height::fixed(15.0), None, Height::fixed(14.0));
+    }
+    d.add("Drill1", "Drill", SrcRef::Entity("part".into()), params);
+    let post = |d: &Doc| posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}"));
+    let words = "comes from an unknown X/Y";
+    let alone = post(&d).expect_err("in no folder");
+    assert!(alone.contains(words), "{alone}");
+    folder(&mut d, "Drill1", row, &[]);
+    let inside = post(&d).expect_err("in a folder");
+    assert!(inside.contains(words), "{inside}");
+}

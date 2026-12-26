@@ -110,7 +110,7 @@ pub struct GenJob {
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
     /// The tap and its tap-drill partner on one axis (#6125): `tap_pair::pair_of`.
     pub(super) tap_pair: Option<super::tap_pair::TapPair>,
-    pub(super) thread_walls: crate::thread_callout_ops::ThreadWalls, pub(super) copy_gap: Option<crate::rest::CopyGap>, pub(super) alone: Option<Box<GenJob>>, // #6374: the bores of the callouts; #9212
+    pub(super) thread_walls: crate::thread_callout_ops::ThreadWalls, pub(super) copy_gap: Option<crate::rest::CopyGap>, pub(super) alone: Option<Box<GenJob>>, pub(super) leave_ahead: f64, // #6374: the bores of the callouts; #9212
     pub(super) is_mill: bool,
     /// The document's machine kind (M13.5): the lathe routes the Drill
     /// kind down the spindle axis, and the rotary kinds read their
@@ -664,7 +664,7 @@ pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Resul
         drills_ahead,
         turned_ahead,
         tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
-        thread_walls: crate::thread_callout_ops::ThreadWalls::of(world, &op.src, setup, &op.params), copy_gap: crate::rest::copy_gap(world, op_name, setup), alone: None,
+        thread_walls: crate::thread_callout_ops::ThreadWalls::of(world, &op.src, setup, &op.params), copy_gap: crate::rest::copy_gap(world, op_name, setup), alone: None, leave_ahead: crate::rest::leave_ahead(world, op_name, setup),
         is_mill,
         machine_kind,
         machine_rotaries,

@@ -19,7 +19,7 @@ use super::first_traverse::{
     rotaries_of, turned_axis,
 };
 use super::tilted_top::{exact_stock, tilted_stock_top};
-use super::{OpFrame, OpParams, Operation, SrcRef};
+use super::{OpFrame, OpParams, Operation, SrcRef}; #[path = "first_traverse_member.rs"] mod member; use member::merged;
 
 /// Live first-traverse clearance verdicts for one generated operation
 /// against the setup's current workholding and geometry (#5769).
@@ -205,8 +205,8 @@ struct Merged {
 /// it: the cached table verdicts then stand ([`of_table`]), so a refusal
 /// never clears on a machine that states less. An incomplete live read
 /// keeps `cached` unchanged.
-fn merged(world: &World, op_name: &str, op: &Operation, path: &Toolpath, cached: &[Warning], script: Option<&str>) -> Merged {
-    let Some(live) = live_warnings(world, op_name, op, path, script) else {
+fn merge(live: Option<Live>, cached: &[Warning]) -> Merged {
+    let Some(live) = live else {
         return Merged { warnings: cached.to_vec(), held: None };
     };
     let unjudged = live.table_unjudged.is_some();

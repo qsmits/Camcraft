@@ -48,6 +48,15 @@ pub(crate) fn same_as_alone(world: &World, name: &str, setup: Option<&str>) -> b
     declares(world, &open).is_none() && same(&open, &shut)
 }
 
+/// The largest stock to leave of all that is cut ahead of a member of a folder, also of an operation that does not count: the skin that
+/// it left on a wall of the first place stands (#5680). 0 for an operation in no folder: its plan knows it.
+pub(crate) fn leave_ahead(world: &World, name: &str, setup: Option<&str>) -> f64 {
+    if Placing::of(world, name).is_none() {
+        return 0.0;
+    }
+    chain_of(world, name, setup, false).map_or(0.0, |chain| chain.ops().filter(|a| a.cut).map(|a| a.leave).fold(0.0, f64::max))
+}
+
 /// The tool that the cell of a grid for `name` must resolve, not larger than `tool_r`. For a member of a folder it is the least one of
 /// the whole program ahead, also of an operation that does not count: so the grid has the cell of an operation in no folder.
 pub(super) fn least_radius(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> f64 {

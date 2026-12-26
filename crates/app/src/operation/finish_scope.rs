@@ -109,7 +109,7 @@ pub(crate) fn copy_finish_problems(
     if !shift.iter().all(|v| v.is_finite()) || shift[2].abs() > 1e-9 {
         return vec![format!("{at}: cannot verify 3D Finish pattern copy with non-planar offset {shift:?}")];
     }
-    let mut job = match collect_one(world, op, op_name) {
+    let mut job = match crate::rest::as_alone(|| collect_one(world, op, op_name)) {
         Ok(j) => j,
         Err(e) => return vec![format!("{at}: cannot verify 3D Finish pattern copy: {e}")],
     };
