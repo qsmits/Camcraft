@@ -221,7 +221,7 @@ fn what_was_typed_stays_and_the_rest_follows() {
     let rows = [
         (None, None, (9500.0, 1800.0), (1500.0, 120.0)),
         (Some(4000.0), None, (6667.0, 1263.0), (4000.0, 320.0)),
-        (None, Some(2900.0), (9500.0, 2900.0), (1500.0, 2900.0)),
+        (None, Some(2900.0), (9500.0, 2900.0), (1500.0, 750.0)),
         (Some(4000.0), Some(2900.0), (6667.0, 2900.0), (4000.0, 2900.0)),
     ];
     for (speed, feed, with_tool, in_steel) in rows {
@@ -234,8 +234,9 @@ fn what_was_typed_stays_and_the_rest_follows() {
         let (op, _, w, _) = change("2D Pocket", &large, &small, None, None, typed);
         let (s, f, _) = numbers(&w, &op, &small);
         assert_eq!((s, f), with_tool, "S {speed:?} F {feed:?}, the small tool");
-        // The same tool again keeps the numbers; then the material.
-        let (_, _, w, mut h) = change("2D Pocket", &large, &large, None, None, typed);
+        // The first tool, and then the material.
+        let (_, _, w, mut h) = change("2D Pocket", &large, &small, None, None, typed);
+        h.undo(&w);
         h.execute(&w, SetStockMaterial::new(&w, steel).expect("steel"));
         let op = model::find_by_name(&w, "Op").and_then(|e| model::operation_of(&w, &e)).expect("op");
         let (s, f, _) = numbers(&w, &op, &large);
@@ -245,9 +246,8 @@ fn what_was_typed_stays_and_the_rest_follows() {
 
 /// The limit on the owner's rule: a typed feed goes down with a larger, slower
 /// tool, and is never raised above itself or the new tool's own. Several tools
-/// after each other: each step takes the number as it stands, so back on the
-/// first tool it is at most the one that was typed, and lower where a tool
-/// between them held it.
+/// after each other: each step counts from the number that was typed, so the
+/// first tool gives it again.
 #[test]
 fn a_typed_feed_is_never_raised_over_itself_or_the_tools_own() {
     let tools = [(10.0, 5800.0, 3000.0), (16.0, 3000.0, 1500.0), (6.0, 9500.0, 1800.0), (3.0, 12000.0, 900.0)];
@@ -285,24 +285,57 @@ fn a_typed_feed_is_never_raised_over_itself_or_the_tools_own() {
     // Under the tool's own there is room to follow the feed per tooth.
     assert_eq!(run(None, 500.0, 100.0, &[10.0, 6.0], false).0, (9500.0, 819.0, 164.0));
     assert_eq!(run(None, 500.0, 100.0, &[10.0, 6.0, 10.0], false).0, (5800.0, 500.0, 100.0));
-    // 1500 on the 16 mm tool would be F4750: the 6 mm tool's own F1800.
+    // F1500 on the 16 mm tool between them changes nothing for the 6 mm tool.
     let (got, words) = run(None, 2900.0, 700.0, &[10.0, 16.0, 6.0], false);
-    assert_eq!((got.1, words.as_str()), (1800.0, "F1800 of D6 taken, not raised to F4750 (0.125 mm/tooth)"));
-    // Back again: the number as it stood on the small tool, not the first one.
-    assert_eq!(run(None, 2900.0, 700.0, &[10.0, 6.0, 10.0], false).0.1, 1771.0);
+    assert_eq!((got, words.as_str()), ((9500.0, 2900.0, 700.0), "F2900 kept, not raised to F4750 (0.125 mm/tooth)"));
+    // Back again: the number that was typed.
+    assert_eq!(run(None, 2900.0, 700.0, &[10.0, 6.0, 10.0], false).0, (5800.0, 2900.0, 700.0));
     // An inch document has the same numbers, in its own words.
     let (got, words) = run(None, 2900.0, 700.0, &[10.0, 6.0], true);
     assert_eq!(got, (9500.0, 2900.0, 700.0));
     assert!(words.starts_with("F114.17 kept, not raised to F187.01 (") && words.contains("in/tooth"), "{words}");
-    // No way through the tools ends higher than it began. Each step rounds to
-    // whole mm/min and rpm, which is at most 2 mm/min after these ways.
+    // Each way back to the first tool ends with what was typed.
     let ways: [&[f64]; 6] = [&[10.0, 16.0, 6.0, 10.0], &[10.0, 6.0, 16.0, 10.0], &[10.0, 3.0, 10.0], &[16.0, 3.0, 6.0, 16.0], &[6.0, 10.0, 16.0, 3.0, 6.0], &[3.0, 16.0, 3.0]];
     for way in ways {
         for speed in [None, Some(4000.0)] {
-            for (feed, plunge) in [(300.0, 60.0), (1700.0, 500.0), (2900.0, 700.0), (6000.0, 3000.0)] {
+            for (feed, plunge) in [(300.0, 60.0), (1700.0, 500.0), (2900.0, 700.0), (4800.0, 3000.0)] {
                 let ((s, f, p), _) = run(speed, feed, plunge, way, false);
-                assert!(f <= feed + 2.0 && p <= plunge + 2.0, "{way:?} S{speed:?} F{feed} plunge {plunge}: S{s} F{f} plunge {p}");
+                assert_eq!((f, p), (feed, plunge), "{way:?} S{speed:?}: S{s}");
+                assert!(speed.is_none_or(|typed| typed == s), "{way:?} S{speed:?}: S{s}");
             }
         }
     }
+}
+
+/// What was typed is remembered until the user types again: another number for
+/// that feed, or another speed. The next tool then counts from what stood there.
+#[test]
+fn what_was_typed_before_ends_with_the_next_typed_number() {
+    let (small, large) = (mill(10.0, 2, 3000.0, 600.0), mill(20.0, 2, 1500.0, 400.0));
+    let retyped = |edit: fn(&mut Operation)| {
+        let (op, _, w, mut h) = change("2D Contour", &small, &large, None, None, |op| {
+            if let OpParams::Contour { feed, finish_feed, .. } = &mut op.params {
+                (*feed, *finish_feed) = (500.0, Some(300.0));
+            }
+        });
+        let mut next = op.clone();
+        edit(&mut next);
+        h.execute(&w, camcraft_app::commands::EditOperationParams::with_params_and_spindle_rpm(&w, "Op", next.params, next.spindle_rpm, false).expect("typed again"));
+        h.execute(&w, EditOperationLinks::new(&w, "Op", Some("OLD"), None).expect("back"));
+        let op = model::find_by_name(&w, "Op").and_then(|e| model::operation_of(&w, &e)).expect("op");
+        let OpParams::Contour { feed, finish_feed, .. } = op.params else { panic!("a contour") };
+        (op.spindle_rpm, feed, finish_feed)
+    };
+    assert_eq!(retyped(|_| {}), (None, 500.0, Some(300.0)), "F250 and F150 on the large tool, and back");
+    // Typed on the large tool: 0.033 and 0.027 mm per tooth, twice the speed.
+    // The feed can go up to the 600 of the small tool, the finish feed not.
+    let feeds = |op: &mut Operation| {
+        if let OpParams::Contour { feed, finish_feed, .. } = &mut op.params {
+            (*feed, *finish_feed) = (100.0, Some(80.0));
+        }
+    };
+    assert_eq!(retyped(feeds), (None, 200.0, Some(80.0)));
+    // S750 on 20 mm is S1500 on 10 mm. F250 was typed for S750 from then on: the
+    // small tool gives its own F300 at S1500 at most.
+    assert_eq!(retyped(|op| op.spindle_rpm = Some(750.0)), (Some(1500.0), 300.0, Some(150.0)));
 }

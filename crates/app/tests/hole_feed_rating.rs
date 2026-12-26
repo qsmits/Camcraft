@@ -268,8 +268,8 @@ fn setting_a_new_tool_takes_its_feed_and_undo_restores_the_old_one() {
 
 /// #2724: DR-0600 with a cutting-data row for mild steel at its own 115
 /// mm/min, on a mild-steel document. The user lowers the running feed to
-/// 80; the row stays at 115. The Drill op at 115 was passed by the post
-/// (the row alone was the rating); the lower of the two is the rating now.
+/// 80; the row stays at 115. A Drill op with a typed 115 was passed by the
+/// post (the row alone was the rating); the lower of the two is the rating now.
 #[test]
 fn a_running_feed_lowered_below_the_material_row_is_the_rating() {
     let dir = temp_dir("running");
@@ -280,6 +280,8 @@ fn a_running_feed_lowered_below_the_material_row_is_the_rating() {
     c.ok("edit_tool", json!({ "name": "DR-0600", "patch": { "cutting_data": def["cutting_data"].clone() } }));
     c.ok("set_work_material", json!({ "material": "mild_steel" }));
     assert_eq!(c.feeds("D"), (115.0, 115.0), "the drill feeds at the steel row's 115 mm/min");
+    // Typed: a feed that nobody typed goes down with the tool.
+    c.ok("edit_operation", json!({ "name": "D", "params": { "feed": 115.0, "plunge_feed": 115.0 } }));
     c.ok("generate", json!({}));
     assert_eq!(c.ok("verify", json!({}))["ok"], json!(true), "the row feed posts while the tool runs it");
 

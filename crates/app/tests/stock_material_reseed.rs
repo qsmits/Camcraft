@@ -4,8 +4,8 @@
 //! seed's numbers; a number the user typed stays. Each test prints the
 //! numbers before and after.
 //!
-//! Gate map: covers app::operation::origins (follow), app::operation
-//! (seed_for_tool, tool_seeded), app::commands (SetStockMaterial).
+//! Gate map: covers app::operation::origins, app::operation (numbers,
+//! seed_for_tool), app::commands (SetStockMaterial).
 //!
 //! Provenance: our own tests over our own commands; the tools are catalog
 //! entries with one stated mild steel row.

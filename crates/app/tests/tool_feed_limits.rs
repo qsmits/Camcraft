@@ -94,6 +94,16 @@ fn a_new_operation_never_starts_over_the_feed_of_its_machine() {
     assert_eq!((feed, plunge_feed), (900.0, 225.0));
 }
 
+/// A hole cycle feeds down: Z holds it, not X and Y.
+#[test]
+fn a_drill_is_held_to_the_feed_of_z() {
+    let t = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog tool");
+    assert!(t.feed > 400.0 && t.feed < 2000.0, "else this proves nothing: {}", t.feed);
+    let (w, _h) = doc(&[("D", t.clone())]);
+    let OpParams::Drill { feed, plunge_feed, .. } = seeded(&w, "Drill", &t) else { panic!("a drill") };
+    assert_eq!((feed, plunge_feed), (400.0, 400.0));
+}
+
 #[test]
 fn a_tool_without_a_feed_leaves_the_start_values() {
     for feed in [0.0, -1.0, f64::NAN, f64::INFINITY] {
@@ -106,10 +116,10 @@ fn a_tool_without_a_feed_leaves_the_start_values() {
 }
 
 /// The material and the tool move a held number as each other given one, and
-/// what they give is held too. A typed number stays, also over the limit: the
-/// post refuses that one with the axis and both numbers.
+/// what they give is held too. A number over the limit lands as it was typed: the
+/// post refuses that one with the axis and both numbers. The next change holds it.
 #[test]
-fn a_held_feed_still_follows_and_a_typed_one_stays() {
+fn a_held_feed_still_follows_and_a_typed_one_is_held_at_the_next_change() {
     let t = mill(3000.0, &[CuttingRow::plain(STEEL, 9000.0, 2600.0)]);
     let slow = mill(900.0, &[]);
     let (w, mut h) = doc(&[("T", t.clone()), ("SLOW", slow)]);
@@ -126,8 +136,9 @@ fn a_held_feed_still_follows_and_a_typed_one_stays() {
         *feed = 2500.0;
     }
     h.execute(&w, EditOperationParams::new(&w, "Op", p).expect("typed"));
-    h.execute(&w, SetStockMaterial::new(&w, None).expect("no material"));
     assert_eq!(pocket(&w).0, 2500.0, "typed");
+    h.execute(&w, SetStockMaterial::new(&w, None).expect("no material"));
+    assert_eq!(pocket(&w).0, 2000.0, "the limits hold for every number at a change");
 }
 
 /// The feed per tooth of a typed feed, kept with another tool, is held to the
@@ -295,4 +306,42 @@ fn a_typed_feed_is_limited_by_the_feed_at_the_speed_of_the_machine() {
     type_feed(&w, &mut h, 700.0);
     h.execute(&w, EditOperationLinks::new(&w, "Op", Some("NEW"), None).expect("tool"));
     assert_eq!(pocket(&w).0, 1000.0, "700 x 5000 / 2000 is 1750");
+}
+
+/// A lathe does not run a pocket: it moves no number of it, and the mill finds the
+/// path as it was. A slower mill after the lathe holds the feed. A move to a setup
+/// on a lathe is the same.
+#[test]
+fn a_machine_that_does_not_run_the_operation_moves_no_number() {
+    let t = mill(1800.0, &[]);
+    let (w, mut h) = doc(&[("T", t.clone())]);
+    add(&w, &mut h, "2D Pocket", "T", &t);
+    let first = op(&w);
+    let machine = |kind: &str, feed: f64| {
+        let axes = ["X", "Y", "Z"].map(|n| AxisLimits { name: n.into(), feed: Some(feed), ..Default::default() }).to_vec();
+        Machine { model: format!("{kind} {feed}"), kind: Some(kind.into()), axes, ..Default::default() }
+    };
+    let load = |h: &mut History, kind: &str, feed: f64| {
+        h.execute(&w, LoadMachine::new(&w, "n.mch".into(), Some(machine(kind, feed))).expect("machine"));
+    };
+    load(&mut h, "lathe", 300.0);
+    assert_eq!(op(&w).params, first.params, "on the lathe");
+    load(&mut h, "mill", 700.0);
+    assert_eq!(pocket(&w), (700.0, 450.0), "on a slower mill");
+    load(&mut h, "mill", 2000.0);
+    assert_eq!(pocket(&w), (1800.0, 450.0), "the feeds of the tool again");
+    for _ in 0..3 {
+        h.undo(&w);
+    }
+    assert_eq!(op(&w), first);
+    use camcraft_app::commands::{CreateSetup, SetOperationSetup, SetSetupMachine};
+    h.execute(&w, CreateSetup::new(&w, None, None).expect("setup"));
+    h.execute(&w, CreateSetup::new(&w, None, Some("Setup1")).expect("setup"));
+    for (kind, feeds) in [("lathe", (1800.0, 400.0)), ("mill", (300.0, 300.0))] {
+        h.execute(&w, SetSetupMachine::new(&w, "Setup2", Some(("l.mch".into(), Some(machine(kind, 300.0))))).expect("mount"));
+        h.execute(&w, SetOperationSetup::new(&w, "Op", Some("Setup2")).expect("move"));
+        assert_eq!(pocket(&w), feeds, "moved to a {kind}");
+        h.undo(&w);
+        h.undo(&w);
+    }
 }
