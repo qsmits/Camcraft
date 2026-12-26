@@ -155,6 +155,7 @@ fn say(tag: &str, id: usize, world: &World, setup: Option<&str>, t: T, stock: &G
             if only.is_some() { look(&format!("{tag}-{id}"), &path, t, stock, top, step); exact_report(&format!("{tag}-{id}"), &path.moves, t, stock, top, step); }
             else if std::env::var("EXACTALL").is_ok() { exact_all(&format!("{tag}-{id}"), &path.moves, t, stock, top, step); }
             if std::env::var("DUMP").is_ok() && only.is_some() { dump(&format!("{tag}-{id}"), &pdesc, &path); }
+            if std::env::var("PROFILE").is_ok() && only.is_some() { profile(&format!("{tag}-{id}"), &path.moves, t, stock, top, step); }
             let mut g = Grid { n: stock.n, c: stock.c, h: stock.h, z: stock.z.clone() };
             let b = g.cut(&path.moves, t, top, step);
             let f = |m: &std::collections::BTreeMap<i64, f64>, l: f64| m.iter().filter(|e| *e.1 > l).map(|e| (*e.0 as f64 / 1000.0, (*e.1 * 1000.0).round() / 1000.0)).collect::<Vec<_>>();
@@ -537,4 +538,167 @@ fn dump(id: &str, params: &str, path: &ClPath) {
     for (i, m) in path.moves.iter().enumerate() {
         println!("\nPROG|{id}|{which}|{i}|{:?}|{:.4} {:.4} {:.4}|{:.4} {:.4} {:.4}|F{:?}|{:?}", m.kind, m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z, m.feed, m.arc);
     }
+}
+
+// PROFILE: the cut across one strip, with the real profile of the cutter, along a line through the deepest cell.
+struct Chord { mv: usize, p: Point3, q: Point3 }
+struct Chords { all: Vec<Chord>, bucket: std::collections::HashMap<(i32, i32), Vec<usize>> }
+const BUCKET: f64 = 1.0;
+impl Chords {
+    fn of(moves: &[camcraft_app::cl::Move], upto: usize, r: f64) -> Self {
+        let mut all = Vec::new();
+        let mut bucket: std::collections::HashMap<(i32, i32), Vec<usize>> = Default::default();
+        for (i, m) in moves.iter().enumerate().take(upto + 1) {
+            if m.kind == MoveKind::Rapid { continue; }
+            for (p, q) in m.segments3(0.0002) {
+                let k = all.len();
+                let (x0, x1, y0, y1) = (p.x.min(q.x) - r, p.x.max(q.x) + r, p.y.min(q.y) - r, p.y.max(q.y) + r);
+                for bx in (x0 / BUCKET).floor() as i32..=(x1 / BUCKET).floor() as i32 { for by in (y0 / BUCKET).floor() as i32..=(y1 / BUCKET).floor() as i32 { bucket.entry((bx, by)).or_default().push(k); } }
+                all.push(Chord { mv: i, p, q });
+            }
+        }
+        Self { all, bucket }
+    }
+    fn near(&self, x: f64, y: f64) -> &[usize] { self.bucket.get(&((x / BUCKET).floor() as i32, (y / BUCKET).floor() as i32)).map_or(&[], |v| v.as_slice()) }
+}
+/// The exact cut height of the tool along `ch` at the point (x, y), `None` out of reach. `tip` is the tool tip Z at the nearest point.
+fn cut_of(ch: &Chord, x: f64, y: f64, t: T) -> Option<(f64, f64, f64)> {
+    let r = t.d * 0.5;
+    let (dx, dy) = (ch.q.x - ch.p.x, ch.q.y - ch.p.y);
+    let l2 = dx * dx + dy * dy;
+    let (ux, uy) = (x - ch.p.x, y - ch.p.y);
+    let u0 = if l2 > 1e-18 { ((ux * dx + uy * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let dist = (ux - dx * u0).hypot(uy - dy * u0);
+    if dist > r { return None }
+    let at = |u: f64| {
+        let (px, py, pz) = (ch.p.x + dx * u, ch.p.y + dy * u, ch.p.z + (ch.q.z - ch.p.z) * u);
+        let e = (x - px).hypot(y - py) - (r - t.c);
+        pz + if t.c > 0.0 && e > 0.0 { t.c - (t.c * t.c - e * e).max(0.0).sqrt() } else { 0.0 }
+    };
+    let (lo, hi) = if l2 > 1e-18 {
+        let u1 = (ux * dx + uy * dy) / l2;
+        let d2 = ux * ux + uy * uy - u1 * u1 * l2;
+        let w = ((r * r - d2).max(0.0) / l2).sqrt();
+        ((u1 - w).max(0.0), (u1 + w).min(1.0))
+    } else { (0.0, 1.0) };
+    if lo > hi { return None }
+    Some((at(lo).min(at(hi)).min(at(u0.clamp(lo, hi))), dist, ch.p.z + (ch.q.z - ch.p.z) * u0))
+}
+/// The radius at which a tool with its tip at `tip` reaches the height `h`.
+fn reach_at(t: T, tip: f64, h: f64) -> f64 {
+    let (r, c) = (t.d * 0.5, t.c);
+    let dz = h - tip;
+    if dz <= 0.0 { return -1.0 }
+    if c <= 0.0 || dz >= c { r } else { (r - c) + (c * c - (c - dz) * (c - dz)).max(0.0).sqrt() }
+}
+fn init_at(stock: &Grid, x: f64, y: f64) -> Option<f64> {
+    let (ix, iy) = (((x + stock.h) / stock.c).floor(), ((y + stock.h) / stock.c).floor());
+    if ix < 0.0 || iy < 0.0 || ix >= stock.n as f64 || iy >= stock.n as f64 { return None }
+    Some(stock.z[iy as usize * stock.n + ix as usize])
+}
+/// before, cut of the move, bite, distance to the edge of the earlier passes at the stock height.
+fn point(stock: &Grid, earlier: &Chords, mine: &Chords, i: usize, t: T, x: f64, y: f64) -> Option<(f64, f64, f64, f64)> {
+    let init = init_at(stock, x, y)?;
+    let mut before = init;
+    let mut edge = f64::INFINITY;
+    for &k in earlier.near(x, y) {
+        let ch = &earlier.all[k];
+        if ch.mv >= i { continue }
+        if let Some((h, dist, tip)) = cut_of(ch, x, y, t) { before = before.min(h); let _ = (dist, tip); }
+        let (dx, dy) = (ch.q.x - ch.p.x, ch.q.y - ch.p.y);
+        let l2 = dx * dx + dy * dy;
+        let u0 = if l2 > 1e-18 { (((x - ch.p.x) * dx + (y - ch.p.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        let dist = (x - ch.p.x - dx * u0).hypot(y - ch.p.y - dy * u0);
+        let tip = ch.p.z + (ch.q.z - ch.p.z) * u0;
+        let reach = reach_at(t, tip, init);
+        if reach > 0.0 { edge = edge.min(dist - reach); }
+    }
+    let mut cut = f64::INFINITY;
+    for &k in mine.near(x, y) {
+        let ch = &mine.all[k];
+        if ch.mv != i { continue }
+        if let Some((h, _, _)) = cut_of(ch, x, y, t) { cut = cut.min(h); }
+    }
+    if !cut.is_finite() { return None }
+    Some((before, cut, (before - cut).max(0.0), edge))
+}
+fn profile(id: &str, moves: &[camcraft_app::cl::Move], t: T, stock: &Grid, top: f64, step: f64) {
+    use std::cell::RefCell;
+    thread_local! { static CELL: RefCell<std::collections::HashMap<String, (f64, f64)>> = RefCell::new(Default::default()); }
+    let r = t.d * 0.5;
+    // The deepest bite (and where), by the exact walk; for the second run of an id, the move that bites the cell of the first.
+    let want = CELL.with(|c| c.borrow().get(id).copied());
+    let mut g = stock.z.clone();
+    let ix = |v: f64| (((v + stock.h) / stock.c).floor().max(0.0) as usize).min(stock.n);
+    let mut best = (0.0_f64, 0_usize, 0.0_f64, 0.0_f64);
+    for (i, m) in moves.iter().enumerate() {
+        for (p, q) in m.segments3(0.0002) {
+            let (dx, dy) = (q.x - p.x, q.y - p.y);
+            let l2 = dx * dx + dy * dy;
+            let (x0, x1, y0, y1) = (p.x.min(q.x) - r, p.x.max(q.x) + r, p.y.min(q.y) - r, p.y.max(q.y) + r);
+            for iy in ix(y0)..(ix(y1) + 1).min(stock.n) { for jx in ix(x0)..(ix(x1) + 1).min(stock.n) {
+                let (cx, cy) = ((jx as f64 + 0.5) * stock.c - stock.h, (iy as f64 + 0.5) * stock.c - stock.h);
+                if let Some((wx, wy)) = want { if (cx - wx).abs() > 1e-9 || (cy - wy).abs() > 1e-9 { continue } }
+                let Some((ch, _, _)) = cut_of(&Chord { mv: i, p, q }, cx, cy, t) else { continue };
+                let _ = l2;
+                let k = iy * stock.n + jx;
+                if g[k] <= ch { continue }
+                let bite = g[k] - ch;
+                g[k] = ch;
+                if m.kind != MoveKind::Rapid && ((p.x - q.x).hypot(p.y - q.y)) > 1e-6 && (p.z + q.z) * 0.5 < top - 1e-6 && bite > best.0 { best = (bite, i, cx, cy); }
+            } }
+        }
+    }
+    let (bite0, mi, cx, cy) = best;
+    CELL.with(|c| { c.borrow_mut().entry(id.to_owned()).or_insert((cx, cy)); });
+    let which = if want.is_none() { "along" } else { "box" };
+    println!("\nPROFILE|{id}|{which}|deepest bite {bite0:.3} step {step} move {mi} of {} cell {cx:.3},{cy:.3}", moves.len());
+    let earlier = Chords::of(moves, mi, r);
+    // Direction of the path at the cell: the nearest chord of move mi.
+    let mine_chords: Vec<&Chord> = earlier.all.iter().filter(|c| c.mv == mi).collect();
+    let Some(nc) = mine_chords.iter().min_by(|a, b| {
+        let d = |c: &&Chord| { let (dx, dy) = (c.q.x - c.p.x, c.q.y - c.p.y); let l2 = dx * dx + dy * dy; let u = if l2 > 0.0 { (((cx - c.p.x) * dx + (cy - c.p.y) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 }; (cx - c.p.x - dx * u).hypot(cy - c.p.y - dy * u) };
+        d(a).partial_cmp(&d(b)).unwrap()
+    }) else { println!("\nPROFILE|{id}|{which}|no chord"); return };
+    let (tx, ty) = { let (dx, dy) = (nc.q.x - nc.p.x, nc.q.y - nc.p.y); let l = dx.hypot(dy); (dx / l, dy / l) };
+    let (nx, ny) = (-ty, tx);
+    let thr = step + 0.02;
+    let (mut wcount, mut smin, mut smax) = (0, f64::INFINITY, f64::NEG_INFINITY);
+    for k in -300..=300 {
+        let s = k as f64 * 0.001;
+        if let Some((b, c, bite, edge)) = point(stock, &earlier, &earlier, mi, t, cx + nx * s, cy + ny * s) {
+            println!("\nPROFILEPT|{id}|{which}|s {s:.3}|before {b:.4}|cut {c:.4}|bite {bite:.4}|edge {edge:.5}");
+            if bite > thr { wcount += 1; smin = smin.min(s); smax = smax.max(s); }
+        }
+    }
+    println!("\nPROFILEW|{id}|{which}|width with bite above {thr:.2}: {:.3} mm (from s {smin:.3} to {smax:.3}), direction ({nx:.3},{ny:.3})", wcount as f64 * 0.001);
+    // Length along the path: cross lines every 0.25 mm along the chords of move mi, at the same offset from the path as the cell.
+    let mut off = 0.0;
+    { let (ux, uy) = (cx - nc.p.x, cy - nc.p.y); off = ux * nx + uy * ny; }
+    let mut hit = Vec::new();
+    let mut run = 0.0_f64; let mut acc = 0.0;
+    let mut last: Option<(f64, f64)> = None;
+    for c in &mine_chords {
+        let (dx, dy) = (c.q.x - c.p.x, c.q.y - c.p.y);
+        let l = dx.hypot(dy);
+        if l < 1e-12 { continue }
+        let (ex, ey) = (dx / l, dy / l);
+        let (mx, my) = (-ey, ex);
+        let steps = (l / 0.25).ceil().max(1.0) as usize;
+        for q in 0..steps {
+            let u = (q as f64 + 0.5) / steps as f64;
+            let (px, py) = (c.p.x + dx * u, c.p.y + dy * u);
+            if let Some((lx, ly)) = last { acc += (px - lx).hypot(py - ly); }
+            last = Some((px, py));
+            let mut w = 0;
+            for k in -50..=50 {
+                let s = off + k as f64 * 0.001;
+                if let Some((_, _, bite, _)) = point(stock, &earlier, &earlier, mi, t, px + mx * s, py + my * s) { if bite > thr { w += 1; } }
+            }
+            if w > 0 { hit.push((acc, w)); }
+        }
+    }
+    let _ = run;
+    run = hit.len() as f64 * 0.25;
+    println!("\nPROFILEL|{id}|{which}|positions (0.25 mm apart, along move {mi}) with a bite above {thr:.2} within +-0.05 mm of the cell's offset: {} (about {run:.2} mm of path); first {:?} last {:?}", hit.len(), hit.first(), hit.last());
 }
