@@ -48,7 +48,7 @@ fn judged_on(moves: Vec<Move>, mode: Mode, facets: Option<&[Triangle]>, prior: O
     let columns = prior.map(Columns::of_grid);
     let stock = StandingStock { solid: facets, outline: Some(&outline), prior: columns.as_ref() };
     let mut w = Vec::new();
-    rapid_stack_hits(&path, &cx, &[], &rapid_stack_suspects(&path, &cx, facets), &stock, &mut w);
+    rapid_stack_hits(&path, &cx, &[], (&rapid_stack_suspects(&path, &cx, facets, Reads::Stack), Reads::Stack), &stock, &mut w);
     w
 }
 
@@ -204,7 +204,7 @@ fn a_rapid_that_another_law_named_gets_one_word() {
     let stock = StandingStock { solid: Some(&solid.facets), outline: None, prior: None };
     for named in [Warning::RapidInStock { at: 0 }, hit(0).remove(0)] {
         let mut w = vec![named];
-        rapid_stack_hits(&path, &cx, &[], &[0], &stock, &mut w);
+        rapid_stack_hits(&path, &cx, &[], (&[0], Reads::Stack), &stock, &mut w);
         assert_eq!(w, vec![named]);
     }
 }
@@ -228,7 +228,7 @@ fn left(solids: &[Vec<Triangle>], error: f64, over: &[f64]) -> Vec<usize> {
     let path = Toolpath::new(over.iter().map(|o| hop(20.0 + o, 12.0)).collect());
     let cx = VerifyContext { tool: &TOOL, stock_top_z: 30.0, gouge_tol: 0.0, z_tol: 1e-3, ..Default::default() };
     let all: Vec<usize> = (0..over.len()).collect();
-    rapid_stack_unproved(&path, &cx, solids, error, &all)
+    rapid_stack_unproved(&path, &cx, solids, error, &all, Reads::Stack)
 }
 
 /// The holder, radius 10, against a true solid that ends at Y15.

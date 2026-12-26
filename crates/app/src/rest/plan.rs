@@ -9,8 +9,8 @@ use super::copies::{Credited, V, credited, shifts};
 use super::declared_over::DeclaredOver;
 use super::declared_past::DeclaredPast;
 use super::stock_state::{self, Source};
-use super::{PriorPlan, atoms, carried_cache, highest, nose_tips, setup_sure, sources, staged};
-use crate::stock_sim::{self, CarryTurn, Dexel, SimOp, carry::Held};
+use super::{PriorPlan, carried_cache, highest, setup_sure, sources, staged};
+use crate::stock_sim::{self, CarryTurn, carry::Held};
 
 /// The program ahead of `name` in its setup, collected for verify's
 /// prior reading: `Ok(None)` when nothing ahead has cut (the raw stock
@@ -47,29 +47,6 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
             };
             Ok(Some(PriorPlan { copies, kept, in_folder: true, ..plan }))
         }
-    }
-}
-
-/// The operations ahead in the setup of a path that cut each place of it in the same way (#9212).
-pub(crate) struct SharedCuts(Vec<Ahead>);
-
-impl SharedCuts {
-    /// # Errors
-    /// A refused carry.
-    pub(crate) fn of(world: &World, name: &str, setup: Option<&str>) -> Result<Self, String> {
-        let (Credited::Whole(chain) | Credited::Copies(chain, _)) = credited(world, name, setup, true)?;
-        Ok(Self(chain.segments.into_iter().next_back().map_or_else(Vec::new, |s| s.ops.into_iter().filter(|a| a.cut).collect())))
-    }
-
-    /// `dex` less what they surely cut from it, as [`PriorPlan::simulate_sure`].
-    ///
-    /// # Errors
-    /// A cut that the column grid refuses.
-    pub(crate) fn cut(&self, mut dex: Dexel) -> Result<Dexel, String> {
-        let tips = nose_tips(&self.0);
-        let ops: Vec<SimOp> = atoms(&self.0, &tips).iter().map(|(op, _)| *op).collect();
-        stock_sim::simulate_sure(&mut dex, &ops).map_err(|e| e.to_string())?;
-        Ok(dex)
     }
 }
 
