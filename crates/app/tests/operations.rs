@@ -95,6 +95,9 @@ mod contour_picked_air_level;
 // #9038: the Arc transition under carried stock that no entry dives into.
 #[path = "operations/contour_carried_arc.rs"]
 mod contour_carried_arc;
+// #9115: the axial drop to the Arc entry in stock over Top Z.
+#[path = "operations/contour_arc_thin_dive.rs"]
+mod contour_arc_thin_dive;
 #[path = "operations/contour_entry_reach.rs"]
 mod contour_entry_reach;
 // #7276: sketch chains, open runs and an open boundary read the stock left too.

@@ -79,13 +79,16 @@ pub(super) fn bore_entry(
     // the carried stock's where the application stated one (`entry_top`;
     // the top of the cut otherwise, as before).
     let fresh = s.new_column(p);
-    let mat_top = if s.first || prev_z >= p.clearance_z {
-        p.entry_top().min(prev_z)
-    } else if fresh {
-        p.entry_top().max(prev_z)
-    } else {
-        prev_z
+    let top_under = |top: f64| {
+        if s.first || prev_z >= p.clearance_z {
+            top.min(prev_z)
+        } else if fresh {
+            top.max(prev_z)
+        } else {
+            prev_z
+        }
     };
+    let mat_top = top_under(p.entry_top());
     // #6138: an opened column's lower level lifted to `tz` first, so its
     // ramp, arc and helix start the plunge height over the floor above
     // (capped at `tz`), never on that floor - the start plane the pocket
@@ -211,8 +214,11 @@ pub(super) fn bore_entry(
             let first = lead.first().or(walk.first());
             let err = std::cell::Cell::new("the arc entry does not fit");
             let next_open = std::cell::Cell::new(None);
+            // #9115: `entry_top` does not say it where the stock stands over
+            // Top Z by no more than the plunge height.
+            let solid_top = top_under(super::contour_arc_lane::stock_ceiling(p));
             let go = |b: &mut PathBuilder, _: Point2, zf: f64| {
-                bore_arc_entry(b, p, center, *arc_opened, e2, z, prev_z, tz, zf, mat_top, s.first, s.rzi, first)
+                bore_arc_entry(b, p, center, *arc_opened, e2, z, prev_z, tz, zf, mat_top, solid_top, s.first, s.rzi, first)
                     .map(|opened| {
                         next_open.set(Some(opened));
                         (opened.start, None)

@@ -403,7 +403,7 @@ pub(crate) use first_traverse_posed::turns_work;
 mod first_traverse_table;
 // #5798: the stock and part top in a tilted frame.
 mod tilted_top;
-mod top_stock; mod contour_exit; mod contour_travel;
+mod top_stock; mod contour_exit; mod contour_first_plan; mod contour_travel;
 // #5611: a contour tab's height counts from the stock's bottom under a through cut.
 mod tab_stock;
 mod stock_top_law;

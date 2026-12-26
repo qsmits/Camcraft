@@ -111,7 +111,7 @@ fn bore_covers_filter_pre_steps_when_opened_lane_has_smaller_radius() {
     // Earlier level opened a narrower lane (radius 3.0 < step 4.0, so bore_arc_entry picks arc_radius 14.0).
     let opened = Some(OpenedArc { e2, start: Point2::new(47.0, 50.0), radius: 3.0, top: 38.5, z: 28.5 });
     let mut b = PathBuilder::new(Point3::new(50.0, 50.0, p.clearance_z));
-    bore_arc_entry(&mut b, &p, &center, opened, e2, 24.5, 28.5, p.clearance_z, 38.5, 36.5, false, 2, Some(&first))
+    bore_arc_entry(&mut b, &p, &center, opened, e2, 24.5, 28.5, p.clearance_z, 38.5, 36.5, 36.5, false, 2, Some(&first))
         .expect("bore_arc_entry");
     let retract_rapids = b.moves().iter().filter(|mv| mv.kind == MoveKind::Rapid && (mv.to.z - p.clearance_z).abs() < 1e-6 && mv.from.z < mv.to.z).count();
     assert_eq!(retract_rapids, 2, "larger bore arc (R=14 > 3) must emit 2 pre-step arcs before 38.5->24.5");

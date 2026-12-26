@@ -215,10 +215,10 @@ pub(super) fn wall_arc_to(
         arcs.push((top, arc_lead_at_radius(e2, t_dir, top, bot, target.radius, a.arc_sweep_rad(), p.tolerance, holds)?));
     }
     arcs.push((z_top, target));
-    // A lane that is stepped down is in solid up to the stock's top.
-    let mat_top = if pairs.is_empty() { rapid_top(p) } else { top };
+    // #9115: the drop to the arc is in solid up to the stock's own top, also
+    // where the rapid stops over a lower one (`rapid_top`).
     for (z_from, arc) in &arcs {
-        wall_arc_push(b, eng, *z_from, hop_z, mat_top, arc);
+        wall_arc_push(b, eng, *z_from, hop_z, top, arc);
     }
     if let Some((_, last)) = arcs.last() {
         *opened = Some(OpenedArc::from_lead(e2, last, z));
@@ -256,7 +256,9 @@ fn same_dir(e2: Point2, start: Point2, dir: Point2) -> bool {
 }
 
 /// #8267: bore-side `Entry3D::Arc` fit-and-push with optional pre-stepping
-/// when an upper level left the arc lane uncut or narrower.
+/// when an upper level left the arc lane uncut or narrower. The arcs start
+/// over `mat_top`; the axial drop to an arc's start is judged under
+/// `solid_top`, the stock's own top (#9115).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn bore_arc_entry(
     b: &mut PathBuilder,
@@ -269,6 +271,7 @@ pub(super) fn bore_arc_entry(
     tz: f64,
     zf: f64,
     mat_top: f64,
+    solid_top: f64,
     first_entry: bool,
     rzi: usize,
     first: Option<&Seg>,
@@ -340,7 +343,7 @@ pub(super) fn bore_arc_entry(
     let (fd, pf) = (a.descent_feed(p.feed), a.plunge(p.plunge_feed));
     for (step, is_pre) in mids.iter().map(|m| (m, true)).chain(std::iter::once((&l, false))) {
         if step.top < zf {
-            super::contour_link::guard(b, p, step.start, step.top, mat_top, "the arc entry's axial drop");
+            super::contour_link::guard(b, p, step.start, step.top, solid_top, "the arc entry's axial drop");
         }
         push_arc_lead(b, step, tz, zf, fd, pf);
         if is_pre {
