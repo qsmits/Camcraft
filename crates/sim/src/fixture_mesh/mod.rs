@@ -34,8 +34,10 @@ mod bvh;
 mod column;
 mod distance;
 mod gjk;
+mod overlap;
 mod prism;
 mod ray;
+mod sheet;
 
 pub use distance::band_signed_distance_box;
 pub use prism::{BoxSteel, PrismReading};

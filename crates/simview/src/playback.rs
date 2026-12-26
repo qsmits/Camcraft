@@ -7,6 +7,7 @@ use camcraft_sim::cl::Move;
 use camcraft_sim::geometry::{Point3, Triangle};
 use camcraft_sim::play::PlayInputs;
 
+use crate::check::frames::unturned;
 use crate::play_seed::PlaySeed;
 
 mod camera;
@@ -14,11 +15,13 @@ mod engine;
 mod machine;
 mod render;
 mod transport;
+mod turn;
 pub use camera::Camera;
 pub use engine::Engine;
 pub use machine::{Edge, MAX_EDGES, MeshEdge, Rig, feature_edges};
 pub use render::{Picture, Shot, Tracer, trace};
 pub use transport::{FACTORS, SPEED, Transport};
+pub use turn::Turn;
 
 /// The most cells of the stock box that the picture is cut in: a finer
 /// grid takes seconds to draw. The check keeps its own cell.
@@ -75,8 +78,14 @@ pub struct Playback {
     inputs: PlayInputs,
     /// The NC line of each move.
     lines: Vec<usize>,
-    /// Each move with its tool's radius and whether it is a ball.
+    /// Each move as the machine makes it (the work frame, the tool upright),
+    /// with its tool's radius and whether it is a ball.
     moves: Vec<(Move, f64, bool)>,
+    /// How the part stands at each move, and the A index that says so.
+    turns: Vec<Turn>,
+    index_a: Vec<f64>,
+    /// The box that the eye must hold: the stock at each of its turns.
+    view: (Point3, Point3),
     pub transport: Transport,
     /// Why the last jump to a line did not move the playhead.
     note: Option<String>,
@@ -123,16 +132,30 @@ fn bounds(facets: &[Triangle]) -> (Point3, Point3) {
 impl Playback {
     #[must_use]
     pub fn new(seed: PlaySeed) -> Self {
-        let PlaySeed { mut inputs, lines, machine } = seed;
+        let PlaySeed { mut inputs, lines, index_a, machine } = seed;
         let moves: Vec<(Move, f64, bool)> =
-            inputs.ops.iter().flat_map(|op| op.moves.iter().map(|mv| (*mv, op.radius, op.ball))).collect();
+            inputs.ops.iter().flat_map(|op| op.moves.iter().map(|mv| (unturned(mv), op.radius, op.ball))).collect();
+        let turns: Vec<Turn> = inputs.ops.iter().flat_map(|op| op.moves.iter().map(Turn::of)).collect();
         let transport = Transport::new(moves.iter().map(|(mv, ..)| length(mv)).collect());
         let (lo, hi) = bounds(&inputs.stock_facets);
         let (x, y, z) = (hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
         let face = (x * y).max(x * z).max(y * z);
         let by_face = (face / FACE_CELLS).sqrt().min(WITHIN * thinnest(lo, hi));
         inputs.cell = inputs.cell.max((x * y * z / CELLS).cbrt()).max(by_face);
-        Self { inputs, lines, moves, transport, note: None, machine, machine_at: std::cell::RefCell::new(None), poses: std::cell::Cell::new(0) }
+        let view = turn::around((lo, hi), &turns);
+        Self {
+            inputs,
+            lines,
+            moves,
+            turns,
+            index_a,
+            view,
+            transport,
+            note: None,
+            machine,
+            machine_at: std::cell::RefCell::new(None),
+            poses: std::cell::Cell::new(0),
+        }
     }
 
     /// The side of a cell of the picture, in mm.
@@ -162,7 +185,27 @@ impl Playback {
         &self.inputs
     }
 
-    /// The box of the uncut stock.
+    /// How the part stands at each move.
+    #[must_use]
+    pub fn turns(&self) -> &[Turn] {
+        &self.turns
+    }
+
+    /// The A index (degrees, as the program states it) of the part at move
+    /// `at`, or of the last move at the end; 0 when the part is not turned.
+    #[must_use]
+    pub fn index_a(&self, at: usize) -> f64 {
+        self.index_a.get(at).or(self.index_a.last()).copied().unwrap_or(0.0)
+    }
+
+    /// The box, in the work frame, around the uncut stock at each of its
+    /// turns: what a fitted eye shows. With no turn it is [`Playback::bounds`].
+    #[must_use]
+    pub fn view_bounds(&self) -> (Point3, Point3) {
+        self.view
+    }
+
+    /// The box of the uncut stock, in the part frame.
     #[must_use]
     pub fn bounds(&self) -> (Point3, Point3) {
         bounds(&self.inputs.stock_facets)
@@ -175,7 +218,7 @@ impl Playback {
     }
 
     /// The tool `frac` of the way along move `at`, or at the end of the
-    /// last move.
+    /// last move, in the work frame: upright, at the program's X, Y and Z.
     #[must_use]
     pub fn tool_at(&self, at: usize, frac: f64) -> Option<Tool> {
         let (mv, radius, ball, f) = match self.moves.get(at) {
@@ -223,6 +266,10 @@ impl Playback {
     /// [`Playback::machine_at`] without the remembered result.
     fn pose_machine(&self, at: usize, frac: f64) -> Result<Vec<Edge>, String> {
         let rig = self.machine.as_ref().map_err(Clone::clone)?;
+        let a = self.index_a(at);
+        if a != 0.0 {
+            return Err(format!("the part is at A{a}, and the model's rotary axes stand at 0"));
+        }
         let tool = self.tool_at(at, frac).ok_or("the program has no move")?;
         rig.edges_at(tool.tip)
     }

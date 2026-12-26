@@ -63,6 +63,13 @@ impl ImportFixture {
             )));
         }
         let prev = existing.as_ref().and_then(|e| fixture::def_of(world, e));
+        // #8877: the marker moves a model in a setup that holds the part turned.
+        // The update writes picks of its own, so the two do not go in one step.
+        if existing.is_some() && prev.is_none() && !super::turn_places::Changes::tag(world, &name, true)?.is_empty() {
+            return Err(CommandError::Invalid(format!(
+                "an operation cuts '{name}' in a setup that holds the part turned: mark '{name}' as a fixture first, then import it again"
+            )));
+        }
         // #819: a re-import drops a plate's grid, so its riders leave it.
         let riders = if prev.as_ref().is_some_and(|d| d.plate.plate.is_some()) {
             crate::plate::mount::Unmounts::of(world, &name)

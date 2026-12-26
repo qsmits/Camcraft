@@ -35,6 +35,9 @@ use camcraft_app::world::new_world;
 // #5435: a setup turned by any angle, in this binary (#3187).
 #[path = "setup_carry_side/tilted.rs"]
 mod tilted;
+// #9084: turned-stock handover note follows the same route as `walk`.
+#[path = "setup_carry_side/route_note.rs"]
+mod route_note;
 
 const TOOL: &str = "EM-0400-2FL";
 

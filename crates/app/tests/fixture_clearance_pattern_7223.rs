@@ -223,10 +223,11 @@ fn contour_beside_clamp_smoothing(gap: f64, smooth: bool, closed_mesh: bool) -> 
 
     let world = new_world();
     let mut h = History::default();
+    // 4 mm of stock round the plate: the clamp stands beside it.
+    let round = Location { pos: Point3::new(20.0, 15.0, 0.0), ..Default::default() };
     h.execute(
         &world,
-        SetStock::new(&world, StockShape::Box { dx: 100.0, dy: 100.0, dz: 1.0 }, Location::default())
-            .expect("stock"),
+        SetStock::new(&world, StockShape::Box { dx: 48.0, dy: 38.0, dz: 1.0 }, round).expect("stock"),
     );
     let tool = tool_catalog()
         .into_iter()

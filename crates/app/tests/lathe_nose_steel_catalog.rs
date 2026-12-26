@@ -55,7 +55,8 @@ fn insert_part_off_jaws(world: &World, gap: f64) {
     let chuck = Accessory::ThreeJawChuck(JawChuck {
         body_diameter: 106.0,
         body_length: 30.0,
-        bore_diameter: 13.5,
+        // The 30 mm bar goes through the body.
+        bore_diameter: 32.0,
         grip_diameter: 30.0,
         jaw_length: 12.0,
         jaw_width: 10.0,

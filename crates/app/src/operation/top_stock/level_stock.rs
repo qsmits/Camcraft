@@ -10,6 +10,8 @@ mod band_read;
 #[path = "air_pass.rs"]
 mod air_pass;
 pub use air_pass::AIR_PASS_NOTE;
+#[path = "bore_carry.rs"]
+mod bore_carry;
 use crate::cl::{ArcPlane, Move, Toolpath};
 use crate::stock_sim::{LevelTop, Unproven};
 

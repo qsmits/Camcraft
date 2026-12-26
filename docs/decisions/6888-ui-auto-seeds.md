@@ -79,8 +79,9 @@ it out. A ui walk over every kind and tab (`tests/auto_row_wiring.rs`)
 records each Auto row with the kind and field its seed was asked for, and
 fails on a locked toggle or a row that asks for another field. The
 catalog note says that `auto` holds for the kind's default parameters:
-the seeds that derive from `tolerance`, the slot `width` or `lead_in`
-follow the operation's own value on the page.
+the seeds that derive from `tolerance`, the slot `width`, the operation's
+`feed` (`return_feed`, `boundary_feed`) or `lead_in` follow the operation's
+own value on the page.
 
 **Semantic conflict with #5591 (this head's own repair).** #5591 added the 3D
 Finish boundary pass and drew a "Boundary feed" row with `auto_opt`'s old

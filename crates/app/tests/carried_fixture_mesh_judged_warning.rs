@@ -32,6 +32,9 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use camcraft_app::{model, model_fidelity};
 
+#[path = "common/moved_fixture.rs"]
+mod moved_fixture;
+
 const TOOL: &str = "EM-0600-4FL";
 
 fn contour() -> OpParams {
@@ -261,6 +264,9 @@ fn the_post_carries_the_mesh_judged_warning_with_its_stable_kind() {
     soft_jaws(&world, &mut h, 25.05, 0.0);
     let e = model::find_by_name(&world, "Soft jaws").expect("jaws");
     model_fidelity::set(&world, &e, Some(0.1));
+    // Setup2 is flipped, and the jaws have a share of the block. So their tag moves a
+    // body that Brim can cut, and the user checks its places first (#8877).
+    moved_fixture::confirm(&world, &mut h, "Brim");
     let posted =
         posting::post_setup_unwritten(&world).expect("the accepted post posts with its warning");
     let i = posted

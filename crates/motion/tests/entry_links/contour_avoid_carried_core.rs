@@ -16,7 +16,7 @@ use camcraft_motion::entry::Entry3D;
 use camcraft_motion::links::Link;
 use camcraft_motion::machining2d::{ContourParams, contour_avoid};
 
-use super::contour_avoid_ring_start::{LEAD, issue_item, params, square};
+use super::contour_avoid_ring_start::{LEAD, R, deepest_in, issue_item, params, square};
 
 /// The top of the carried stock. The retract plane of `params` stands at
 /// Z 5, 4 mm under it, and clearance at Z 15.
@@ -46,13 +46,22 @@ fn crossings_under_the_top(t: &Toolpath) -> Vec<(usize, &Move)> {
     t.moves.iter().enumerate().filter(|(_, m)| m.kind == MoveKind::Rapid && across(m) && m.from.z.min(m.to.z) < MATERIAL - 1e-9).collect()
 }
 
+/// No rapid crosses under the carried top, and none, straight down or
+/// across, meets the stock that the moves before it left standing.
+fn assert_rapids_clear(t: &Toolpath, what: &str) {
+    let low = crossings_under_the_top(t);
+    assert!(low.is_empty(), "{what}: {} rapids cross under the carried top: {low:?}", low.len());
+    let [_, (deep, k)] = deepest_in(t, MATERIAL, R, 0);
+    assert!(deep <= 1e-6, "{what}: rapid {k} meets {deep:.3} mm of carried stock: {:?}", t.moves[k]);
+}
+
 fn planned(p: &ContourParams) -> Toolpath {
     contour_avoid(&square(20.0), p, &issue_item()).expect("the pocket and the item of issue #8529")
 }
 
 /// All 48 classes, among them a Clearance pass link under any arm, and
 /// Plunge under Plunge: a traverse rises over the core, and no rapid of the
-/// path crosses under the carried top.
+/// path crosses under the carried top or goes down into the stock.
 #[test]
 fn a_ring_that_an_item_moved_is_crossed_to_over_the_carried_core() {
     let arms = [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix, Entry3D::Arc];
@@ -63,22 +72,24 @@ fn a_ring_that_an_item_moved_is_crossed_to_over_the_carried_core() {
                 let t = planned(&p);
                 let at = planes(&t, &p);
                 assert!(at.iter().any(|z| (z - OVER_CORE).abs() < 1e-9), "{entry:?} / {transition:?} / {pass:?}: no traverse rises over the core: {at:?}");
-                let low = crossings_under_the_top(&t);
-                assert!(low.is_empty(), "{entry:?} / {transition:?} / {pass:?}: {} rapids cross under the carried top: {low:?}", low.len());
+                assert_rapids_clear(&t, &format!("{entry:?} / {transition:?} / {pass:?}"));
             }
         }
     }
 }
 
 /// The scope's edge: where the level link is not Retract the traverse runs
-/// at clearance, and nothing crosses at the raised plane.
+/// at clearance, nothing crosses at the raised plane, and no rapid meets
+/// the stock.
 #[test]
 fn a_ring_that_an_item_moved_is_crossed_to_at_clearance_under_the_other_level_links() {
     for transition in [Entry3D::Plunge, Entry3D::Ramp, Entry3D::Helix, Entry3D::Arc] {
         for level in [Link::Clearance, Link::KeepDown] {
             let p = carried(transition, transition, Link::Clearance, level);
-            let at = planes(&planned(&p), &p);
+            let t = planned(&p);
+            let at = planes(&t, &p);
             assert!(at.is_empty(), "{transition:?} / {level:?}: {at:?}");
+            assert_rapids_clear(&t, &format!("{transition:?} / {level:?}"));
         }
     }
 }

@@ -77,7 +77,8 @@ fn document(bottom_z: Height) -> (World, History) {
     let world = new_world();
     let mut h = History::default();
     h.execute(&world, ImportModel::from_mesh("block", cube(Point3::new(2.5, 2.5, PART_BOTTOM), Point3::new(52.5, 52.5, PART_TOP))));
-    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 55.0, dy: 55.0, dz: 11.0 }, Location::default()).expect("stock"));
+    // A box stock is centred on its place: round the block, X and Y 0..55.
+    h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 55.0, dy: 55.0, dz: 11.0 }, at(27.5, 27.5, 0.0)).expect("stock"));
     let tool = catalog().into_iter().find(|(n, _)| *n == TOOL).map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, TOOL, tool).expect("tool"));
     let op = CreateOperation::new(&world, "Op", TOOL, SrcRef::Entity("block".into()), contour(bottom_z));

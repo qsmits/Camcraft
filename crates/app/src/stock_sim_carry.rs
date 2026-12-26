@@ -119,9 +119,7 @@ fn carry_head(from: &str, to: &str) -> String {
 /// # Errors
 /// The two setups mount different machines.
 pub(crate) fn one_machine(
-    world: &flecs_ecs::prelude::World,
-    from: &str,
-    to: &str,
+    world: &flecs_ecs::prelude::World, from: &str, to: &str,
 ) -> Result<(String, Option<crate::machine::Machine>), String> {
     use crate::setup_mount::{machine_label, machine_of};
     let (m_from, m_to) = (machine_of(world, Some(from)), machine_of(world, Some(to)));
@@ -189,23 +187,23 @@ pub fn side_on_note(world: &flecs_ecs::prelude::World) -> Option<String> {
         return None;
     }
     let planned = crate::stock_sim::plan_program(world).ok()?;
-    let mut frame: Option<Option<String>> = None;
-    for eff in step_setups(world, &planned).ok()? {
-        let before = frame.replace(eff.clone());
-        if before.as_ref() == Some(&eff) {
+    let steps = step_setups(world, &planned).ok()?;
+    let first_eff = steps.first().cloned().unwrap_or_else(|| crate::setup::effective(world, None));
+    // #9084: start on the same setup as `walk`, then follow `route` from there.
+    let mut frame = route(world, None, first_eff.as_deref()).into_iter().next().flatten();
+    for eff in steps {
+        if eff == frame {
             continue;
         }
-        let mut way = route(world, before.as_ref().and_then(Option::as_deref), eff.as_deref());
-        way.splice(0..0, before);
-        for step in way.windows(2) {
-            if !matches!(entry(world, step[0].as_deref(), step[1].as_deref()), Ok(Entry::Carry(t)) if t.re_read()) {
-                continue;
+        for to in route(world, frame.as_deref(), eff.as_deref()) {
+            if matches!(entry(world, frame.as_deref(), to.as_deref()), Ok(Entry::Carry(t)) if t.re_read()) {
+                let (from, to) = (frame.unwrap_or_default(), to.unwrap_or_default());
+                let [x, y, z] = crate::setup_align::angles_of(crate::setup_relative::transform_between(world, &from, &to).ok());
+                return Some(format!(
+                    "the stock carried from setup '{from}' into setup '{to}' is turned X {x}°, Y {y}°, Z {z}° and read again along the new tool axis - its turned faces are read up to a cell and a half outside the real stock, never inside it, and a gouge cut before the turn is counted from the setup that cut it"
+                ));
             }
-            let (from, to) = (step[0].clone().unwrap_or_default(), step[1].clone().unwrap_or_default());
-            let [x, y, z] = crate::setup_align::angles_of(crate::setup_relative::transform_between(world, &from, &to).ok());
-            return Some(format!(
-                "the stock carried from setup '{from}' into setup '{to}' is turned X {x}°, Y {y}°, Z {z}° and read again along the new tool axis - its turned faces are read up to a cell and a half outside the real stock, never inside it, and a gouge cut before the turn is counted from the setup that cut it"
-            ));
+            frame = to;
         }
     }
     None
@@ -383,10 +381,7 @@ pub fn incoming_body(world: &flecs_ecs::prelude::World, setup: &str) -> Result<B
 /// clip for two setups that hold the part alike, not the carry (#317). A setup with no stock entity yet clips
 /// nothing; a rotated or from-model stock refuses, per the same law.
 pub(crate) fn clip_to_setup_stock(
-    held: &mut Held,
-    world: &flecs_ecs::prelude::World,
-    setup: Option<&str>,
-    tool_r: f64,
+    held: &mut Held, world: &flecs_ecs::prelude::World, setup: Option<&str>, tool_r: f64,
 ) -> Result<(), String> {
     use crate::model;
     use crate::stock::StockShape;
@@ -394,10 +389,7 @@ pub(crate) fn clip_to_setup_stock(
         return Ok(());
     };
     if matches!(model::stock_def_of(world, &entity), Some(StockShape::FromModel { .. })) {
-        return Err(
-            "the program sim cannot clip to a later setup's from-model stock - choose what the setup before it leaves behind as its stock so the machined stock is carried instead"
-                .into(),
-        );
+        return Err("the program sim cannot clip to a later setup's from-model stock - choose what the setup before it leaves behind as its stock so the machined stock is carried instead".into());
     }
     // The column law (`clip_columns_under`); on the field arm the same
     // law as a solid (`FieldBody::clip_under`, #637).

@@ -35,7 +35,7 @@ mod helix_link;
 mod perpendicular_lead;
 
 const STEP: f64 = 4.0;
-const R: f64 = 3.0;
+pub(super) const R: f64 = 3.0;
 const INSET: f64 = 0.05;
 const CELL: f64 = 0.25;
 /// Half of the grid: the 40 mm pocket and a margin.
@@ -166,7 +166,7 @@ fn deepest(t: &Toolpath) -> [(f64, usize); 2] {
 
 /// [`deepest`] for stock that stands to `top` and a tool of radius `r`.
 /// Each move cuts the stock; only the moves from `since` on are measured.
-fn deepest_in(t: &Toolpath, top: f64, r: f64, since: usize) -> [(f64, usize); 2] {
+pub(super) fn deepest_in(t: &Toolpath, top: f64, r: f64, since: usize) -> [(f64, usize); 2] {
     let mut grid = Grid::new(top);
     let mut worst = [(0.0_f64, 0usize); 2];
     for (k, m) in t.moves.iter().enumerate() {

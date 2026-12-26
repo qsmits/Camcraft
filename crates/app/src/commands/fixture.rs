@@ -34,6 +34,7 @@
 
 use flecs_ecs::prelude::{Entity, World};
 
+use crate::commands::turn_places::Changes;
 use crate::commands::{Command, CommandError};
 use crate::fixture::{self, MACHINE_TABLE};
 use crate::geometry::{normalize_quat, Triangle};
@@ -81,6 +82,8 @@ pub struct TagFixture {
     name: String,
     prev: Option<FixtureDef>,
     next: FixtureDef,
+    /// #8877: a setup that holds the part turned turns no fixture.
+    places: Changes,
 }
 
 impl TagFixture {
@@ -105,6 +108,7 @@ impl TagFixture {
         let prev = fixture::def_of(world, &entity);
         Ok(TagFixture {
             name: name.to_string(),
+            places: Changes::tag(world, name, true)?,
             // A re-bind keeps whether the steel turns: that is
             // [`SetFixtureFixed`]'s write, not the binding's.
             next: FixtureDef {
@@ -162,12 +166,14 @@ impl Command for SetFixtureFixed {
 
 impl Command for TagFixture {
     fn apply(&self, world: &World) {
+        self.places.write(world, true);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
         }
     }
 
     fn invert(&self, world: &World) {
+        self.places.write(world, false);
         let Some(entity) = model::find_by_name(world, &self.name) else {
             return;
         };
@@ -191,6 +197,8 @@ pub struct UntagFixture {
     prev: FixtureDef,
     /// #819: an untagged plate stops being one - its riders leave it.
     riders: crate::plate::mount::Unmounts,
+    /// #8877: the setup turns the body again from here.
+    places: Changes,
 }
 
 impl UntagFixture {
@@ -202,12 +210,14 @@ impl UntagFixture {
             name: name.to_string(),
             prev,
             riders: crate::plate::mount::Unmounts::of(world, name),
+            places: Changes::tag(world, name, false)?,
         })
     }
 }
 
 impl Command for UntagFixture {
     fn apply(&self, world: &World) {
+        self.places.write(world, true);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             let _ = entity
                 .entity_view(world)
@@ -221,6 +231,7 @@ impl Command for UntagFixture {
             entity.entity_view(world).set(self.prev.clone());
         }
         self.riders.write(world, false);
+        self.places.write(world, false);
     }
 }
 

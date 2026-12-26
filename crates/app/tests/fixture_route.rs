@@ -96,11 +96,14 @@ fn warnings_of(world: &World) -> Vec<Warning> {
     model::toolpath_of(world, &op).expect("generated").warnings
 }
 
-/// A strap clamp across the gap between the blocks, standing to
+/// The top of the stock: the clamp lies on it.
+const STOCK_TOP: f64 = 20.0;
+
+/// A strap clamp on the stock, across the gap between the blocks, up to
 /// `top`; closed and outward (its mesh judges as well as its box).
 fn plant_clamp(world: &World, h: &mut History, top: f64) {
     let e = model::spawn(world, "Clamp1");
-    model::set_facets(world, &e, cube(p(-5.0, 10.0, 0.0), p(5.0, 70.0, top)).facets.to_vec().into());
+    model::set_facets(world, &e, cube(p(-5.0, 10.0, STOCK_TOP), p(5.0, 70.0, top)).facets.to_vec().into());
     model::set_rev(world, &e, 1);
     h.execute(world, TagFixture::new(world, "Clamp1", None).expect("tagged"));
 }
@@ -163,7 +166,7 @@ fn a_clamp_the_links_already_clear_leaves_the_path_byte_for_byte() {
     let (world, mut h) = two_pockets();
     let before = path_of(&world);
     // A low clamp, under every link: nothing to route.
-    plant_clamp(&world, &mut h, 10.0);
+    plant_clamp(&world, &mut h, STOCK_TOP + 1.0);
     h.execute(&world, GenerateOperation::new(&world, "Contour1").expect("regenerate"));
     assert_eq!(path_of(&world), before, "a clear link is never re-laid");
     assert!(posting::verification_gate(&world).is_empty(), "{:?}", posting::verification_gate(&world));
@@ -185,7 +188,7 @@ fn a_clamp_taller_than_the_z_stroke_refuses_generation_by_name() {
     assert!(posting::verification_gate(&world).is_empty(), "{:?}", posting::verification_gate(&world));
 
     let e = model::find_by_name(&world, "Clamp1").expect("clamp");
-    model::set_facets(&world, &e, cube(p(-5.0, 10.0, 0.0), p(5.0, 70.0, 400.0)).facets.to_vec().into());
+    model::set_facets(&world, &e, cube(p(-5.0, 10.0, STOCK_TOP), p(5.0, 70.0, 400.0)).facets.to_vec().into());
     model::set_rev(&world, &e, 2);
     let err = match GenerateOperation::new(&world, "Contour1") {
         Ok(_) => panic!("a 400 mm clamp under a 100 mm stroke must refuse"),

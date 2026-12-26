@@ -115,6 +115,32 @@ pub fn fit_to_stock(a: &Accessory, stock: &Aabb) -> Result<(Accessory, Point3), 
     Ok((fit, Point3::new(under.x, under.y, under.z + lift)))
 }
 
+/// The shells of chuck `a` for the question "does the work stand in the
+/// steel" (#9034), in its own frame; `None` for a kind that is not a chuck.
+/// The bores are open ([`JawChuck::solid_open`]). A chuck that is fitted to
+/// a round bar closes on the box of a polygon, up to one flat's sag smaller
+/// than the bar: with `bar`, the diameter of the drawn bar, such a chuck is
+/// read closed on the bar itself. A chuck that is closed further is read as
+/// it stands.
+#[must_use]
+pub fn open_shells(a: &Accessory, bar: Option<f64>) -> Option<Vec<crate::geometry::Triangle>> {
+    let flat = (std::f64::consts::PI / f64::from(crate::stock::CYLINDER_SEGMENTS)).cos();
+    let fitted = |grip: f64| bar.filter(|d| (d * (flat - 1e-9)..=*d).contains(&grip));
+    let jaws = |c: &JawChuck, n: u32| match fitted(c.grip_diameter).filter(|_| c.grip == Grip::Outside) {
+        Some(d) => c.gripping(d).solid_open(n),
+        None => c.solid_open(n),
+    };
+    match a {
+        Accessory::ThreeJawChuck(c) => Some(jaws(c, 3)),
+        Accessory::FourJawChuck(c) => Some(jaws(c, 4)),
+        Accessory::ColletChuck(c) => Some(match fitted(c.collet_bore).filter(|d| *d < c.nose_diameter) {
+            Some(d) => c.gripping(d).solid_open(),
+            None => c.solid_open(),
+        }),
+        _ => None,
+    }
+}
+
 /// The box that chuck `a` closes on in the machined stock `h` (#8305): the
 /// section over the length that the jaws or the collet hold, standing on the
 /// lowest face.

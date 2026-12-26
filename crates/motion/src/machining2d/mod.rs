@@ -257,7 +257,7 @@ mod thread_lead_tests;
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
 pub(crate) use arc_side::area_left;
 pub use blend::MIN_BLEND_RADIUS;
-pub use bore::{bore, bore_started, BoreHole, BoreParams};
+pub use bore::{bore, bore_carried, bore_started,BoreHole, BoreParams};
 pub use bore_helix::{
     helical_entry_refusal, helical_pass_start_refusal, helix_leaves_core, max_helix_bore_diameter, min_helix_bore_diameter_no_center_cut, BoreStrategy,
     MAX_HELIX_ANGLE_DEG,

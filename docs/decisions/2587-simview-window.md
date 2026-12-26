@@ -117,9 +117,8 @@ and virtual scroll area.
   deviation colours. A rapid removes material like a feed: the finding,
   not the picture, says it is wrong. Fixtures are not drawn; the machine
   is drawn as edges (below).
-- **A refused program** (a move the play seed cannot place, or an indexed A
-  section) keeps its findings and result; the pane gives the refusal in
-  full. The seed reads the program inside the same before-and-after read as
+- **A refused program** (a move the play seed cannot place) keeps its
+  findings and result; the pane gives the refusal in full. The seed reads the program inside the same before-and-after read as
   the check.
 
 Provenance: our own transport and camera (textbook spherical coordinates
@@ -181,3 +180,32 @@ and pinhole projection) over the sim crate's playback and preview.
 Provenance: our own mapping over `check::model` and the machine model of
 `camcraft_sim`; the feature edges are the textbook crease test.
 
+## A section cut at an A index
+
+- **The picture is the machine's view.** With `--indexed-a` the part turns
+  about X through the work offset's Y0 Z0, and the tool stays upright at
+  the program's X, Y and Z. Dropped: the part frame, where the tool leans
+  over a part that stands still. The machine cannot make that motion.
+- **The eye turns, not the stock.** The moves are in the part frame, each
+  with its tool axis, and the field cuts them as they are, as the stock
+  check does (#5120). The eye and the lamp are turned into the part frame
+  for the march. Nothing is cut or built again at a turn.
+- **The lamp stands still over the machine.** The march had one lamp, fixed
+  in the stock's frame. At A180 it was under the part, and the top was one
+  flat dark shade. `Stock::preview_lit` takes the lamp; `Stock::preview`
+  keeps the one it had.
+- **A turn is a step.** An A block moves no tool point, so it is no move of
+  the playback: the part stands turned at the next move. The check names
+  each turn as not judged. A turn that plays through its angles is a later
+  part.
+- **The fitted eye holds each turn**, so that the part does not swing out of
+  the picture. Without a turn, the fit is the one from before.
+- **A refusal, as in the check.** A section whose work offset has another Y
+  or Z origin than the stock's turns about another line. It is refused by
+  its lines.
+- **The machine is not drawn at an index.** The rotary axes of the model
+  stand at 0, and a table drawn flat under a turned part is wrong. The pane
+  names it. The pose of the rotary parts is #2592.
+- **Not read yet:** A words beside other axes, and B and C words (#2224).
+
+Provenance: RS-274 / ISO 841 for the A axis; the textbook rotation about X.

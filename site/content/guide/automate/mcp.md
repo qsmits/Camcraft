@@ -37,6 +37,9 @@ loopback address (127.0.0.1) only, serves one client at a time, and
 disconnects a client that sends no complete line for 300 seconds by default.
 An active `--mcp-port` session also yields after 30 minutes (or after
 `--mcp-idle-timeout` when that is longer) if another client waits to connect.
+A queued client that sent a message before a clean close still counts as
+waiting, because TCP cannot distinguish a clean close from a write-side
+half-close that waits for an answer.
 Port `0` picks a free port.
 
 Set `camcraft-ui --mcp-port 7777 --mcp-idle-timeout 1800` for a longer

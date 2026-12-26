@@ -60,13 +60,23 @@ fn is_at(world: &World, body: &Entity, name: &str, stock: &Entity, test: fn(&[Tr
 /// without a tag (`setup_align::pose_in`), so its place in the document says nothing
 /// of the block there. A tagged body can be the part too, so it has that place also.
 fn is_placed(world: &World, body: &Entity, at: Location, name: &str, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> Vec<bool> {
-    let (Some(raw), Some(block)) = (model::facets_of(world, body), model::world_facets(world, stock)) else { return Vec::new() };
     let holds = setup::names(world).into_iter().filter(|s| setup::stock_entity_name(world, Some(s)) == name);
     let mut turns: Vec<_> = holds.map(|s| setup_align::stored(world, &s)).collect();
     if turns.is_empty() || (model::is_fixture(world, body) && !turns.contains(&None)) {
         turns.push(None);
     }
-    let poses = turns.into_iter().map(|turn| turn.map_or(at, |a| compose(a, at)));
+    posed(world, body, turns.into_iter().map(|turn| turn.map_or(at, |a| compose(a, at))), stock, test)
+}
+
+/// Whether the body passes the test against the block after one of `turns`.
+pub(super) fn is_at_one_of(world: &World, body: &Entity, turns: Vec<Location>, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> bool {
+    let at = now(world, body);
+    posed(world, body, turns.into_iter().map(|turn| compose(turn, at)), stock, test).contains(&true)
+}
+
+/// The test for the body at each of `poses`.
+fn posed(world: &World, body: &Entity, poses: impl Iterator<Item = Location>, stock: &Entity, test: fn(&[Triangle], &[Triangle]) -> bool) -> Vec<bool> {
+    let (Some(raw), Some(block)) = (model::facets_of(world, body), model::world_facets(world, stock)) else { return Vec::new() };
     poses.map(|pose| test(&raw.iter().map(|t| place(*t, pose)).collect::<Vec<_>>(), &block)).collect()
 }
 
@@ -86,6 +96,6 @@ fn within(inner: &[Triangle], outer: &[Triangle]) -> bool {
 
 /// Whether the body has a share of the block: it lies in it, or it stands out of
 /// it. A body that only touches the block has none.
-fn meets(body: &[Triangle], block: &[Triangle]) -> bool {
+pub(super) fn meets(body: &[Triangle], block: &[Triangle]) -> bool {
     within(body, block) || spans(body).into_iter().zip(spans(block)).all(|(a, b)| a.0 < b.1 - PENETRATION_MM && a.1 > b.0 + PENETRATION_MM)
 }

@@ -7,6 +7,8 @@ use camcraft_app::geometry::cube;
 
 #[path = "turn_long_box.rs"]
 mod long_box;
+#[path = "turn_box_beside_fixture.rs"]
+mod box_beside_fixture;
 
 fn at(x: f64, y: f64) -> Location {
     Location { pos: Point3::new(x, y, 0.0), ..Default::default() }
@@ -102,6 +104,31 @@ fn each_of_two_bodies_in_the_carried_box_asks() {
     }
 }
 
+/// #8877: Setup2 holds the part turned, so a tag or an untag moves a body there too.
+/// Each of the two bodies asks for it, and a paste after it. The places stay.
+#[test]
+fn a_tag_of_each_of_two_bodies_in_the_carried_box_asks() {
+    for (source, tagged) in [("other", "part"), ("part", "other"), ("other", "other"), ("part", "part")] {
+        let row = format!("the block of {source}, a tag of {tagged}");
+        let (world, mut h) = left_over(false, source, INSIDE);
+        let before = cut(&world);
+        let places = Places::copy(&world, &before);
+        h.execute(&world, TagFixture::new(&world, tagged, Some("Setup2")).expect("tag"));
+        assert!(cut(&world) == before, "{row}: the places stay");
+        let (said, post) = (notes(&world, "Cut"), posts(&world, &mut h));
+        assert!(said == [LOOSE] && post.as_ref().is_err_and(|why| why.contains(LOOSE)), "{row}: {said:?}, posts={}", post.is_ok());
+        let (mut op, mut said) = (before.clone(), Vec::new());
+        places.place(&world, "Cut2", &mut op, &mut said).expect("a paste");
+        assert_eq!(said, [LOOSE], "{row}: the paste");
+        h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("checked"));
+        h.execute(&world, UntagFixture::new(&world, tagged).expect("untag"));
+        assert_eq!(notes(&world, "Cut"), [LOOSE], "{row}: the untag");
+        // The post wrote its stamp, so only the places are compared.
+        assert!(cut(&world).params == before.params, "{row}: the places stay at the untag");
+        assert!(h.undo(&world) && notes(&world, "Cut").is_empty(), "{row}: undo");
+    }
+}
+
 /// The two bodies are in one model group, so they move together. The places go
 /// along with the body of the block, and the question stays, in each order of the
 /// members: the move of the second body does not write over that of the first.
@@ -171,6 +198,9 @@ fn the_part_asks_when_the_body_of_the_block_is_a_fixture() {
     let (world, mut h) = left_over(false, "other", INSIDE);
     import(&world, &mut h, "third", FAR[0], FAR[1]);
     h.execute(&world, TagFixture::new(&world, "other", Some("Setup2")).expect("tag"));
+    // The setup is turned, so the tag moves the body there (#8877).
+    assert_eq!(notes(&world, "Cut"), [LOOSE], "the tag");
+    h.execute(&world, MarkOperationReviewed::new(&world, "Cut").expect("checked"));
     let before = cut(&world);
     assert!(notes(&world, "Cut").is_empty());
     h.execute(&world, MoveModel::new(&world, "part", at(0.2, 0.0)).expect("move the part"));

@@ -3917,7 +3917,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #3328: the picked first and last hole.
             let holes = params.holes_in_pick_order(holes).map_err(GenError::Invalid)?;
             // #3360: the shared ring order; Auto is the old ladder.
-            let path = machining2d::bore_started(&machining2d::BoreParams {
+            // #9019: a hole whose rapid ends in stock starts above that stock.
+            let (path, over) = ls.bore(&machining2d::BoreParams {
                 links: lk,
                 holes: holes
                     .iter()
@@ -3947,7 +3948,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 helix_radius: 1.0,
                 // #2830: rings or one helix per hole.
                 strategy: *strategy,
-            }, *pass_start)?;
+            }, *pass_start, &mut verify_prior)?;
+            lk.approach.material_top = over; // read by the carried-stock note only
             (region, path)
         }
         // M2.4 C, #894: helical thread milling with a thread mill
