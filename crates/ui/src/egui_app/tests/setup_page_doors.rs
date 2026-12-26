@@ -135,6 +135,28 @@ fn no_group_folds_under_an_armed_pick() {
     assert!(folds.is_open(HomeGroup::Stock) && !folds.is_open(HomeGroup::WorkZero), "and it folds when the pick is over");
 }
 
+/// "New setup" from the menu of a setup page goes to the page of the new setup. An
+/// undo takes the setup away, and the page is of the one that is there.
+#[test]
+fn a_new_setup_has_its_page_open() {
+    let mut h = window();
+    let first = camcraft_app::setup::active(&h.state().state.world).expect("the setup of a new document");
+    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(first.clone(), crate::state::SetupPage::Settings));
+    h.run_steps(3);
+    h.state_mut().state.pending.push_back(CommandKind::AddSetup { carry: true });
+    h.run_steps(4);
+    let new = camcraft_app::setup::active(&h.state().state.world).expect("the new one");
+    assert_ne!(new, first);
+    assert_eq!(h.state().state.pane_target(), UiTarget::SetupNode(new.clone(), crate::state::SetupPage::Settings));
+    assert!(h.query_by_label_contains("is not the active setup").is_none());
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(4);
+    let state = &h.state().state;
+    assert_eq!(camcraft_app::setup::names(&state.world), [first.clone()]);
+    assert_ne!(state.pane_target(), UiTarget::SetupNode(new, crate::state::SetupPage::Settings));
+    assert!(h.query_by_label("Machine group").is_some(), "the page of {first}");
+}
+
 /// An operation of another setup is not selected any more when a setup is opened: Del
 /// and Generate would act on the setup that was left.
 #[test]
