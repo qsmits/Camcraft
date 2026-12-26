@@ -127,6 +127,7 @@ fn a_pattern_copy_that_cuts_into_the_allowance_holds_the_post() {
         assert!(alone.is_empty(), "the operation alone is clean: {alone:?}");
         let linear = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 28.0 };
         h.execute(&world, CreatePatternFolder::new(&world, &linear, PatternOrder::ByTool, &["Pad".into()]).expect("folder"));
+        h.execute(&world, GenerateOperation::new(&world, "Pad").expect("again")); // #9281: judged at each copy.
         let gate = posting::verification_gate(&world);
         assert_eq!(gate.iter().any(|p| p.contains("copy 2")), held, "pad 2 at {z2}: {gate:?}");
     }

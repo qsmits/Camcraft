@@ -68,7 +68,7 @@ pub struct GenJob {
     /// #9001: the excess of the holder law, without the mark of an unknown chord (`material::judged_excess`).
     pub(super) stack_excess: f64,
     /// #9001: the true shape of a carried stock that is judged as a box, for the holder law; #9212: and the copies of the path.
-    pub(super) stack_carried: super::rapid_stack::TrueStock,
+    pub(super) stack_carried: super::rapid_copies::TrueStock,
     pub(super) section_z: Option<Result<f64, GenError>>,
     pub(super) picked_region: Option<Result<Region, GenError>>,
     pub(super) contour_sel:
@@ -468,7 +468,7 @@ pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Resul
         stock_cover_allowance = allowance;
         stock_cover_carried = facets.filter(|_| matches!(op.params, OpParams::Contour { .. }));
     }
-    let mut stack_carried = super::rapid_stack::TrueStock::of(world, op_name, setup, carried.stock.is_some());
+    let mut stack_carried = super::rapid_copies::TrueStock::of(world, op_name, setup, carried.stock.is_some());
     if let Some((facets, aabb)) = carried.stock {
         if matches!(op.src, SrcRef::Stock) {
             material.facets = facets.clone();

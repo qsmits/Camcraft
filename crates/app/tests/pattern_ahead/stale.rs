@@ -21,7 +21,11 @@ fn the_folder_its_copies_and_the_drill_are_in_the_stamp() {
     change(&w, OP, |d| d.disabled_instances = vec![]);
     assert_eq!(status(&w, OP), OpStatus::Stale);
     change(&w, OP, |d| d.members = vec![AHEAD.into(), OP.into()]);
-    assert_eq!(status(&w, OP), OpStatus::Ok);
+    // #9281: the path is read at each copy, so it is made again.
+    assert_eq!(status(&w, OP), OpStatus::Stale);
+    for name in [AHEAD, OP] {
+        generate(&w, &mut h, name).expect("in one folder");
+    }
     assert!(post(&w).is_ok());
     // The drill leaves the folder after Generate.
     change(&w, OP, |d| d.members = vec![OP.into()]);

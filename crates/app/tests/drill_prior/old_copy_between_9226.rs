@@ -139,9 +139,9 @@ fn a_member_with_copy_1_off_does_not_hide_the_block() {
         let key = folder.name().to_owned();
         d.history.execute(w, folder);
         d.history.execute(w, SetPatternInstanceEnabled::new(w, &key, 1, false).expect("copy 1"));
-        // #9212: the copies are in the stamp of a member with a cut before it, so
-        // its path from before the folder is out of date and holds the post.
-        assert_eq!(d.fresh(off), cuts.len() == 1, "copy 1 of {off} off");
+        // #9281: a member is judged at each copy, so its path from before the
+        // folder is out of date and holds the post.
+        assert!(!d.fresh(off), "copy 1 of {off} off");
         d.generate(off);
         rest_of_it(&mut d, Some(30.0), 28.0);
         held(&format!("copy 1 of {off} off"), &d, "Setup1", "Setup3");

@@ -33,7 +33,7 @@ fn switch(d: &mut Doc, copy: u32, on: bool) {
 
 fn held(d: &Doc) -> bool {
     let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Drill1").expect("op")).expect("path");
-    let named = tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. }));
+    let named = tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. } | Warning::RapidInStock { .. }));
     let posted = posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}"));
     assert_eq!(named, posted.is_err(), "{:?} {posted:?}", tp.warnings);
     named
@@ -109,7 +109,8 @@ fn along_the_edge((y, width): (f64, f64), hop_z: f64, off: Option<u32>) -> bool 
 fn a_hop_over_the_edge_at_the_first_place_is_read_whole_at_the_next_one() {
     assert!(along_the_edge((20.5, 15.0), 12.0, None), "6 mm stand from Y-2 to Y4, under the holder of copy 2");
     assert!(!along_the_edge((20.5, 15.0), 12.0, Some(2)), "copy 2 is off");
-    assert!(!along_the_edge((20.5, 15.0), 31.0, None), "the holder hops over the block");
+    assert!(along_the_edge((20.5, 15.0), 31.0, None), "it hops over the block, and goes straight down into the 6 mm (#9281)");
+    assert!(!along_the_edge((24.0, 26.0), 31.0, None), "it hops over the block, and down into a wider slot");
     assert!(!along_the_edge((24.0, 26.0), 12.0, None), "the slot is wider than the holder at each copy");
 }
 
@@ -131,12 +132,16 @@ fn a_tilted_path_in_a_folder_is_held() {
     assert!(why.contains("a tilted (A/B) move"), "{why}");
 }
 
-/// Two plates of 100 x 40 x 30, at Y0 and at Y200, and two copies on each.
+/// Two plates of 100 x 40 x 30, at Y0 and at Y200, and two copies on each. Copy 4 can stand on the plate of copy 3, or on one that is
+/// 50 mm further: the program does not know it, and a copy more must not clear a job (#9281). So a plate counts at each of the two.
 #[test]
-fn two_copies_on_the_second_plate_stand_on_one_block() {
+fn a_copy_far_from_the_first_block_has_a_block_of_its_own() {
     let grid = PatternKind::Grid { dir1: [1.0, 0.0, 0.0], count1: 2, spacing1: 50.0, dir2: [0.0, 1.0, 0.0], count2: 2, spacing2: 200.0 };
     let at = |holes: [Hole; 2], off: &[u32]| held(&pattern(Doc::new(30.0, None), holes, &grid, off));
-    assert!(!at([(62.0, -12.0), (62.0, 12.0)], &[]), "beside the plate, 2 mm clear of it");
+    let beside = |x: f64, off: &[u32]| at([(x, -12.0), (x, 12.0)], off);
+    assert!(beside(62.0, &[]), "beside the plate of copy 3, and in one that begins at copy 4");
+    assert!(!beside(62.0, &[4]) && !beside(62.0, &[3, 4]), "2 mm clear without copy 4");
+    assert!(!beside(112.0, &[]), "beside each plate that can stand there");
     let over_the_side = [(-61.0, 28.0), (61.0, 28.0)];
     assert!(at(over_the_side, &[]), "2 mm over the side of the plate");
     assert!(at(over_the_side, &[1, 2, 4]), "only the copy at X0 Y200 is on, over the side of its own plate");
