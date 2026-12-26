@@ -33,7 +33,7 @@ fn switch(d: &mut Doc, copy: u32, on: bool) {
 
 fn held(d: &Doc) -> bool {
     let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Drill1").expect("op")).expect("path");
-    let named = tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. }));
+    let named = tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. } | Warning::RapidInStock { .. }));
     let posted = posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}"));
     assert_eq!(named, posted.is_err(), "{:?} {posted:?}", tp.warnings);
     named
