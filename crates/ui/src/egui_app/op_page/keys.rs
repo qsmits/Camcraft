@@ -117,8 +117,7 @@ pub(super) fn mark(ctx: &Context, state: &mut State, page: &str) {
     }
     let Some((_, mark)) = state.op_page.mark.take() else { return };
     let (Some(label), Some(section)) = (mark.label, mark.section) else { return };
-    state.op_tab = section;
-    state.op_groups.show_only(state.op_ui.params.kind(), section);
+    state.show_refused(section);
     super::super::layout::field_find::request_row(ctx, label, page);
     super::super::layout::field_mark::set(ctx, page, label, section, state.doc_version);
 }

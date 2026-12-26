@@ -80,10 +80,8 @@ pub(super) fn boundary_group(ui: &mut Ui, state: &mut State) {
     let set = !state.op_ui.area.is_default();
     let r = group_open(ui, "Boundary", None, set, |ui| body(ui, state, u));
     let open = r.inner.is_some();
+    // A pick whose line is folded away ends, with its line (`pick_home`).
     state.boundary_view.shown = open;
-    if !open {
-        state.boundary_pick = None;
-    }
 }
 
 /// #5370, #5371: a kind without a machining area that still honors "Do

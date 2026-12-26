@@ -96,7 +96,8 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         // What Generate picks, by its own rule: the header asks the same.
         use super::holes_page::says::{AutoCycle, auto_cycle};
         cycle_note = Some(match auto_cycle(state) {
-            AutoCycle::One { name, depth } => format!("Auto -> {name} for this tool and a depth of {}", units::len(depth, u, 3)),
+            AutoCycle::One { name, depth: Some(depth) } => format!("Auto -> {name} for this tool and a depth of {}", units::len(depth, u, 3)),
+            AutoCycle::One { name, depth: None } => format!("Auto -> {name} for this tool"),
             AutoCycle::EachHole => "Auto picks the cycle from the tool and each hole's depth.".into(),
         });
     }

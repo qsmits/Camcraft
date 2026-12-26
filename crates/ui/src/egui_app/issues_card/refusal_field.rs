@@ -144,11 +144,9 @@ pub(crate) fn pump(ctx: &Context, state: &mut State, page_op: &str) {
         return;
     }
     ctx.data_mut(|d| d.remove::<Want>(key()));
-    state.op_tab = want.section;
     // The group opens also when `op_tab` already names it but the user
     // folded it.
-    let kind = state.op_ui.params.kind();
-    state.op_groups.show_only(kind, want.section);
+    state.show_refused(want.section);
     field_find::request_row(ctx, want.label, page_op);
     field_mark::set(ctx, page_op, want.label, want.section, state.doc_version);
 }

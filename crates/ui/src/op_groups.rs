@@ -89,6 +89,13 @@ impl OpGroups {
         self.seen = Some((kind, sec));
     }
 
+    /// Open the group `sec` of `kind` and fold the others, but not one of `keep`.
+    pub fn show_and_keep(&mut self, kind: OpType, sec: usize, keep: &[usize]) {
+        self.open.retain(|(k, s)| *k != kind || keep.contains(s));
+        self.set_open(kind, sec, true);
+        self.seen = Some((kind, sec));
+    }
+
     /// A page that does not fit: fold each group of `kind` that was opened
     /// before the last one. `keep` holds the focus and stays, and so does
     /// Geometry: while it is folded a click in the view picks nothing. Gives
@@ -124,6 +131,14 @@ impl State {
     pub fn section_shown(&self, sec: usize) -> bool {
         let kind = self.op_ui.params.kind();
         if plan_b(kind) { self.op_groups.is_open(kind, sec) } else { self.op_tab == sec }
+    }
+
+    /// Open the group with the field that a refusal names. A group with an edit
+    /// that is not applied stays open.
+    pub(crate) fn show_refused(&mut self, sec: usize) {
+        let edited: Vec<usize> = self.page_edits().iter().filter_map(|m| m.section).collect();
+        self.op_tab = sec;
+        self.op_groups.show_and_keep(self.op_ui.params.kind(), sec, &edited);
     }
 }
 

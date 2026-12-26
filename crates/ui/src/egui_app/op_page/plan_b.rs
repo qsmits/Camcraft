@@ -32,6 +32,7 @@ pub(crate) const GONE: &str = "The operation is gone";
 
 /// Draw the plan-B page of operation `target`.
 pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, live: Option<&Operation>, live_setup: Option<&str>, pal: &Tokens) {
+    super::super::holes_page::says::settle_tap_feeds(state);
     let kind = state.op_ui.params.kind();
     let exists = live.is_some();
     // `op_tab` is "the section revealed last": a new value opens its group.

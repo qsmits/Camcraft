@@ -246,12 +246,12 @@ pub(in super::super) fn vcarve_passes(state: &State) -> String {
 
 /// The 3D Finish's pattern, its cusp height and its stepover.
 pub(in super::super) fn finish3d_passes(state: &State) -> String {
-    let OpParams::Finish3D { pattern, tolerance, stepover, .. } = &state.op_ui.params else { return String::new() };
+    let OpParams::Finish3D { pattern, tolerance, stepover, stepdown, .. } = &state.op_ui.params else { return String::new() };
     let u = state.units();
     let len = |v: f64| units::len(v, u, 3);
     let name = super::super::super::mill3d_page::pattern_row::name(*pattern);
     let step = match (pattern, stepover) {
-        (FinishPattern::Waterline, _) => "levels from the cusp".to_owned(),
+        (FinishPattern::Waterline, _) => stepdown.map_or_else(|| "levels from the cusp".to_owned(), |d| format!("levels of {}", len(d))),
         (_, Some(s)) => format!("stepover {}", len(*s)),
         (_, None) => "stepover automatic".to_owned(),
     };

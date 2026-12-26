@@ -15,7 +15,7 @@ use egui::{Align, Layout, RichText, Ui};
 use camcraft_app::geo2d::Point2;
 use camcraft_app::operation::{OpParams, OpType, PickCapability};
 use camcraft_app::path_picks::{PathPick, PathPicks, PickRole};
-use camcraft_app::units::Unit;
+use camcraft_app::units::{self, Unit};
 
 use crate::start_exit_pick::{StartExitAct, StartExitRole, act_id, armed_id};
 
@@ -197,8 +197,17 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
             }
         }
         Some(p) => {
+            let was = p.xy;
             prop_row(ui, w.x, |ui| num(ui, u, &mut p.xy.x));
             prop_row(ui, w.y, |ui| num(ui, u, &mut p.xy.y));
+            // The Z belongs to the point that was picked: a typed X or Y is
+            // another point, and it has no Z.
+            if p.xy != was {
+                p.z = None;
+            }
+            if let Some(z) = p.z {
+                note(ui, format!("picked at Z {}", units::len(z, u, 3)));
+            }
             consequence(ui, w.says);
         }
     }

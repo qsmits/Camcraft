@@ -44,6 +44,19 @@ pub(in crate::egui_app) fn tap_feed(state: &State) -> Option<TapFeed> {
     taps.then(|| TapFeed { pitch: tool.pitch, rpm: camcraft_app::cutting_rows::rpm_in(&state.world, setup.as_deref(), &tool) })
 }
 
+/// A tap has no field for the feeds that it does not read, so the draft holds
+/// the stored ones: a number that is out of sight never stops Apply.
+pub(in crate::egui_app) fn settle_tap_feeds(state: &mut State) {
+    if tap_feed(state).is_none() {
+        return;
+    }
+    let Some(OpParams::Drill { feed: f, plunge_feed: p, .. }) = state.op_ui.base.as_ref().map(|b| &b.params) else { return };
+    let (f, p) = (*f, *p);
+    if let OpParams::Drill { feed, plunge_feed, .. } = &mut state.op_ui.params {
+        (*feed, *plunge_feed) = (f, p);
+    }
+}
+
 /// The feed that posts, for the header of the group.
 pub(in crate::egui_app) fn posted_feed(state: &State, plunge_feed: f64) -> f64 {
     tap_feed(state).map_or(plunge_feed, TapFeed::feed)
@@ -85,8 +98,9 @@ pub(super) fn peck_row(ui: &mut Ui, u: Unit, cycle: &CycleChoice, peck: &mut f64
 
 /// What Auto picks for the draft's holes.
 pub(in crate::egui_app) enum AutoCycle {
-    /// Every hole gets this cycle, down to `depth` for the deepest.
-    One { name: &'static str, depth: f64 },
+    /// Every hole gets this cycle, down to `depth` for the deepest; `None` for
+    /// a spot, which does not go to the end of its hole.
+    One { name: &'static str, depth: Option<f64> },
     /// It differs from hole to hole, or it needs what only Generate knows.
     EachHole,
 }
@@ -136,5 +150,5 @@ fn pick(state: &State) -> Option<AutoCycle> {
         }
         found = Some((one, found.map_or(least, |(_, d)| d.max(least))));
     }
-    found.map(|(k, depth)| AutoCycle::One { name: crate::operations::cycle_kind_name(k), depth })
+    found.map(|(k, depth)| AutoCycle::One { name: crate::operations::cycle_kind_name(k), depth: (k != CycleKind::Spot).then_some(depth) })
 }

@@ -230,7 +230,8 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
         } else {
             format!("{} per tooth (edits plunge feed)", recipes_derived::fz_text(pfz, u))
         };
-        prop_row(ui, "Plunge fz", |ui| {
+        let was = *plunge_mut;
+        let again = super::fields::numeric::typed_in(ui, |ui| prop_row(ui, "Plunge fz", |ui| {
             if let Some(v) = recipes_speeds::field(
                 ui,
                 recipes_speeds::fz_display(pfz, u),
@@ -243,9 +244,9 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
             ) && let Ok(f) = recipes_speeds::feed_for(recipes_speeds::fz_metric(v, u), tool.rpm, tool.flutes)
             {
                 *plunge_mut = f;
-                typed = Some(f);
             }
-        });
+        }));
+        typed = (again || was.to_bits() != plunge_mut.to_bits()).then_some(*plunge_mut);
     }
     // A drill has one feed (`holes_page::says::feed_row`).
     if let (Some(f), camcraft_app::operation::OpParams::Drill { feed, .. }) = (typed, &mut state.op_ui.params) {
