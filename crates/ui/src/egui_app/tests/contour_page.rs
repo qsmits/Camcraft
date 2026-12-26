@@ -21,6 +21,8 @@ use crate::operation_state::{OperationState, Word};
 mod generation_lifecycle;
 #[path = "contour_geo_summary.rs"]
 mod geo_summary;
+#[path = "look_changes_nothing.rs"]
+mod look_changes_nothing;
 #[path = "contour_page_table.rs"]
 mod table;
 
