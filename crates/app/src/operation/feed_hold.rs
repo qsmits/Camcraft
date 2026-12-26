@@ -112,9 +112,8 @@ impl FeedHold {
 
 /// What the machine held of the feeds that `tool` gives to `op`, while those
 /// numbers stand and nobody typed them: "tool feed 3000 mm/min held to the
-/// machine's 2000"; and each typed feed that went down with the speed of its
-/// tool: "typed feed 600 -> 300 mm/min at 6000 rpm (chip load kept)". `None`
-/// where nothing was held.
+/// machine's 2000"; and each typed number that a change took down: "typed feed 500,
+/// held at 258 mm/min since ...". `None` where nothing was held.
 #[must_use]
 pub fn words(world: &World, op: &Operation, tool: &Tool) -> Option<String> {
     let setup = op.setup.as_deref();
@@ -153,15 +152,16 @@ pub fn words(world: &World, op: &Operation, tool: &Tool) -> Option<String> {
             said.push(format!("{whose}{name} {} {unit} held to the machine's {}", f(slower), f(held)));
         }
     }
-    let rpm = cut.speed(op.spindle_rpm);
-    for (what, now) in super::cut_feeds::feeds(&op.params) {
-        if !numbers::is_given(op, what)
-            && let Some((typed, rpm)) = op.origins.stated(&numbers::key(what), now).zip(rpm)
-            && typed.tool == op.tool
-            && rpm < typed.rpm
-            && now < typed.value
-        {
-            said.push(format!("typed {what} {} -> {} {unit} at {rpm:.0} rpm (chip load kept)", f(typed.value), f(now)));
+    // A typed number that a change took down: it does not come back by itself.
+    let held = |what: &str, was: String, now: String| format!("typed {what} {was}, held at {now} since the tool, the material or a limit changed: type it again to raise it");
+    if let (Some(i), Some(now)) = (op.origins.intent(super::intents::SPEED), op.spindle_rpm)
+        && now < i.typed - 0.5
+    {
+        said.push(held("speed", format!("{:.0}", i.typed), format!("{now:.0} rpm")));
+    }
+    for (what, now) in super::intents::typed_feeds(op, &cut) {
+        if let Some(i) = op.origins.intent(&numbers::key(what)).filter(|i| now < i.typed - 1e-6) {
+            said.push(held(what, f(i.typed), format!("{} {unit}", f(now))));
         }
     }
     (!said.is_empty()).then(|| said.join("; "))

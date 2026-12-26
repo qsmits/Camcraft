@@ -207,8 +207,10 @@ fn too_small(world: &World, unit: Unit) -> Vec<String> {
             continue;
         }
         for (what, v) in super::cut_feeds::feeds(&op.params) {
-            let made = super::numbers::is_given(&op, what) || op.origins.stated(&super::numbers::key(what), v).is_some();
-            if made && v > 0.0 && v < 1.0 {
+            let made = super::numbers::is_given(&op, what) || op.origins.intent(&super::numbers::key(what)).is_some_and(|i| v < i.typed - 1e-6);
+            // A drill runs its plunge feed alone.
+            let runs = !matches!(op.params, OpParams::Drill { .. }) || what == "plunge feed";
+            if made && runs && v > 0.0 && v < 1.0 {
                 said.push(format!("{name}: {what} {} {u} is under the 1 mm/min that a program states - type a higher feed, or raise the spindle speed", units::len(v, unit, 2)));
             }
         }

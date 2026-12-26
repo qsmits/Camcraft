@@ -32,7 +32,7 @@ fn follow_tool(p: &mut OpParams, old: &Tool, tool: &Tool, material: Option<WorkM
         origins,
     };
     let cut = |name, tool| crate::operation::numbers::Cut { name, tool, material, document: material, hold: Default::default() };
-    let next = crate::operation::numbers::after_change(&op, Some(&cut("OLD", old)), &cut("NEW", tool)).params;
+    let next = crate::operation::numbers::land(&op, Some(&cut("OLD", old)), &cut("NEW", tool)).params;
     let moved = next != *p;
     *p = next;
     moved

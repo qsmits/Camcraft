@@ -66,8 +66,8 @@ fn fit_steps(out: &mut Changed, old: Option<&Tool>, name: &str, new: &Tool, own:
     said
 }
 
-fn vc_words(rpm: f64, d: f64, u: Unit) -> String {
-    let vc = PI * d * rpm / 1000.0;
+fn vc_words(per: f64, u: Unit) -> String {
+    let vc = PI * per / 1000.0;
     match u {
         Unit::Inches => format!("{:.0} SFM", vc / 0.3048),
         Unit::Millimeters => format!("Vc {vc:.0}"),
@@ -75,17 +75,15 @@ fn vc_words(rpm: f64, d: f64, u: Unit) -> String {
 }
 
 /// "0.050 mm/tooth" of a feed at a speed.
-fn per_edge(feed: f64, rpm: f64, edges: f64, u: Unit) -> String {
-    format!("{} {}/{}", units::len(feed / (rpm * edges), u, 3), u.suffix(), if edges > 1.0 { "tooth" } else { "rev" })
+fn per_edge(per: f64, edges: f64, u: Unit) -> String {
+    format!("{} {}/{}", units::len(per / edges, u, 3), u.suffix(), if edges > 1.0 { "tooth" } else { "rev" })
 }
 
-/// The words on a typed speed: "Vc 120 kept: 6366 rpm".
+/// The words on a typed speed: "Vc 120 kept: 2387 rpm".
 fn speed_words(m: &numbers::MovedSpeed, before: Option<f64>, u: Unit) -> Option<String> {
-    let vc = vc_words(m.typed.value, m.typed.diameter, u);
+    let vc = vc_words(m.per, u);
     if m.now < m.wanted {
-        Some(format!("{vc} needs {:.0} rpm: held to the machine's {:.0}", m.wanted, m.now))
-    } else if m.now > m.wanted {
-        Some(format!("{vc} needs {:.0} rpm: raised to the machine's {:.0}", m.wanted, m.now))
+        Some(if before == Some(m.now) { format!("S{:.0} kept, not raised to {:.0} ({vc})", m.now, m.wanted) } else { format!("{vc} needs {:.0} rpm: held to {:.0}", m.wanted, m.now) })
     } else {
         (before != Some(m.now)).then(|| format!("{vc} kept: {:.0} rpm", m.now))
     }
@@ -95,15 +93,10 @@ fn speed_words(m: &numbers::MovedSpeed, before: Option<f64>, u: Unit) -> Option<
 /// stood there, `rpm`: the speed that runs now.
 fn feed_words(m: &Moved, before: Option<f64>, rpm: f64, name: &str, u: Unit) -> Option<String> {
     let f = |v: f64| format!("F{}", units::feed(v, u));
-    let kept = per_edge(m.typed.value, m.typed.rpm, m.edges.1, u);
+    let kept = per_edge(m.per, m.edges.1, u);
     match m.limit {
-        Some(Limit::Chip) => Some(format!("{kept} is too much for {name}: {} taken, {}", per_edge(m.now, rpm, m.edges.0, u), f(m.now))),
-        // On the tool that it was typed for a feed that stays needs no word.
-        Some(Limit::Typed) if m.typed.tool == name && before.is_some_and(|b| origins::close(b, m.now)) => None,
-        Some(Limit::Typed) => {
-            let whose = if m.now > m.typed.value { format!("{} of {name} taken", f(m.now)) } else { format!("{} kept", f(m.now)) };
-            Some(format!("{whose}, not raised to {} ({kept})", f(m.wanted)))
-        }
+        Some(Limit::Chip) => Some(format!("{kept} is too much for {name}: {} taken, {}", per_edge(m.now / rpm, m.edges.0, u), f(m.now))),
+        Some(Limit::Typed) => Some(format!("{} kept, not raised to {} ({kept})", f(m.now), f(m.wanted))),
         Some(Limit::Rating) => Some(format!("{kept} needs {}: held to the {} that {name} states", f(m.wanted), units::feed(m.now, u))),
         Some(Limit::Machine) => Some(format!("{kept} needs {}: held to the machine's {}", f(m.wanted), units::feed(m.now, u))),
         None => before.is_some_and(|b| (b - m.now).abs() > 1e-6).then(|| format!("{kept} kept: {}", f(m.now))),
@@ -129,7 +122,7 @@ fn words_on_feeds(op: &Operation, changed: &numbers::Changed, to: &Cut<'_>, u: U
         // It is not the feed that the page of the tool shows, so the line says
         // which feed per tooth it is.
         let edges = to.tool.flutes.filter(|z| *z > 0 && main == "feed").map_or(1.0, f64::from);
-        said.push(own(&per_edge(now, rpm, edges, u), now));
+        said.push(own(&per_edge(now / rpm, edges, u), now));
     }
     // Another feed that gave way alone is named by itself.
     let gave_way = |m: &&Moved| m.limit == Some(Limit::Chip);
@@ -188,7 +181,7 @@ pub fn on_tool_change(world: &World, op: &Operation, old: Option<&Tool>, name: &
     let setup = op.setup.as_deref();
     let from = old.map(|t| Cut::of(world, setup, &op.tool, t));
     let to = Cut::of(world, setup, name, new);
-    let changed = numbers::after_change(op, from.as_ref(), &to);
+    let changed = numbers::land(op, from.as_ref(), &to);
     let mut said: Vec<String> = changed.speed.as_ref().and_then(|m| speed_words(m, op.spindle_rpm, u)).into_iter().collect();
     said.extend(words_on_feeds(op, &changed, &to, u, |per, f| format!("{per} of {name}: F{}", units::feed(f, u))));
     let own = numbers::own(&op.params, changed.spindle_rpm, &to);
@@ -205,10 +198,18 @@ pub fn on_typed_speed(world: &World, op: &Operation, rpm: Option<f64>) -> Operat
     numbers::after_edit(world, op, Operation { spindle_rpm: rpm, ..op.clone() })
 }
 
-/// `op` with the numbers that nobody typed as its tool, its material and its
-/// machine give them now.
+/// `op`, a draft of the page, with what each number that was typed there means.
+#[must_use]
+pub fn as_typed(world: &World, op: Operation) -> Operation {
+    numbers::settled(world, op)
+}
+
+/// `op`, a draft of the page, with the numbers that its tool, its material and its
+/// machine give now.
 #[must_use]
 pub fn as_it_is_now(world: &World, op: &Operation) -> Operation {
     let Some(tool) = crate::model::find_by_name(world, &op.tool).and_then(|e| crate::model::tool_of(world, &e)) else { return op.clone() };
-    Operation { params: numbers::given(op, &Cut::of(world, op.setup.as_deref(), &op.tool, &tool)), ..op.clone() }
+    let cut = Cut::of(world, op.setup.as_deref(), &op.tool, &tool);
+    let changed = numbers::land(op, Some(&cut), &cut);
+    Operation { params: changed.params, spindle_rpm: changed.spindle_rpm, origins: changed.origins, ..op.clone() }
 }

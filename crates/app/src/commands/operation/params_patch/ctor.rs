@@ -14,6 +14,7 @@ use serde_json::Value;
 use super::fields::split_spindle_rpm;
 use crate::commands::{CommandError, CreateOperation, EditOperationParams};
 use crate::model;
+use crate::operation::cut_feeds::{each_feed, feeds};
 use crate::operation::{OpParams, SrcRef, numbers, origins};
 
 /// Does the patch name an entry (#3863)?
@@ -66,6 +67,7 @@ impl CreateOperation {
         let params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
         let mut cmd = Self::with_spindle_rpm(world, name, tool, src, params, rpm.flatten(), names_entry(&rest))?;
         cmd.operation.origins.name(&rest);
+        cmd.operation = numbers::settled(world, cmd.operation);
         Ok(cmd)
     }
 }
@@ -96,9 +98,18 @@ impl EditOperationParams {
             None => Self::with_named_entry(world, key, next, names_entry(&rest)),
         }?;
         // A named number stands as stated, also where it has the value of before.
+        let had = cmd.next.origins.clone();
         for n in cmd.next.origins.name(&rest) {
             origins::put(&mut cmd.next.params, n, &stated);
         }
+        let given = feeds(&stated);
+        each_feed(&mut cmd.next.params, |what, f| {
+            let named = had.intent(&numbers::key(what)).is_some() && cmd.next.origins.intent(&numbers::key(what)).is_none();
+            if let Some((_, v)) = given.iter().find(|(w, _)| named && *w == what) {
+                *f = *v;
+            }
+        });
+        cmd.next = numbers::settled(world, cmd.next);
         Ok(cmd)
     }
 }

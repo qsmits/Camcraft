@@ -38,6 +38,10 @@ pub(super) struct Staged {
     pub(super) name: String,
     entity: Entity,
     prev_operation: Operation,
+    /// With the numbers of the machine of now for what nobody typed.
+    operation: Operation,
+    /// The inputs as the document has them: a failure is a record about these.
+    inputs: Option<operation::GenStamp>,
     prev_cache: Option<Toolpath>,
     prev_failure: Option<operation::GenFailure>,
     job: operation::GenJob,
@@ -110,14 +114,17 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
         return Err(CommandError::Machining(format!("{name}: {why}")));
     }
     let prev_cache = model::toolpath_of(world, &entity);
-    let job = operation::collect_job(world, &prev_operation, name).map_err(|e| machining(name, &e))?;
-    let stamp = operation::op_stamp(world, &prev_operation, name);
+    let operation = crate::operation::numbers::to_generate(world, &prev_operation);
+    let job = operation::collect_job(world, &operation, name).map_err(|e| machining(name, &e))?;
+    let stamp = operation::op_stamp(world, &operation, name);
     Ok(Staged {
         name: name.to_string(),
         entity,
-        prev_operation,
         prev_cache,
         prev_failure: operation::failure_of(world, &entity),
+        inputs: if operation == prev_operation { stamp } else { operation::op_stamp(world, &prev_operation, name) },
+        operation,
+        prev_operation,
         job,
         stamp,
     })
@@ -162,7 +169,7 @@ impl Staged {
         })?;
         let next_operation = Operation {
             stamp: Some(stamp),
-            ..self.prev_operation.clone()
+            ..self.operation
         };
         Ok(GenerateOperation {
             name: self.name,
@@ -207,7 +214,7 @@ impl GenerateOperation {
                     op == self.prev_operation
                         && model::toolpath_of(world, &e) == self.prev_cache
                         && operation::failure_of(world, &e) == self.prev_failure
-                        && operation::op_stamp(world, &op, &self.name) == self.next_operation.stamp
+                        && operation::op_stamp(world, &crate::operation::numbers::to_generate(world, &op), &self.name) == self.next_operation.stamp
                 })
         })
     }
@@ -234,14 +241,14 @@ impl StagedGeneration {
     /// failure of the run is a record about these inputs (#4480).
     #[must_use]
     pub fn inputs_stamp(&self) -> Option<operation::GenStamp> {
-        self.0.stamp
+        self.0.inputs
     }
 
     /// #4444 S2: what this run read, for the record of its refusal: the
     /// inputs stamp and the entity that staged.
     #[must_use]
     pub fn read(&self) -> super::GenRead {
-        super::GenRead::Staged { stamp: self.0.stamp, entity: self.0.entity }
+        super::GenRead::Staged { stamp: self.0.inputs, entity: self.0.entity }
     }
 
     /// Run the generator, verification and stamp on the staged job.

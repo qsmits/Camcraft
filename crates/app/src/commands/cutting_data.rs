@@ -26,6 +26,7 @@ use crate::cutting::{self, Suggestion};
 use crate::cutting_rows;
 use crate::model;
 use crate::operation::numbers::Cut;
+use crate::operation::origins::Number;
 use crate::tools::{Tool, TurningData, WorkMaterial};
 use camcraft_tools::cutting_rows::CuttingRow;
 
@@ -131,7 +132,6 @@ pub struct ApplyCuttingData {
     edit: Option<EditOperationParams>,
     tool: Option<ChangeTool>,
     suggestion: Suggestion,
-    name: String,
 }
 
 /// `tool` with a row for the suggestion's material, where it has none (not a
@@ -216,9 +216,11 @@ impl ApplyCuttingData {
             (None, None) => None,
         };
         // Without a speed of its own the operation runs the tool's row: its
-        // feeds are the tool's too, and follow another material.
-        let was = Cut::of(world, op.setup.as_deref(), &op.tool, &tool);
-        let edit = edit.map(|e| if override_rpm { e } else { e.by_tool() }.recalling(&was, s.rpm)).filter(EditOperationParams::changes);
+        // feeds are the tool's too, and follow another material. Each other
+        // typed feed goes with the speed (`numbers::land`).
+        let hole = s.hole.is_some();
+        let stated: &[(Number, f64)] = if s.turning.is_some() { &[] } else { &[(Number::Feed, s.feed), (Number::Plunge, s.feed)][..if hole { 2 } else { 1 }] };
+        let edit = edit.map(|e| if stated.is_empty() && !override_rpm { e.by_tool() } else { e.suggested(world, !override_rpm, stated) }).filter(EditOperationParams::changes);
         // #7569: `judged`, not `new` - the suggestion reads the operation's
         // setup machine, and a hold here would read the active setup's
         // maximum. One machine judges the pair the suggestion states.
@@ -232,7 +234,7 @@ impl ApplyCuttingData {
                 u.feed_suffix()
             )));
         }
-        Ok(Self { edit, tool: change, suggestion: s, name: name.to_owned() })
+        Ok(Self { edit, tool: change, suggestion: s })
     }
 
     /// What was applied, for the status line.
@@ -243,11 +245,6 @@ impl ApplyCuttingData {
 }
 
 impl Command for ApplyCuttingData {
-    /// The suggestion on one operation moves the speed of the others on its tool.
-    fn lowers_speed(&self, operation: &str) -> bool {
-        operation != self.name
-    }
-
     fn apply(&self, world: &World) {
         if let Some(e) = &self.edit {
             e.apply(world);

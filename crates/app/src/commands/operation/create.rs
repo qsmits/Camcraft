@@ -7,7 +7,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::operation::{OpParams, SrcRef, origins::NumberOrigins};
+use crate::operation::{OpParams, SrcRef, numbers, origins::NumberOrigins};
 use crate::schema::{Location, Operation, OperationMeta, Toolpath};
 use crate::setup;
 
@@ -226,7 +226,7 @@ impl CreateOperation {
             name: name.to_string(),
             meta: OperationMeta { order: Some(order), ..Default::default() },
             reordered,
-            operation: Operation {
+            operation: numbers::settled(world, Operation {
                 origins: NumberOrigins::of_new(world, &params, model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)).as_ref().map(|t| (tool, t)), setup.as_deref(), spindle_rpm),
                 tool: tool.to_string(), src, params, stamp: None, setup,
                 area: Default::default(),
@@ -234,7 +234,7 @@ impl CreateOperation {
                 after: Default::default(),
                 suppressed: false,
                 spindle_rpm,
-            },
+            }),
         };
         if inspection {
             crate::operation::prepare_inspection(world, &cmd.operation).map_err(CommandError::Invalid)?;

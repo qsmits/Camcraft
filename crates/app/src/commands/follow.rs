@@ -1,19 +1,13 @@
-//! What a command changes beside an operation (its tool, its material, its
-//! machine, its setup) changes the numbers that are made for it. The history
-//! runs every command, so this one place sees each door: an edit of the tool,
-//! "Use suggestion" on another operation, another machine, a new stock.
+//! What a command changes beside an operation (its tool, its material) changes the
+//! numbers that are made for it. The history runs every command, so this one place
+//! sees each door: an edit of the tool, "Use suggestion" on another operation.
 //!
-//! The numbers that nobody typed follow (`operation::numbers`). A typed one
-//! stays: the post names it where it does not fit. But where the program lowers
-//! the speed that posts (a tool that is held to the machine, a suggestion), each
-//! typed feed goes down with it. Another machine alone lowers no speed that posts:
-//! the post names it, and the path stays fresh (#1241). The operation keeps what it
-//! was typed for, so that the next change of its tool or its material counts
-//! from that. An operation of a project of before has no marks: it stays.
+//! The numbers are made anew (`operation::numbers::land`). One that nobody typed is
+//! that of the tool; a typed one keeps its feed per tooth, and never goes up by
+//! itself. A number of a project of before counts as typed.
 //!
-//! A machine that does not run the operation (a lathe under a pocket) moves
-//! nothing: the post names the operation, and the first machine finds it as it
-//! was.
+//! Another machine changes no number and stales no path (#1241): the post names what
+//! is over its limits, and Generate takes the numbers that nobody typed for it.
 //!
 //! Where a number moves, the stamp drops: the operation reads out of date, as
 //! after an edit. It is one undo step with the command.
@@ -33,7 +27,7 @@ use crate::operation::numbers::{self, Cut, Inputs};
 use crate::schema::Operation;
 use crate::tools::{Tool, WorkMaterial};
 
-/// An operation with marks, and what its numbers are made for.
+/// An operation, and what its numbers are made for.
 struct Stand {
     op: Operation,
     tool: Rc<Tool>,
@@ -83,7 +77,7 @@ impl Stand {
 /// of each tool and of each setup.
 fn stands(world: &World) -> BTreeMap<String, Stand> {
     let named = model::named_entities(world);
-    let marked: Vec<(&String, Operation)> = named.iter().filter_map(|(name, e)| Some((name, model::operation_of(world, e).filter(|op| !op.origins.is_empty())?))).collect();
+    let marked: Vec<(&String, Operation)> = named.iter().filter_map(|(name, e)| Some((name, model::operation_of(world, e)?))).collect();
     let mut tools: BTreeMap<&str, Rc<Tool>> = BTreeMap::new();
     let mut setups: BTreeMap<Option<String>, Beside> = BTreeMap::new();
     if !marked.is_empty() {
@@ -100,27 +94,21 @@ fn stands(world: &World) -> BTreeMap<String, Stand> {
         .collect()
 }
 
-/// `now` with its numbers for what stands beside it now; `None` where nothing
-/// moves. `program`: the command lowered the speed by itself.
-fn followed(was: &Stand, now: &Stand, program: bool) -> Option<Operation> {
+/// `now` with its numbers for what stands beside it now, landed; `None` where nothing
+/// moves.
+fn followed(was: &Stand, now: &Stand) -> Option<Operation> {
     let (from, to) = (was.cut(), now.cut());
-    let (ran, runs) = (was.beside.runs(&was.op), now.beside.runs(&now.op));
-    if ran == runs && Inputs::of(&was.op, &from) == Inputs::of(&now.op, &to) {
-        return None;
-    }
     let mut next = now.op.clone();
-    if runs {
-        next.params = numbers::given(&now.op, &to);
-    }
-    // What the command itself changed, its own door has recorded.
-    if was.op == now.op && ran {
-        next.origins = numbers::remembered(&now.op, &from);
-        if runs && program {
-            numbers::at_speed(&mut next, &from, &to);
+    // Another tool or another setup is a change of the operation: its own door made it.
+    let beside = was.op.tool == now.op.tool && was.op.setup == now.op.setup;
+    if beside && now.beside.runs(&now.op) && Inputs::of(&from) != Inputs::of(&to) {
+        let changed = numbers::land(&now.op, Some(&from), &to);
+        if changed.params != now.op.params || changed.spindle_rpm != now.op.spindle_rpm {
+            next = Operation { params: changed.params, spindle_rpm: changed.spindle_rpm, origins: changed.origins, stamp: None, ..next };
         }
     }
-    if next.params != now.op.params {
-        next.stamp = None;
+    if next != was.op {
+        numbers::landed(&mut next);
     }
     (next != now.op).then_some(next)
 }
@@ -176,9 +164,5 @@ impl Command for WithFollowers {
 
     fn undo_refusal(&self) -> Option<&'static str> {
         self.command.undo_refusal()
-    }
-
-    fn lowers_speed(&self, operation: &str) -> bool {
-        self.command.lowers_speed(operation)
     }
 }

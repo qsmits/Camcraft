@@ -368,10 +368,6 @@ impl ChangeTool {
 }
 
 impl Command for ChangeTool {
-    fn lowers_speed(&self, _operation: &str) -> bool {
-        self.hold.is_some()
-    }
-
     fn apply(&self, world: &World) {
         self.put(world, &self.next);
     }

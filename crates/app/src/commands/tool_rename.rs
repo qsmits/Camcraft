@@ -106,7 +106,6 @@ fn rename(world: &World, old: &str, new: &str, operations: &[String]) {
         let Some(e) = model::find_by_name(world, name) else { continue };
         if let Some(mut op) = model::operation_of(world, &e).filter(|op| op.tool == old) {
             op.tool = new.to_string();
-            op.origins.renamed(old, new);
             e.entity_view(world).set(op);
         }
     }

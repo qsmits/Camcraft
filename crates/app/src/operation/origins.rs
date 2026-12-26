@@ -6,9 +6,7 @@
 //! material and the machine (`operation::numbers`, the one function). A number
 //! without a mark, of a project of before, counts as typed.
 //!
-//! A change can lower a typed speed or feed. Then the operation also remembers
-//! what the user typed, and for which speed and tool ([`Stated`]): the next
-//! change counts from that, not from the lowered number.
+//! Beside each typed speed and feed stands what it means ([`Intent`], `intents`).
 //!
 //! Provenance: our own law over our own seeds.
 
@@ -62,30 +60,32 @@ pub enum Origin {
     Given,
 }
 
-/// A speed or a feed as the user typed it, and what it was typed for. Kept
-/// when a change of the tool, the material or the machine moved the number.
+/// What a typed speed or feed means (`operation::intents`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Stated {
-    /// rpm, or mm/min.
-    pub value: f64,
-    /// The speed that ran when it was typed.
-    pub rpm: f64,
-    /// The tool that it was typed for: its name, its diameter and its flutes
-    /// (0: not stated).
-    pub tool: String,
-    pub diameter: f64,
-    pub flutes: u32,
-    /// The number that the last change left. Another number stands there: the
-    /// user typed since, and this record says nothing.
-    pub stands: f64,
-    /// The speed that ran when that number was left (0: not stated).
-    #[serde(default)]
-    pub at: f64,
+pub(crate) struct Intent {
+    /// The number as it was typed, rpm or mm/min.
+    pub typed: f64,
+    /// A feed: mm per revolution. A speed: rpm x diameter.
+    pub per: f64,
+    /// The teeth that shared the feed (0: not stated).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub teeth: u32,
+    /// No change by itself gives a higher number.
+    pub top: f64,
+    /// The feed per revolution of the tool, where the chip table does not allow the
+    /// typed one: it counts from the moment that the change lands.
+    #[serde(skip)]
+    pub fell: Option<f64>,
 }
 
-impl Stated {
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's signature
+fn is_zero(v: &u32) -> bool {
+    *v == 0
+}
+
+impl Intent {
     fn usable(&self) -> bool {
-        [self.value, self.rpm, self.diameter, self.stands].iter().all(|v| v.is_finite() && *v > 0.0)
+        [self.typed, self.per, self.top].iter().all(|v| v.is_finite() && *v > 0.0)
     }
 }
 
@@ -94,11 +94,11 @@ impl Stated {
 #[serde(from = "InFile", into = "InFile")]
 pub struct NumberOrigins {
     marks: [Origin; NUMBERS.len()],
-    stated: BTreeMap<String, Stated>,
+    intent: BTreeMap<String, Intent>,
 }
 
 /// In the file: the names under the word, `{"tool": ["feed"], "typed": ["stepdown"]}`,
-/// and under `stated` what was typed where a change moved it.
+/// and under `intent` what each typed speed and feed means.
 #[derive(Default, Serialize, Deserialize)]
 struct InFile {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -106,13 +106,13 @@ struct InFile {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     typed: Vec<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    stated: BTreeMap<String, Stated>,
+    intent: BTreeMap<String, Intent>,
 }
 
 impl From<NumberOrigins> for InFile {
     fn from(o: NumberOrigins) -> Self {
         let names = |origin| NUMBERS.iter().filter(|(n, _)| o.of(*n) == origin).map(|(_, name)| (*name).to_owned()).collect();
-        Self { tool: names(Origin::Given), typed: names(Origin::Typed), stated: o.stated }
+        Self { tool: names(Origin::Given), typed: names(Origin::Typed), intent: o.intent }
     }
 }
 
@@ -120,7 +120,7 @@ impl From<NumberOrigins> for InFile {
 /// words is typed: it stays.
 impl From<InFile> for NumberOrigins {
     fn from(file: InFile) -> Self {
-        let mut out = Self { stated: file.stated, ..Self::default() };
+        let mut out = Self { intent: file.intent, ..Self::default() };
         for (names, origin) in [(&file.tool, Origin::Given), (&file.typed, Origin::Typed)] {
             for (n, name) in NUMBERS {
                 if names.iter().any(|x| x == name) {
@@ -149,28 +149,24 @@ impl NumberOrigins {
         *self == Self::default()
     }
 
-    /// What the user typed for the number `what` that now is `now`.
-    pub(crate) fn stated(&self, what: &str, now: f64) -> Option<&Stated> {
-        self.stated.get(what).filter(|s| s.usable() && close(s.stands, now))
+    /// What the typed number `what` means.
+    pub(crate) fn intent(&self, what: &str) -> Option<&Intent> {
+        self.intent.get(what).filter(|i| i.usable())
     }
 
-    pub(crate) fn remember(&mut self, what: &str, typed: Stated) {
-        self.stated.insert(what.to_owned(), typed);
+    pub(crate) fn intend(&mut self, what: &str, intent: Intent) {
+        self.intent.insert(what.to_owned(), intent);
     }
 
-    pub(crate) fn drop_record(&mut self, what: &str) {
-        self.stated.remove(what);
+    pub(crate) fn drop_intent(&mut self, what: &str) {
+        self.intent.remove(what);
     }
 
-    /// The numbers as they stand are the typed ones now.
-    pub(crate) fn forget(&mut self) {
-        self.stated.clear();
-    }
-
-    /// The tool `old` has the name `new` now.
-    pub(crate) fn renamed(&mut self, old: &str, new: &str) {
-        for s in self.stated.values_mut().filter(|s| s.tool == old) {
-            new.clone_into(&mut s.tool);
+    /// The number `what` has landed as `now`.
+    pub(crate) fn land(&mut self, what: &str, now: f64) {
+        if let Some(i) = self.intent.get_mut(what) {
+            i.top = i.top.min(now);
+            i.per = i.fell.take().unwrap_or(i.per);
         }
     }
 
@@ -199,7 +195,7 @@ impl NumberOrigins {
         let (a, b) = (read(before), read(after));
         for n in b.numbers().filter(|n| !same(a.of(*n), b.of(*n))) {
             self.set(n, origin);
-            self.stated.remove(n.name());
+            self.intent.remove(n.name());
         }
         self
     }
@@ -209,7 +205,7 @@ impl NumberOrigins {
     #[must_use]
     pub(crate) fn retyped(self, before: &OpParams, after: &OpParams) -> Self {
         let (a, b) = (read(before), read(after));
-        let mut out = Self { stated: self.stated.clone(), ..Self::default() };
+        let mut out = Self { intent: self.intent.clone(), ..Self::default() };
         for n in b.numbers() {
             out.set(n, if same(a.of(n), b.of(n)) { self.of(n) } else { Origin::Given });
         }
@@ -222,10 +218,16 @@ impl NumberOrigins {
         let named: Vec<Number> = NUMBERS.iter().filter(|(_, name)| patch.get(name).is_some_and(|v| !v.is_null())).map(|(n, _)| *n).collect();
         for n in &named {
             self.set(*n, Origin::Typed);
-            self.stated.remove(n.name());
+            self.intent.remove(n.name());
         }
-        // A finish or a boundary feed has no mark, only what was typed.
-        self.stated.retain(|what, _| patch.get(what).is_none_or(serde_json::Value::is_null));
+        // The other feeds have no mark. Those of the links are named inside a group.
+        let link = |field: &str| patch.pointer(&format!("/links/approach/{field}")).is_some_and(|v| !v.is_null());
+        for (what, is) in [("ramp_entry_feed", link("ramp_feed")), ("entry_plunge_feed", link("plunge_feed"))] {
+            if is {
+                self.intent.remove(what);
+            }
+        }
+        self.intent.retain(|what, _| patch.get(what).is_none_or(serde_json::Value::is_null));
         named
     }
 }

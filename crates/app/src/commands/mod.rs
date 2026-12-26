@@ -327,8 +327,6 @@ pub trait Command {
     fn undo_refusal(&self) -> Option<&'static str> {
         None
     }
-    /// Did the program, not the user, lower the speed of the tool under `_operation`? (`follow`)
-    fn lowers_speed(&self, _operation: &str) -> bool { false }
 }
 
 // Globally unique identities survive Undo/Redo but never a replacement edit or document.

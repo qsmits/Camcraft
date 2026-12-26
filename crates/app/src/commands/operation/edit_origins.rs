@@ -8,7 +8,7 @@ use super::EditOperationParams;
 use crate::commands::CommandError;
 use crate::model;
 use crate::operation::numbers::{self, Changed, Cut};
-use crate::operation::origins::Origin;
+use crate::operation::origins::{Number, Origin};
 use crate::schema::Operation;
 use crate::tool_change;
 use crate::tools::Tool;
@@ -24,7 +24,7 @@ fn with(op: &Operation, changed: Changed) -> Operation {
 /// The material of operation `name` goes from that of `from` to that of `to`:
 /// its edit, where a number moves, and the words on what it kept.
 pub(in crate::commands) fn follow_material(world: &World, name: &str, op: &Operation, from: &Cut<'_>, to: &Cut<'_>) -> Result<(Option<EditOperationParams>, Option<Kept>), CommandError> {
-    let changed = numbers::after_change(op, Some(from), to);
+    let changed = numbers::land(op, Some(from), to);
     let u = crate::units::of(world);
     let mut said: Vec<String> = Vec::new();
     if from.material != to.material {
@@ -51,31 +51,35 @@ pub(in crate::commands) fn from_setup(world: &World, op: Operation, before: Opti
     let Some(tool) = tool_named(world, &op.tool) else { return op };
     let from = Cut::of(world, before, &op.tool, &tool);
     let to = Cut::of(world, op.setup.as_deref(), &op.tool, &tool);
-    if numbers::Inputs::of(&op, &from) == numbers::Inputs::of(&op, &to) {
+    if numbers::Inputs::of(&from) == numbers::Inputs::of(&to) {
         return op;
     }
     // A machine that does not run it moves no number.
     if !crate::commands::follow::runs(world, &op) {
-        return Operation { origins: numbers::remembered(&op, &from), ..op };
+        return op;
     }
-    with(&op, numbers::after_change(&op, Some(&from), &to))
+    with(&op, numbers::land(&op, Some(&from), &to))
 }
 
 /// `op`, a copy, with its numbers for the setup that it lands in. The copy
-/// carries what its typed numbers were made for ([`remember`]).
+/// carries what its typed numbers mean ([`remember`]).
 pub(super) fn for_its_setup(world: &World, op: Operation) -> Operation {
     let Some(tool) = tool_named(world, &op.tool) else { return op };
     let to = Cut::of(world, op.setup.as_deref(), &op.tool, &tool);
-    with(&op, numbers::after_change(&op, None, &to))
+    let mut next = with(&op, numbers::land(&op, Some(&to), &to));
+    numbers::landed(&mut next);
+    next
 }
 
-/// `op` with a record of what its typed numbers are made for now, for a copy
-/// that can land in another setup.
+/// `op` with what each of its typed numbers means, for a copy that can land in
+/// another setup.
 #[must_use]
 pub fn remember(world: &World, op: &Operation) -> Operation {
     let Some(tool) = tool_named(world, &op.tool) else { return op.clone() };
     let cut = Cut::of(world, op.setup.as_deref(), &op.tool, &tool);
-    Operation { origins: numbers::remembered(op, &cut), ..op.clone() }
+    let mut op = op.clone();
+    numbers::fill(&mut op, &cut);
+    op
 }
 
 impl EditOperationParams {
@@ -88,16 +92,18 @@ impl EditOperationParams {
         self.next.params != self.prev.params || self.next.spindle_rpm != self.prev.spindle_rpm
     }
 
-    /// A suggestion moved the speed to `rpm`: each other typed feed goes with it,
-    /// and keeps what it was typed for.
-    pub(in crate::commands) fn recalling(mut self, cut: &Cut<'_>, rpm: f64) -> Self {
-        numbers::recall(&mut self.next, &self.prev, cut, rpm);
-        self
-    }
-
-    /// The numbers that this edit moves are the tool's, not typed.
-    pub(in crate::commands) fn by_tool(mut self) -> Self {
-        self.next.origins = self.prev.origins.clone().moved(&self.prev.params, &self.next.params, Origin::Given);
+    /// A suggestion stated the numbers `what`: with the row of the tool (`by_tool`) they
+    /// are the tool's, else they are typed for the speed that the suggestion gives.
+    pub(in crate::commands) fn suggested(mut self, world: &World, by_tool: bool, what: &[(Number, f64)]) -> Self {
+        for (n, v) in what {
+            crate::operation::origins::set(&mut self.next.params, *n, *v);
+            self.next.origins.set(*n, if by_tool { Origin::Given } else { Origin::Typed });
+            self.next.origins.drop_intent(n.name());
+        }
+        if let Some(tool) = tool_named(world, &self.next.tool) {
+            let cut = Cut::of(world, self.next.setup.as_deref(), &self.next.tool, &tool);
+            numbers::settle(&mut self.next, &cut);
+        }
         self
     }
 }

@@ -102,7 +102,7 @@ impl EditOperationPage {
         }
         model::find_by_name(world, name)
             .and_then(|e| model::operation_of(world, &e))
-            .map(|op| Operation { origins: edit.origins.clone().unwrap_or_else(|| op.origins.clone()), ..op })
+            .map(|op| crate::operation::numbers::settled(world, Operation { origins: edit.origins.clone().unwrap_or_else(|| op.origins.clone()), ..op }))
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))
     }
 
