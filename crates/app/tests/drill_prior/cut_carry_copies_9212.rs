@@ -169,5 +169,36 @@ fn a_holder_beside_the_hole_is_read_at_the_first_place_with_copy_1_off() {
     ] {
         assert!(refused(part, (holes(y), holder, 31.0), (way, count, by), &[count]), "{part:?}, the holes at Y{y}");
     }
-    assert!(!refused([-50.0, 50.0, -10.0, 20.0], (holes(-21.0), 20.0, 31.0), (BACK, 2, 39.0), &[2]), "the holder is 1 mm clear of the part");
+    assert!(!refused([-50.0, 50.0, -10.0, 20.0], (holes(-26.0), 20.0, 31.0), (BACK, 2, 39.0), &[2]), "the holder is 6 mm clear of the part");
+}
+
+/// Nothing is cut narrower: a Slot in the back half of the block and the drill have a folder each, with copies 3 and 4 on. At copy 3
+/// the drill goes down into the block of copy 4. The holder in the block of the first place refuses it, as in no folder.
+#[test]
+fn a_drill_whose_first_place_is_refused_stays_refused_at_the_other_copies() {
+    let mut d = Doc::new(30.0, None);
+    d.activate("Setup1");
+    let mut slot = super::super::declared_over_9073::channel();
+    if let OpParams::Slot { a, b, width, .. } = &mut slot {
+        (*a, *b, *width) = (Point2::new(-45.0, 10.0), Point2::new(45.0, 10.0), 20.0);
+    }
+    d.add("Slot", "Mill", SrcRef::Stock, slot);
+    let w = &d.world;
+    let tool = Tool { diameter: 6.0, flute_len: 8.0, shank_d: 6.0, shank_len: 4.0, holder_d: 8.0, holder_len: 25.0, ..catalog_tool("DR-0600") };
+    d.history.execute(w, AddTool::new(w, "Drill", tool).expect("tool"));
+    let mut params = drill(23.5, 31.0, 3.0);
+    if let OpParams::Drill { holes, .. } = &mut params {
+        holes.iter_mut().zip([-20.0, 20.0]).for_each(|(h, x)| h.xy.x = x);
+    }
+    let w = &d.world;
+    d.history.execute(w, CreateOperation::new(w, "Drill1", "Drill", SrcRef::Entity("part".into()), params).expect("drill"));
+    folder(&mut d, "Slot", (AHEAD, 4, 40.0), &[1, 2]);
+    let w = &d.world;
+    let kind = PatternKind::Linear { dir: AHEAD, count: 4, spacing: 40.0 };
+    d.history.execute(w, CreatePatternFolder::new(w, &kind, Default::default(), &["Drill1".to_owned()]).expect("folder"));
+    let key = folder_of_member(w, "Drill1").expect("a folder").0;
+    for n in [1, 2] {
+        d.history.execute(w, SetPatternInstanceEnabled::new(w, &key, n, false).expect("copy"));
+    }
+    assert!(GenerateOperation::new(w, "Drill1").is_err(), "the holder sinks into the block of the first place");
 }
