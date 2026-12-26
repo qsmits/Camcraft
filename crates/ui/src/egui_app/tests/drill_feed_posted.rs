@@ -105,6 +105,10 @@ fn shown_feed_posts(kind: &str, tool: &str) -> Option<String> {
     h.run_steps(3);
     let st = h.state_mut();
     st.drain_actions();
+    if kind == "Thread" {
+        // The new operation moved the inputs of the drill ahead of it.
+        st.history.execute(&st.world, GenerateOperation::new(&st.world, "Drill0").expect("the drill generates again"));
+    }
     match GenerateOperation::new(&st.world, "Op") {
         Ok(g) => st.history.execute(&st.world, g),
         Err(e) => return Some(format!("{kind}: the fixture does not generate: {e}")),

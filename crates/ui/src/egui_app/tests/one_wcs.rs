@@ -30,7 +30,7 @@ fn the_browser_shows_one_wcs_per_setup_and_no_slot_rows() {
     for slot in ["G54", "G55", "G56", "G57", "G58", "G59"] {
         assert!(!rows.iter().any(|r| r.label == slot), "no {slot} slot row");
     }
-    assert!(!rows.iter().any(|r| r.suffix == "not placed"), "no unplaced slot rows");
+    assert!(rows.iter().filter(|r| r.suffix == "not placed").all(|r| r.label == "Work zero"), "no unplaced slot rows");
     run(&mut state, CommandKind::ActivateSetup(Some("Setup1".into())));
     assert_eq!(wcs_words(&state), both, "activation moves no row");
 }

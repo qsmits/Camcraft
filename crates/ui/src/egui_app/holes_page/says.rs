@@ -145,8 +145,9 @@ fn pick(state: &State) -> Option<AutoCycle> {
         let mouth = h.entry_z.min(r_plane);
         let depth = mouth - end;
         let one = kind(depth);
-        // Uncut stock over the mouth: the depth is not the one of the hole.
-        if stock_top.min(r_plane) > mouth + 1e-6 || found.is_some_and(|(k, _)| k != one) {
+        // Uncut stock over the mouth: the depth is not the one of the hole. A spot
+        // names no depth.
+        if (one != CycleKind::Spot && stock_top.min(r_plane) > mouth + 1e-6) || found.is_some_and(|(k, _)| k != one) {
             return None;
         }
         found = Some((one, found.map_or(depth, |(_, d)| d.max(depth))));

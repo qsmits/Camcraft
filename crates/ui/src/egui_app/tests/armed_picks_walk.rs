@@ -203,6 +203,12 @@ fn every_pick_ends_with_its_control() {
             let tab = h.state().state.document_id();
             door(&mut h);
             h.run_steps(3);
+            if pick == Collector::Locate && what == "Close" {
+                // Close goes to the page of the setup, and that one has the form too.
+                let form = h.query_by_label("Workholding group").is_some() && h.state().state.setup_groups.is_open(crate::setup_groups::HomeGroup::Workholding);
+                found.want(form && pick.armed(&h.state().state), &h, "Locate goes on: its form is still there");
+                continue;
+            }
             found.want(none_armed(&h), &h, &format!("{pick:?} after {what}"));
             if h.state().state.document_id() != tab {
                 st(&mut h).pending.push_back(CommandKind::ActivateDocument(tab));

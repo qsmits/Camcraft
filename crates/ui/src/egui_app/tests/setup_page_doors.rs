@@ -140,7 +140,8 @@ fn no_group_folds_under_an_armed_pick() {
 #[test]
 fn a_new_setup_has_its_page_open() {
     let mut h = window();
-    let first = camcraft_app::setup::active(&h.state().state.world).expect("the setup of a new document");
+    let first = camcraft_app::setup::active(&h.state().state.world).expect("an active setup");
+    let had = camcraft_app::setup::names(&h.state().state.world);
     crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode(first.clone(), crate::state::SetupPage::Settings));
     h.run_steps(3);
     h.state_mut().state.pending.push_back(CommandKind::AddSetup { carry: true });
@@ -152,7 +153,7 @@ fn a_new_setup_has_its_page_open() {
     h.state_mut().state.pending.push_back(CommandKind::Undo);
     h.run_steps(4);
     let state = &h.state().state;
-    assert_eq!(camcraft_app::setup::names(&state.world), [first.clone()]);
+    assert_eq!(camcraft_app::setup::names(&state.world), had);
     assert_ne!(state.pane_target(), UiTarget::SetupNode(new, crate::state::SetupPage::Settings));
     assert!(h.query_by_label("Machine group").is_some(), "the page of {first}");
 }
