@@ -71,8 +71,7 @@ fn named(d: &Doc, op: &str) -> (usize, usize) {
 
 fn one(setup: &str, tool: &str, op: OpParams, by: ([f64; 3], u32, f64), off: &[u32]) -> (usize, usize) {
     let mut d = block_in(setup);
-    let src = if tool == "Short" { SrcRef::Stock } else { part() };
-    d.add("Op", tool, src, op);
+    d.add("Op", tool, part(), op);
     put_in_folder(&mut d, &["Op"], by, PatternOrder::ByTool, off);
     named(&d, "Op")
 }
