@@ -141,7 +141,7 @@ fn an_untyped_feed_is_never_a_number_that_was_left() {
     d.add("2D Pocket", "Op", "D10");
     d.type_speed(Some(1500.0));
     d.take("D5");
-    assert_eq!((d.op().spindle_rpm, d.feeds()), (Some(3000.0), (1034.0, 259.0)), "0.086 mm per tooth of the D5");
+    assert_eq!((d.op().spindle_rpm, d.feeds()), (Some(3000.0), (1034.0, 258.0)), "0.086 mm per tooth of the D5");
 
     let mut d = Doc::new(&[("D10", drill(10.0, 3000.0, 600.0)), ("D5", drill(5.0, 4500.0, 600.0))]);
     d.add("Drill", "Op", "D10");
@@ -195,7 +195,7 @@ fn an_untyped_feed_follows_a_typed_speed() {
     let mut d = Doc::new(&[("T", mill(10.0, 4, 5800.0, 3000.0))]);
     d.add("2D Pocket", "Op", "T");
     d.type_speed(Some(1500.0));
-    assert_eq!(d.feeds(), (776.0, 194.0));
+    assert_eq!(d.feeds(), (775.0, 193.0));
     d.type_speed(None);
     assert_eq!(d.feeds(), (3000.0, 750.0));
     d.type_feeds(Some(900.0), None);
@@ -204,7 +204,7 @@ fn an_untyped_feed_follows_a_typed_speed() {
     d.type_feeds(Some(800.0), None);
     d.type_speed(Some(1450.0));
     d.take("T");
-    assert_eq!(d.feeds(), (800.0, 188.0), "typed for the speed that stands");
+    assert_eq!(d.feeds(), (800.0, 187.0), "typed for the speed that stands");
 }
 
 /// A patch that names the speed and the feed states both, also a feed that is
@@ -215,14 +215,14 @@ fn a_patch_with_a_speed_moves_only_what_it_does_not_name() {
     d.add("2D Pocket", "Op", "T");
     let both = serde_json::json!({ "spindle_rpm": 1500.0, "feed": 3000.0 });
     d.h.execute(&d.w, EditOperationParams::with_params_patch(&d.w, "Op", &both).expect("patch"));
-    assert_eq!(d.feeds(), (3000.0, 194.0), "the feed was named");
+    assert_eq!(d.feeds(), (3000.0, 193.0), "the feed was named");
     let mut seed = seed_params(KindInfo::ALL.iter().position(|k| k.label == "2D Pocket").expect("kind"));
     seed_for_tool(&d.w, &mut seed, &d.tool("T"));
     let new = CreateOperation::with_params_patch(&d.w, "New", "T", SrcRef::Stock, seed, Some(&serde_json::json!({ "spindle_rpm": 1500.0 }))).expect("new");
     d.h.execute(&d.w, new);
-    assert_eq!(feeds(&d.named("New")), (776.0, 194.0));
+    assert_eq!(feeds(&d.named("New")), (775.0, 193.0));
     d.edit("T", |t| t.feed = 1500.0);
-    assert_eq!(feeds(&d.named("New")), (388.0, 97.0), "nobody typed it");
+    assert_eq!(feeds(&d.named("New")), (387.0, 96.0), "nobody typed it");
 }
 
 /// An edit of the tool and another machine reach the operations that exist: what
@@ -266,7 +266,7 @@ fn a_suggestion_reaches_the_other_operation_of_the_tool() {
     let row = d.tool("T").cutting.iter().find(|r| r.material == Some(STEEL)).cloned().expect("a steel row");
     assert_ne!(row.feed, 1800.0, "else this proves nothing");
     for name in ["Op", "Other"] {
-        assert_eq!(feeds(&d.named(name)), (row.feed, (row.feed * 0.25).round()), "{name}");
+        assert_eq!(feeds(&d.named(name)), (row.feed, (row.feed * 0.25).floor()), "{name}");
     }
     d.h.undo(&d.w);
     assert_eq!(d.op(), typed);

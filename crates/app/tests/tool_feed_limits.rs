@@ -213,7 +213,7 @@ fn a_stated_speed_is_not_held_twice() {
     h.execute(&w, e);
     h.execute(&w, SetStockMaterial::new(&w, STEEL).expect("steel"));
     assert_eq!(pocket(&w), (2000.0, 400.0));
-    assert_eq!(words(&w).as_deref(), Some("tool feed 2250 mm/min held to the machine's 2000; tool plunge feed 563 mm/min held to the machine's 400"));
+    assert_eq!(words(&w).as_deref(), Some("tool feed 2250 mm/min held to the machine's 2000; tool plunge feed 562 mm/min held to the machine's 400"));
 }
 
 /// A typed feed goes to a tool whose speed is above the spindle: its feed per
@@ -283,7 +283,7 @@ fn a_feed_per_tooth_over_the_tools_own_is_said() {
 fn a_typed_feed_on_a_smaller_tool_stays_and_is_said() {
     let base = |d: f64, rpm: f64, feed: f64| Tool { diameter: d, shank_d: d, rpm, ..mill(feed, &[]) };
     let (large, small) = (base(10.0, 5800.0, 3000.0), base(6.0, 9500.0, 1800.0));
-    for (from, to, typed, stays, note) in [(&large, &small, 2900.0, 2900.0, Some("0.076 mm/tooth, NEW states 0.047")), (&small, &large, 1700.0, 1038.0, None)] {
+    for (from, to, typed, stays, note) in [(&large, &small, 2900.0, 2900.0, Some("0.076 mm/tooth, NEW states 0.047")), (&small, &large, 1700.0, 1037.0, None)] {
         let (w, mut h) = (new_world(), History::default());
         h.execute(&w, AddTool::new(&w, "OLD", from.clone()).expect("old"));
         h.execute(&w, AddTool::new(&w, "NEW", to.clone()).expect("new"));

@@ -94,23 +94,23 @@ fn the_table_of_a_tool_change() {
         // Nothing typed: the new tool's own numbers, and nothing to say.
         row("nothing typed", &d6, None, None, None, (8000.0, 800.0, 200.0), None),
         // S3820 on 10 mm is Vc 120; F764 is 0.05 per tooth.
-        row("speed and feed typed", &d6, Some(3820.0), Some((764.0, Some(191.0))), None, (6367.0, 637.0, 159.0), Some("Vc 120 kept: 6367 rpm · 0.050 mm/tooth kept: F637")),
+        row("speed and feed typed", &d6, Some(3820.0), Some((764.0, Some(191.0))), None, (6367.0, 636.0, 159.0), Some("Vc 120 kept: 6367 rpm · 0.050 mm/tooth kept: F636")),
         // Nobody typed the feed: the new tool's 800 / (8000 x 2) at the speed that stays.
-        row("speed typed", &d6, Some(3820.0), None, None, (6367.0, 637.0, 159.0), Some("Vc 120 kept: 6367 rpm · 0.050 mm/tooth of NEW: F637")),
+        row("speed typed", &d6, Some(3820.0), None, None, (6367.0, 636.0, 159.0), Some("Vc 120 kept: 6367 rpm · 0.050 mm/tooth of NEW: F636")),
         // Twice the diameter and more per tooth: the small tool does not get it.
-        Row { old: mill(10.0, 4, 5800.0, 3000.0), ..row("speed typed, a small tool", &mill(6.0, 4, 9500.0, 1800.0), Some(4000.0), None, None, (6667.0, 1263.0, 316.0), Some("Vc 126 kept: 6667 rpm · 0.047 mm/tooth of NEW: F1263")) },
+        Row { old: mill(10.0, 4, 5800.0, 3000.0), ..row("speed typed, a small tool", &mill(6.0, 4, 9500.0, 1800.0), Some(4000.0), None, None, (6667.0, 1263.0, 315.0), Some("Vc 126 kept: 6667 rpm · 0.047 mm/tooth of NEW: F1263")) },
         Row { old: mill(10.0, 4, 5800.0, 3000.0), ..row("speed typed, the plunge feed too", &mill(6.0, 4, 9500.0, 1800.0), Some(4000.0), Some((3000.0, Some(400.0))), None, (6667.0, 1263.0, 400.0), Some("Vc 126 kept: 6667 rpm · 0.047 mm/tooth of NEW: F1263")) },
         // The tool's own S8000; the typed F600 at S5000 is 0.03; the plunge is the new tool's.
         row("feed typed", &d6, None, Some((600.0, None)), None, (8000.0, 480.0, 200.0), Some("0.030 mm/tooth kept: F480")),
         // The machine: the feed per tooth holds at the speed that is left.
         row("over the spindle", &d6, Some(3820.0), Some((764.0, Some(191.0))), Some(5000.0), (5000.0, 500.0, 125.0), Some("Vc 120 needs 6367 rpm: held to the machine's 5000 · 0.050 mm/tooth kept: F500")),
         // The same diameter: the speed stays without a word, the flutes count.
-        row("more flutes", &mill(10.0, 6, 5000.0, 1500.0), Some(3820.0), Some((764.0, Some(191.0))), None, (3820.0, 1146.0, 287.0), Some("0.050 mm/tooth kept: F1146")),
+        row("more flutes", &mill(10.0, 6, 5000.0, 1500.0), Some(3820.0), Some((764.0, Some(191.0))), None, (3820.0, 1146.0, 286.0), Some("0.050 mm/tooth kept: F1146")),
         row("the same size", &mill(10.0, 4, 4000.0, 900.0), Some(3820.0), Some((764.0, Some(191.0))), None, (3820.0, 764.0, 191.0), None),
         // A tool that states no flutes: per revolution.
         row("no flutes stated", &Tool { flutes: None, ..d6.clone() }, None, Some((600.0, None)), None, (8000.0, 800.0, 200.0), Some("F800 of NEW taken, not raised to F960 (0.120 mm/rev)")),
         // Drills: per revolution, and the feed that posts is the plunge feed.
-        Row { what: "drill", kind: "Drill", old: drill(6.0, 3000.0, 450.0), new: drill(10.0, 2000.0, 400.0), speed: Some(2650.0), feed: Some((318.0, Some(318.0))), max: None, out: (1590.0, 191.0, 191.0), says: Some("Vc 50 kept: 1590 rpm · 0.120 mm/rev kept: F191") },
+        Row { what: "drill", kind: "Drill", old: drill(6.0, 3000.0, 450.0), new: drill(10.0, 2000.0, 400.0), speed: Some(2650.0), feed: Some((318.0, Some(318.0))), max: None, out: (1590.0, 190.0, 190.0), says: Some("Vc 50 kept: 1590 rpm · 0.120 mm/rev kept: F190") },
         Row { what: "drill, nothing typed", kind: "Drill", old: drill(6.0, 3000.0, 450.0), new: drill(10.0, 2000.0, 400.0), speed: None, feed: None, max: None, out: (2000.0, 400.0, 400.0), says: None },
     ];
     for r in rows {
@@ -206,7 +206,7 @@ fn the_finish_and_the_ramp_feed_go_the_same_way_and_inches_read_as_inches() {
     camcraft_app::units::set(&w, camcraft_app::units::Unit::Inches);
     let changed = camcraft_app::tool_change::on_tool_change(&w, &op, Some(&old), "NEW", &mill(6.0, 2, 8000.0, 800.0));
     let words = changed.kept.expect("words");
-    assert!(words.starts_with("394 SFM kept: 6367 rpm") && words.contains("0.00197 in/tooth kept: F25.08"), "{words}");
+    assert!(words.starts_with("394 SFM kept: 6367 rpm") && words.contains("0.00197 in/tooth kept: F25.04"), "{words}");
 }
 
 /// What stays and what follows, for the four ways that a speed and a feed can
@@ -283,7 +283,7 @@ fn a_typed_feed_is_never_raised_over_itself_or_the_tools_own() {
     // The larger, slower one: down, with the feed per tooth.
     assert_eq!(run(None, 2900.0, 700.0, &[10.0, 16.0], false).0, (3000.0, 1500.0, 362.0));
     // Under the tool's own there is room to follow the feed per tooth.
-    assert_eq!(run(None, 500.0, 100.0, &[10.0, 6.0], false).0, (9500.0, 819.0, 164.0));
+    assert_eq!(run(None, 500.0, 100.0, &[10.0, 6.0], false).0, (9500.0, 818.0, 163.0));
     assert_eq!(run(None, 500.0, 100.0, &[10.0, 6.0, 10.0], false).0, (5800.0, 500.0, 100.0));
     // F1500 on the 16 mm tool between them changes nothing for the 6 mm tool.
     let (got, words) = run(None, 2900.0, 700.0, &[10.0, 16.0, 6.0], false);

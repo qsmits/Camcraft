@@ -41,7 +41,7 @@ fn a_typed_operation_feed_keeps_its_feed_per_tooth_through_material_changes() {
     }
     h.execute(&w, camcraft_app::commands::EditOperationParams::new(&w, "Pocket1", p).expect("typed feed"));
     // Typed at the tool's own S9500: at S1500 of steel, at S9000 of aluminium.
-    for (m, want) in [(Some(WorkMaterial::MildSteel), 53.0), (Some(WorkMaterial::Aluminium6061), 315.0), (Some(WorkMaterial::MildSteel), 53.0), (None, 333.0)] {
+    for (m, want) in [(Some(WorkMaterial::MildSteel), 52.0), (Some(WorkMaterial::Aluminium6061), 315.0), (Some(WorkMaterial::MildSteel), 52.0), (None, 333.0)] {
         h.execute(&w, SetStockMaterial::new(&w, m).expect("stock material"));
         let feed = cutting::feed_of(&op_of(&w, "Pocket1").params);
         eprintln!("{m:?}: feed {feed:?}");
@@ -207,8 +207,8 @@ fn a_typed_drill_plunge_feed_keeps_its_feed_per_revolution_and_the_refusal_names
         other => panic!("not a drill: {other:?}"),
     };
     eprintln!("drill (feed, plunge) after steel: {pair:?}");
-    // S6600 to S1500: the typed 100 is 23.
-    assert_eq!(pair, (120.0, 23.0), "the seeded feed follows the row; the typed plunge keeps its feed per revolution");
+    // S6600 to S1500: the typed 100 is 22.7, rounded down.
+    assert_eq!(pair, (120.0, 22.0), "the seeded feed follows the row; the typed plunge keeps its feed per revolution");
     // A rowless tool's pair names the tool's own speed, not a row.
     let rowless = Tool { tool_material: Some(ToolMaterial::Carbide), ..catalog_tool("EM-0600-4FL") };
     let (w, mut h) = doc_with("EM", rowless, "2D Pocket", "Pocket1");
