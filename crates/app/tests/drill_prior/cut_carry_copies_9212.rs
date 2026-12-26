@@ -70,6 +70,8 @@ fn the_part_of_copy_2_is_read_from_copy_3() {
     assert!(held(true, -58.0, (3, 30.0), &[]), "through the part of the next copy");
     assert!(!held(false, -35.0, (3, 5.0), &[]), "one uncut plate for the three, and clear of it");
     assert!(held(true, -35.0, (3, 30.0), &[]), "the holder of copy 1 reaches Y-25, 0 to 20 mm in the part of copy 2");
+    assert!(held(true, -35.0, (2, 30.0), &[]), "the same with two copies: the uncut blocks would be one plate");
+    assert!(held(true, -58.0, (257, 30.0), &[]), "more copies than are read one by one: the low hop is held");
 }
 
 /// Setup1 cuts a room, at the first place only or at each copy. In a setup with a carried stock the rapid of a mill in the room goes under
