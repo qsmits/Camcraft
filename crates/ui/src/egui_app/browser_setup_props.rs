@@ -55,10 +55,9 @@ impl Prop {
     }
 }
 
-/// The work offset, and that nobody placed the zero: the row is short.
+/// The work offset, or that nobody placed the zero: the row is short.
 fn zero_words(state: &State, ctx: Option<&str>) -> String {
-    let offset = setup::wcs_name(&state.world, ctx);
-    if setup::wcs_entity(&state.world, ctx).is_none() { format!("{offset} \u{b7} not placed") } else { offset }
+    if setup::wcs_entity(&state.world, ctx).is_none() { "not placed".to_owned() } else { setup::wcs_name(&state.world, ctx) }
 }
 
 /// The four rows of setup `name` (`""`: the implicit one) and their children.

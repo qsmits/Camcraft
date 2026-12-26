@@ -20,8 +20,7 @@ use crate::state::SetupPage;
 /// The page with the control of `pick`, and the thing that the pick is for.
 fn page_of(pick: Collector) -> (UiTarget, &'static str) {
     match pick {
-        Collector::Axis | Collector::Plane | Collector::Points | Collector::Cylinder | Collector::Origin => (UiTarget::SetupNode("Setup1".into(), SetupPage::Settings), "Setup1"),
-        Collector::Wcs | Collector::WcsAnchor | Collector::WcsCircle => (UiTarget::Wcs, "Setup1"),
+        Collector::Axis | Collector::Plane | Collector::Points | Collector::Cylinder | Collector::Origin | Collector::Wcs | Collector::WcsAnchor | Collector::WcsCircle => (UiTarget::Wcs, "Setup1"),
         Collector::Locate => (UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures), "boss"),
         Collector::ModelAlign => (UiTarget::Model("Block".into()), "Block"),
         Collector::Text => (UiTarget::Stock, "Stock"),
@@ -234,11 +233,8 @@ fn a_pick_does_not_outlive_its_thing() {
         arm(&mut h, pick, &mut found);
         st(&mut h).pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
         h.run_steps(3);
-        if matches!(pick, Collector::WcsAnchor | Collector::WcsCircle | Collector::Wcs) {
+        if matches!(page_of(pick).0, UiTarget::Wcs | UiTarget::Stock) {
             found.want(none_armed(&h), &h, &format!("{pick:?}: the page is of the setup that is active"));
-        } else if pick != Collector::Locate && matches!(page_of(pick).0, UiTarget::SetupNode(..)) {
-            // Locate ends with its form, which is of the active setup.
-            found.want(pick.armed(&h.state().state), &h, &format!("{pick:?} names its own setup"));
         }
         if thing == "Stock" {
             continue;
