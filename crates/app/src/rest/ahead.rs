@@ -17,7 +17,7 @@ use flecs_ecs::prelude::World;
 /// One operation ahead of the consumer: name and the hash of its
 /// recorded path signature (both digest terms), its tool atom (the grid depends
 /// on it), and the cached moves themselves when it has cut anything.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(super) struct Ahead {
     pub(super) name: String,
     /// The operation's kind: on a lathe only the Facing kind is read

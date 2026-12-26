@@ -34,6 +34,8 @@ fn the_copies_of_the_drill_are_in_the_stamp() {
     let (w, mut h) = drilled();
     folder(&w, &mut h, &ROW, &[AHEAD]);
     folder(&w, &mut h, &ROW, &[OP]);
+    assert_eq!(status(&w, OP), OpStatus::Stale, "each place of the drill is in the stamp");
+    generate(&w, &mut h, OP).expect("a hole at each copy");
     assert_eq!(status(&w, OP), OpStatus::Ok);
     change(&w, AHEAD, |d| d.disabled_instances = vec![2]);
     assert_eq!(status(&w, OP), OpStatus::Stale);

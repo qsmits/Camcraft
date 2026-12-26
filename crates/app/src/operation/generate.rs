@@ -14,10 +14,10 @@ pub fn generate(
     op: &Operation,
     op_name: &str,
 ) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    let job = collect_job(world, op, op_name).inspect_err(|e| {
+    let job = super::collect(world, op, op_name).inspect_err(|e| {
         tracing::warn!(op = op_name, kind = %op.params.kind(), "generation refused before it ran: {e}");
     })?;
-    run_job(job)
+    super::run_job(job)
 }
 
 mod rotary_parallel_arm; // #7472: the Rotary Parallel run choice (ladder or one pass).
@@ -28,7 +28,7 @@ use shank::shank_of;
 pub(super) mod v2;
 mod leave;
 pub(crate) use leave::stock_to_leave_of;
-pub use run_job::run_job;
+pub(super) use run_job::run_one;
 // #6509 review: the depth law of each kind, and the edge-follow Trace's
 // door, live in their own files (the 400-line law).
 mod depth_law;
@@ -87,7 +87,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         prior_staged: _,
         verify_prior, stock_doubt,
         mut drills_ahead,
-        turned_ahead, tap_pair, thread_walls, copy_gap: _,
+        turned_ahead, tap_pair, thread_walls, copy_gap: _, alone: _,
         is_mill,
         machine_kind,
         machine_rotaries,

@@ -110,7 +110,7 @@ pub(super) fn stage_generation(world: &World, name: &str) -> Result<Staged, Comm
         return Err(CommandError::Machining(format!("{name}: {why}")));
     }
     let prev_cache = model::toolpath_of(world, &entity);
-    let job = operation::collect_job(world, &prev_operation, name).map_err(|e| machining(name, &e))?;
+    let job = operation::collect(world, &prev_operation, name).map_err(|e| machining(name, &e))?;
     let stamp = operation::op_stamp(world, &prev_operation, name);
     Ok(Staged {
         name: name.to_string(),

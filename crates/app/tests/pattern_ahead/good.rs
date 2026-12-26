@@ -66,9 +66,9 @@ fn a_folder_each_with_copy_1_off_gives_the_answer_of_no_folder() {
                 assert_eq!(inside.moves, alone.moves, "{what}: the folder changed the path");
                 assert!(posts || post(&w).is_err(), "{what}: held in no folder");
             }
-            (Err(_), Err(why)) => {
+            (Err(alone), Err(inside)) => {
                 refused += 1;
-                assert!(why.contains("the first place of pattern folder 'Pattern2' is read too when copy 1 is off"), "{what}: {why}");
+                assert_eq!(inside, alone, "{what}");
             }
             (alone, inside) => panic!("{what}: {:?} in no folder, {:?} in one", alone.err(), inside.err()),
         }

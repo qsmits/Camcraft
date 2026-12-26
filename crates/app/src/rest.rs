@@ -59,6 +59,8 @@ pub(crate) mod ahead;
 mod carried_cache;
 mod copies;
 pub(crate) use copies::places;
+mod alone;
+pub(crate) use alone::{as_alone, same_as_alone};
 pub use copies::{CopyGap, copy_gap};
 pub(crate) mod credit;
 mod declared_over;
@@ -157,6 +159,10 @@ pub fn prior_digest(world: &World, name: &str, setup: Option<&str>) -> Option<u6
         return ahead.iter().any(|a| a.cut).then(|| digest_of(&ahead));
     }
     let mut h = std::hash::DefaultHasher::new();
+    if copies.is_some() {
+        // The two readings of `rest::alone`: the one of an operation in no folder is all here.
+        h.write_u64(as_alone(|| prior_digest(world, name, setup)).unwrap_or_default());
+    }
     chain.term(world, &mut h);
     let ahead: Vec<Ahead> = chain.into_ops();
     h.write_u64(digest_of(&ahead));

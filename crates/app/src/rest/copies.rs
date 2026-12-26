@@ -66,9 +66,9 @@ pub(super) struct Placing {
 }
 
 impl Placing {
-    /// None for an operation that is cut at its own place only.
+    /// None for an operation that is cut at its own place only, and while the door is closed (`rest::alone`).
     pub(super) fn of(world: &World, name: &str) -> Option<Self> {
-        let mut active: Vec<_> = folders(world).into_iter().filter(|(_, def)| !def.suppressed).collect();
+        let mut active: Vec<_> = if super::alone::closed() { return None } else { folders(world).into_iter().filter(|(_, def)| !def.suppressed).collect() };
         let at = active.iter().position(|(_, def)| def.members.iter().any(|m| m == name))?;
         let (folder, def) = active.swap_remove(at);
         let mut own = enabled_offsets(&def);
@@ -120,7 +120,7 @@ pub(crate) fn places(world: &World, name: &str) -> Vec<V> {
 }
 
 /// The setup that the chain leads to, when it crosses one and declares a block of its own.
-fn declares(world: &World, chain: &Chain) -> Option<String> {
+pub(super) fn declares(world: &World, chain: &Chain) -> Option<String> {
     let setup = chain.segments.last().filter(|_| chain.crosses())?.setup.clone();
     crate::setup_stock::has_declared_stock(world, setup.as_deref()).then_some(setup).flatten()
 }
@@ -311,12 +311,12 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
     Ok(Some(out))
 }
 
-/// What the stamp of `name` holds beside the digest of its program ahead: the copies, and where each operation ahead cuts
-/// that does not cut them all in the same way. None when there is no such one, so no other stamp moves.
+/// What the stamp of `name` holds beside the digest of its program ahead: the copies, and all the places where each operation ahead
+/// cuts that is not in the same folder. None when there is no such one, so no other stamp moves.
 pub(super) fn term(world: &World, name: &str, chain: &Chain) -> Option<u64> {
     let p = Placing::of(world, name)?;
     let declared = declares(world, chain);
-    if whole(&p, chain) && declared.is_none() {
+    if declared.is_none() && !chain.ops().any(|a| a.cut && !p.with(a)) {
         return None;
     }
     let mut h = std::hash::DefaultHasher::new();
@@ -333,9 +333,9 @@ pub(super) fn term(world: &World, name: &str, chain: &Chain) -> Option<u64> {
     put(&mut p.own.iter().map(|(_, o)| *o), &mut h);
     for (s, t) in chain.segments.iter().zip(turns_after(chain)) {
         for a in s.ops.iter().filter(|a| a.cut) {
-            let same = p.lacks(a, &t).is_none();
-            h.write_u8(u8::from(same));
-            if !same {
+            h.write_u8(u8::from(p.lacks(a, &t).is_none()));
+            // Each place: one that no copy stands at can still make a hole of another copy.
+            if !p.with(a) {
                 put(&mut p.places(a).into_iter(), &mut h);
             }
         }
@@ -380,8 +380,8 @@ pub fn copy_gap(world: &World, name: &str, setup: Option<&str>) -> Option<CopyGa
     let dropped = matches!(credited(world, name, setup, false), Ok(Credited::Whole(_)) | Err(_));
     let (folder, ahead) = (label(world, &p.folder), label(world, &ahead));
     if n == 1 && p.first_off {
-        let what = format!("the first place of pattern folder '{folder}' is read too when copy 1 is off, and '{ahead}' does not cut there");
-        return Some(CopyGap { what, advice: "switch copy 1 on, or cut the first place ahead".to_owned(), dropped });
+        let (what, advice) = (format!("the first place of pattern folder '{folder}' is read too when copy 1 is off, and '{ahead}' does not cut there"), "switch copy 1 on, or cut the first place ahead".to_owned());
+        return Some(CopyGap { what, advice, dropped });
     }
     let (what, advice) = if dropped {
         (format!("copy {n} of pattern folder '{folder}' does not have what '{ahead}' cuts at the first one, so that does not count"), format!("put '{ahead}' in the folder too, or cut each copy"))

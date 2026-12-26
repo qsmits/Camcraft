@@ -32,6 +32,8 @@ mod declared;
 mod edges;
 #[path = "pattern_ahead/field.rs"]
 mod field;
+#[path = "pattern_ahead/first.rs"]
+mod first;
 #[path = "pattern_ahead/good.rs"]
 mod good;
 #[path = "pattern_ahead/rest.rs"]
