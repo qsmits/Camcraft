@@ -62,10 +62,9 @@ face can still be cut. The pick on the part stays with #9123.
   #9170.
 - A letter cut through the part leaves a part with no engraving, and its top
   is carved, as in #9097.
-- An engraving with its flat floor wound inwards is found only when the area
-  covers that floor and Bottom is under it. With Bottom at that floor, or when
-  the picks leave it out as an island, it is not: that is the shared rule of
-  #9097, and #9200 has the fault.
+- An engraving with its flat floor wound inwards is found by the rule of #9200
+  when the area covers land of the part, also with Bottom at that floor and
+  with the letter as an island.
 
 **Dropped.** A judgement of the cut path against the solid part: it is the
 work of the check at the post, and a V-Carve is credited there down to its
