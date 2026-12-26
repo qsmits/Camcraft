@@ -12,6 +12,8 @@ const GRID: PatternKind = PatternKind::Grid { dir1: [1.0, 0.0, 0.0], count1: 2, 
 fn same(what: &str, b: Block, ahead: &Op, o: &Op, place: impl Fn(&World, &mut History)) {
     let (w, mut h, first, alone) = job(b, what, ahead, o);
     place(&w, &mut h);
+    // #9281: each member is judged at each copy, so the one ahead is made again too.
+    generate(&w, &mut h, AHEAD).unwrap_or_else(|e| panic!("{what}, ahead: {e}"));
     let path = generate(&w, &mut h, OP).unwrap_or_else(|e| panic!("{what}, in the folder: {e}"));
     assert_eq!(path.moves, alone.moves, "{what}: the folder changed the path");
     assert!(path.notes.iter().all(|n| !n.contains("copy 2")), "{what}: {:?}", path.notes);
