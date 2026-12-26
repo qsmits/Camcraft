@@ -4007,7 +4007,11 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 if thread_round { super::thread_rims::major_rims_in_gen(region, holes, plan.depth(), insert, &thread_walls, yaw_ctx.as_ref().map(|(yw, _)| *yw))? } else { region }
             };
             let mut path = machining2d::thread_mill(&plan)?;
-            path.notes.extend(machining2d::thread_exit_note(&plan, unit)); // #9142: a stated break-through under the climb
+            // #9142, #9206: exit without thread under a short break-through or a stated Bottom.
+            path.notes.extend(hl.bottom.map_or_else(
+                || machining2d::thread_exit_note(&plan, unit),
+                |b| machining2d::thread_bottom_exit_note(&plan, holes.iter().filter(|h| h.through).map(|h| h.floor_z), b, unit),
+            ));
             // #1557, #9142: past an internal through hole by the stated run or the kernel default.
             let run = plan.run_past();
             broke = super::break_through::deepest(plan.holes.iter().filter(|x| x.through).map(|x| (x.xy, x.floor_z - run)), run);
