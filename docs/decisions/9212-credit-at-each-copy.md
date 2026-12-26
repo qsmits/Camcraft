@@ -22,6 +22,13 @@
 
 **One plate or a block for each copy:** the document has one stock. A copy whose shift is shorter than the block along both axes stands on the same plate: past the edge of the plate it meets nothing. Any other copy is read as a block of its own, like the first one and not yet cut.
 
+**What was refused before and posts now**, each one clear:
+
+- A low hop with copy 1 off, where each copy that is on stands on the first block: the place of copy 1 is not read, because nothing is posted there.
+- An operation with copy 1 off, behind a folder with copy 1 off (#9101): the program cuts at each copy that is on, before the operation. With the cut missing at one of them the job is refused.
+- An operation with copy 1 off, whose copies are beside the plate: they cut in air.
+- An operation in a room that is not at each copy that is on (a copy has no cut, or a declared block has stock there), in a setup with a carried stock: the path is planned from the uncut top, so no rapid goes under it.
+
 **Why:** the Prime Directive. A tap, a thread mill, a drill and a mill went into solid at the second copy, and the program posted.
 
 **Considered and dropped:**
@@ -30,6 +37,6 @@
 - To read the copies in verify or at the post. That finds a bad path and does not plan a good one. The check of the moves of each copy is #3013 and #9210.
 - A probe that sets the work offset between the drill and the operation. The credit of the drill stays as it is on `main`: to end it refuses each finish after such a probe.
 
-**Limits:** the raw stock is the one at the first place. A stock that is a model or a cylinder and is higher at another copy is not read there, beside a block that the setup declares over a carried stock. The grid has the cell that the tools give, as for one place.
+**Limits:** a vertical rapid at a copy is not read, and no block that stands only because of a copy of another folder (#9270). The raw stock is the one at the first place. A stock that is a model or a cylinder and is higher at another copy is not read there, beside a block that the setup declares over a carried stock. The grid has the cell that the tools give, as for one place.
 
 **Cost to change later:** one module and one term in the stamp. No stored field and no file format changes.
