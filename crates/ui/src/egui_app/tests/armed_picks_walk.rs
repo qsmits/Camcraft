@@ -135,6 +135,7 @@ fn stage(pick: Collector) -> H {
 
 /// To the page of `pick`, with its group shown.
 fn back(h: &mut H, pick: Collector) {
+    st(h).setup_groups.all_more = true; // the axes and the features are behind "Advanced"
     st(h).wcs_ui.anchor_source = if pick == Collector::WcsCircle { 2 } else { 0 };
     open(h, page_of(pick).0);
     if let Some((kind, own, _)) = groups_of(pick) {
@@ -376,6 +377,7 @@ fn three_points_of_an_inactive_setup_start_after_its_activate_button() {
     press(&mut h, "Activate Setup2");
     assert_eq!(setup::active(&h.state().state.world).as_deref(), Some("Setup2"));
     open(&mut h, UiTarget::Wcs);
+    press(&mut h, "Advanced: Work zero");
     choose(&mut h, "Axes", "Points");
     crate::points_pick::arm(st(&mut h), "Setup2");
     h.run_steps(4);

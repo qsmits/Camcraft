@@ -53,8 +53,12 @@ pub(crate) fn active_line(world: &camcraft_app::world::World, name: Option<&str>
     };
     let kind = setup_mount::kind_of_setup(world, Some(name));
     let words = machine_modes::mode_row(kind).map_or("this machine kind", |(_, caption, _)| caption);
-    let on = setup_mount::machine_label(&setup_mount::machine_of(world, Some(name)));
-    let mut line = format!("{name} is active \u{b7} {words} on {on}");
+    let mount = setup_mount::machine_of(world, Some(name));
+    let mut line = if mount.1.is_none() && mount.0.is_empty() {
+        format!("{name} is active \u{b7} no machine yet")
+    } else {
+        format!("{name} is active \u{b7} {words} on {}", setup_mount::machine_label(&mount))
+    };
     if kind != before {
         line.push_str(" \u{b7} the ribbon shows its operations");
     }

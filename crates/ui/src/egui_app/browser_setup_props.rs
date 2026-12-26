@@ -55,6 +55,12 @@ impl Prop {
     }
 }
 
+/// The work offset, and that nobody placed the zero: the row is short.
+fn zero_words(state: &State, ctx: Option<&str>) -> String {
+    let offset = setup::wcs_name(&state.world, ctx);
+    if setup::wcs_entity(&state.world, ctx).is_none() { format!("{offset} \u{b7} not placed") } else { offset }
+}
+
 /// The four rows of setup `name` (`""`: the implicit one) and their children.
 pub(super) fn rows(state: &State, t: &UiTarget, name: &str, rows: &mut Vec<Row>, leaves: &mut Vec<Leaf>) {
     let w = &state.world;
@@ -71,7 +77,7 @@ pub(super) fn rows(state: &State, t: &UiTarget, name: &str, rows: &mut Vec<Row>,
     let fixtures = fixture::tagged(w, ctx);
     let facts = [
         (Prop::Stock, Icon::Stock, super::browser_stock_dims::stock_row_text(state, ctx)),
-        (Prop::WorkZero, Icon::WorkOffset, setup::wcs_name(w, ctx)),
+        (Prop::WorkZero, Icon::WorkOffset, zero_words(state, ctx)),
         (Prop::Tools, Icon::Tools, count(tools.len(), "tool")),
         (Prop::Fixtures, Icon::Fixture, count(fixtures.len(), "fixture")),
     ];

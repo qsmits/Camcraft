@@ -156,7 +156,9 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &UiTarget, pal: &Toke
         }
         super::setup_home_fit::fold_to_fit(ui, state, &spans);
     });
-    state.op_page.typing = super::op_page::keys::typing(ui, pane);
+    // A number in a window over the page is the window's: it ends it itself.
+    let on_page = ui.memory(egui::Memory::focused).is_some_and(|id| super::fields::typed_first::on_page(ui, pane, id));
+    state.op_page.typing = on_page && super::op_page::keys::typing(ui, pane);
 }
 
 fn body(ui: &mut Ui, state: &mut State, ctx: Option<&str>, group: &Group) {
@@ -168,7 +170,7 @@ fn rows(ui: &mut Ui, state: &mut State, ctx: Option<&str>, group: &Group) {
     (group.body)(ui, state, ctx);
     let Some(more) = group.more else { return };
     let open = state.setup_groups.more_open(group.id);
-    let r = solidcraft_ui_kit::button(ui, ADVANCED, solidcraft_ui_kit::Button::Ghost);
+    let r = super::op_page::advanced::header(ui, open);
     let name = format!("{ADVANCED}: {}", group.title);
     r.ctx.accesskit_node_builder(r.id, |b| {
         b.set_label(name);

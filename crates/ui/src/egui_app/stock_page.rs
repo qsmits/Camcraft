@@ -20,7 +20,7 @@ use camcraft_app::{model, setup, stock_fit, stock_proposal};
 use crate::state::{CommandKind, ErrorScope, State, StockEdit};
 
 use super::fields::{combo, combo_owned, num, numeric};
-use super::layout::{Look, Seg, choice_line, grid_row, group, group_open, kit_segments, prop_grid};
+use super::layout::{Look, Seg, choice_line, group, group_open, kit_segments, prop_row};
 
 /// The two ways to size a box or a cylinder, in the order of the choice.
 pub(super) const SIZES: [&str; 2] = ["Around the model", "Fixed size"];
@@ -152,9 +152,9 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
     let proposed = stock_proposal::of_setup(&state.world, setup::active(&state.world).as_deref());
     let mut mode = usize::from(state.stock_ui.fixed || !around);
     let lathe = camcraft_app::part_in_spindle::work_kind(&state.world, setup::active(&state.world).as_deref()) == camcraft_app::machine::Kind::Lathe;
-    prop_grid(ui, "stock_size_grid", |ui| {
+    ui.push_id("stock_size_grid", |ui| {
         if around {
-            grid_row(ui, "Size", |ui| combo(ui, "stock_size_mode", &mut mode, &SIZES));
+            prop_row(ui, "Size", |ui| combo(ui, "stock_size_mode", &mut mode, &SIZES));
         }
         let s = &mut state.stock_ui;
         let mut fields: Vec<(&str, &mut f64)> = match (mode, s.shape) {
@@ -171,7 +171,7 @@ fn size_rows(ui: &mut Ui, state: &mut State, u: Unit) {
         let was: Vec<u64> = fields.iter().map(|(_, v)| v.to_bits()).collect();
         let mut first_typed = false;
         for (k, (label, v)) in fields.iter_mut().enumerate() {
-            grid_row(ui, *label, |ui| num(ui, u, v));
+            prop_row(ui, label, |ui| num(ui, u, v));
             if k == 0 {
                 first_typed = numeric::take_text_commit(ui);
             }
@@ -253,8 +253,8 @@ fn source_rows(ui: &mut Ui, state: &mut State) {
         super::raw_stock_row::raw_stock_row(ui, state);
         return;
     }
-    prop_grid(ui, "stock_source_grid", |ui| {
-        grid_row(ui, "Source", |ui| {
+    ui.push_id("stock_source_grid", |ui| {
+        prop_row(ui, "Source", |ui| {
             let mut idx = models.iter().position(|m| *m == state.stock_ui.source).unwrap_or(models.len() - 1);
             let before = idx;
             combo_owned(ui, "stk_src", &mut idx, &models);
@@ -294,11 +294,11 @@ fn position_fields(ui: &mut Ui, state: &mut State, u: Unit) {
     numeric::take_text_commit(ui);
     if edit == StockEdit::Pose {
         let proposed = stock_proposal::of_setup(&state.world, setup::active(&state.world).as_deref());
-        prop_grid(ui, "stock_position_grid", |ui| {
+        ui.push_id("stock_position_grid", |ui| {
             let s = &mut state.stock_ui;
             let was = [s.x, s.y, s.z].map(f64::to_bits);
             for (label, v) in [("X center", &mut s.x), ("Y center", &mut s.y), ("Z bottom", &mut s.z)] {
-                grid_row(ui, label, |ui| num(ui, u, v));
+                prop_row(ui, label, |ui| num(ui, u, v));
             }
             let typed = numeric::take_text_commit(ui);
             if [s.x, s.y, s.z].map(f64::to_bits) != was {

@@ -12,7 +12,7 @@
 //! Provenance: behaviour specced from published CAM setup practice; the
 //! layout is our own over the `layout` form helpers; no vendor material.
 
-use egui::{Button, ComboBox, RichText, Ui, Vec2};
+use egui::{Button, RichText, Ui, Vec2};
 
 use camcraft_app::commands::from_euler_degrees;
 use camcraft_app::geometry::{quat_from_axis_angle, quat_mul, quat_to_euler};
@@ -23,8 +23,8 @@ use camcraft_app::{model, setup, setup_wcs_tilt};
 use crate::interact;
 use crate::state::{CommandKind, ErrorScope, State, quat_yaw_deg};
 
-use super::fields::{num, num_plain};
-use super::layout::{Look, Seg, choice_line, grid_row, group, kit_segments, name_by_row, prop_grid};
+use super::fields::{combo, num, num_plain};
+use super::layout::{Look, Seg, group, kit_segments, prop_row};
 
 /// The "Anchor on" choices; index 2 is the #739 circle centre.
 pub(super) const SOURCES: [&str; 3] = ["Stock box", "Model bounds", "Circle centre"];
@@ -76,16 +76,16 @@ pub(super) fn zero_more(ui: &mut Ui, state: &mut State) {
 /// Label | field rows, one grid so the fields share one column.
 fn origin_fields(ui: &mut Ui, state: &mut State, u: Unit, is_mill: bool) {
     let w = &mut state.wcs_ui; let was = [w.x, w.y, w.z, w.roll_deg, w.pitch_deg, w.yaw_deg].map(f64::to_bits);
-    prop_grid(ui, "wcs_origin_grid", |ui| {
+    ui.push_id("wcs_origin_grid", |ui| {
         for (label, v) in [("X origin", &mut w.x), ("Y origin", &mut w.y), ("Z origin", &mut w.z)] {
-            grid_row(ui, label, |ui| num(ui, u, v));
+            prop_row(ui, label, |ui| num(ui, u, v));
         }
         for (label, v, tilt_axis) in [
             ("Tilt about X (roll)", &mut w.roll_deg, true),
             ("Tilt about Y (pitch)", &mut w.pitch_deg, true),
             ("Turn about Z (yaw)", &mut w.yaw_deg, false),
         ] {
-            grid_row(ui, label, |ui| {
+            prop_row(ui, label, |ui| {
                 let enabled = !is_mill || !tilt_axis;
                 ui.add_enabled_ui(enabled, |ui| num_plain(ui, v))
                     .response
@@ -211,16 +211,7 @@ fn flip_row(ui: &mut Ui, state: &mut State, size: Vec2) {
 // anchors on a picked circle's centre instead.
 fn anchor_section(ui: &mut Ui, state: &mut State) {
     let src = state.wcs_ui.anchor_source.min(CIRCLE);
-    prop_grid(ui, "wcs_anchor_grid", |ui| {
-        grid_row(ui, "Anchor on", |ui| {
-            let r = ComboBox::from_id_salt("wcs_src").selected_text(SOURCES[src]).show_ui(ui, |ui| {
-                for (i, s) in SOURCES.iter().enumerate() {
-                    ui.selectable_value(&mut state.wcs_ui.anchor_source, i, *s);
-                }
-            });
-            name_by_row(ui, r.response);
-        });
-    });
+    prop_row(ui, "Anchor on", |ui| combo(ui, "wcs_src", &mut state.wcs_ui.anchor_source, &SOURCES));
     // One armed viewport pick at a time: each choice disarms the other's.
     if state.wcs_ui.anchor_source.min(CIRCLE) == CIRCLE {
         state.wcs_ui.pick_anchor = false;
@@ -248,11 +239,8 @@ fn box_anchor(ui: &mut Ui, state: &mut State) {
     if !chosen.eq_ignore_ascii_case(what) {
         ui.label(format!("No {chosen} defined - anchoring on {what}."));
     }
-    // One plain row, not the label column: three radios beside a 120 px
-    // label would widen the section past a narrow pane.
     let before = state.wcs_ui.anchor_z;
-    choice_line(ui, false, |ui| {
-        ui.label("Z level");
+    prop_row(ui, "Z level", |ui| {
         let opts = [Seg::new(0_usize, "Bottom"), Seg::new(1, "Middle"), Seg::new(2, "Top")];
         kit_segments(ui, "Z level", &mut state.wcs_ui.anchor_z, &opts, Look::Inline);
     });

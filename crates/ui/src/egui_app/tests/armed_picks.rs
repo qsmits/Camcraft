@@ -176,7 +176,7 @@ fn a_pick_of_the_origin_moves_no_work_zero_when_its_control_is_gone() {
             let said = h.state().state.status.to_string();
             assert!(!zero_armed(&h), "circle {circle}, {what}: still armed");
             // The line of the act itself stays.
-            let want = if what == "another setup" { "setup Setup2 active" } else { GONE };
+            let want = if what == "another setup" { "Setup2 is active \u{b7} no machine yet" } else { GONE };
             assert_eq!(said, want, "circle {circle}, {what}");
             let at = aim(&mut h, circle);
             interact::pick_at(st(&mut h), at, Mods::default());

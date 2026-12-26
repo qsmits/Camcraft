@@ -110,8 +110,7 @@ fn plane_side(ui: &mut Ui, state: &mut State, setup: &str) {
     // below reads, and the dropdown would never switch the content.
     let id = ui.scope_id().with(("orient_plane", setup));
     let mut method: PlaneMethod = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || PlaneMethod::Axes));
-    ui.horizontal(|ui| {
-        let lab = ui.label(RichText::new("Plane orientation").strong());
+    super::layout::prop_row(ui, "Plane orientation", |ui| {
         let rows: Vec<_> = PlaneMethod::ALL.into_iter().map(|m| (m, m.label().to_string(), Some(m.hint()))).collect();
         let r = kit_choice(ui, id, &mut method, &rows, pick_width(ui));
         // #1119: the row's label is the combo's accessible name.
@@ -131,8 +130,7 @@ fn point_side(ui: &mut Ui, state: &mut State, setup: &str) {
     // Same law as plane_side: one id, read outside the horizontal.
     let id = ui.scope_id().with(("orient_point", setup));
     let mut method: PointMethod = ui.data_mut(|m| *m.get_temp_mut_or_insert_with(id, || PointMethod::ModelBox));
-    ui.horizontal(|ui| {
-        let lab = ui.label(RichText::new("Orientation point").strong());
+    super::layout::prop_row(ui, "Orientation point", |ui| {
         let rows: Vec<_> = PointMethod::ALL.into_iter().map(|m| (m, m.label().to_string(), None)).collect();
         let r = kit_choice(ui, id, &mut method, &rows, pick_width(ui))
             .on_hover_text(
