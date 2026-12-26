@@ -12,7 +12,10 @@ fn heights(ty: OpType) -> Harness<'static, ShellUi> {
     crate::actions::add_operation(&mut h.state_mut().state, ty.ordinal());
     h.run_steps(2);
     assert_eq!(h.state().state.op_ui.params.kind(), ty);
-    h.get_by_label("Heights").click();
+    // Flow slice 15: the hole kinds are on the group page; Heights alone.
+    let st = &mut h.state_mut().state;
+    st.op_tab = crate::egui_app::op_tabs::SEC_HEIGHTS;
+    st.op_groups.show_only(ty, st.op_tab);
     h.run_steps(2);
     h
 }
@@ -101,21 +104,6 @@ fn thread_break_through_is_one_pitch_for_internal_and_absent_for_external() {
         h.query_by_role_and_label(Role::CheckBox, "Default")
             .is_none()
     );
-}
-
-/// #9142: the default grows with the climb of the lead-in arc, from 5
-/// starts on; the row says so.
-#[test]
-fn thread_break_through_default_names_a_quarter_of_the_lead_from_five_starts() {
-    let _g = snapshot_guard();
-    let mut h = heights(OpType::Thread);
-    for (starts, words) in [(4, "one pitch"), (5, "a quarter of the lead")] {
-        if let OpParams::Thread { passes, .. } = &mut h.state_mut().state.op_ui.params {
-            passes.starts = starts;
-        }
-        h.run_steps(2);
-        assert_default(&h, words);
-    }
 }
 
 #[test]

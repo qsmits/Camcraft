@@ -131,10 +131,10 @@ a nonzero allowance. A library with only zero allowances uses version 1.
 
 **For:** removing the stock above the part, usually the first operation. A new
 Face cuts from the stock top down to the top of the part, in steps.
-On the **Geometry** tab the Start point and the Exit point groups each have a
-**Pick** button: a click on the part or the stock writes the point, and the
-generator snaps it to a corner of the face. The pick is armed on that tab
-only.
+The start and the exit are **Automatic**. In the open **Geometry** group,
+**Pick start** or **Pick exit** and a click on the part or the stock write
+the point; the generator snaps it to a corner of the face. **Type X Y**
+starts from the automatic corner.
 Choose it over a pocket when the area to clear is the whole stock top, not
 a region inside the part.
 
@@ -964,9 +964,9 @@ between them. The choice changes only the start side and the ring order:
 Each cut of the full tool width is named on the path. Read these notes
 before you post.
 
-**Start point and Exit point** (Lead in / Lead out tab) set where each
-level enters and leaves. Type model X and Y, or click **Pick start** or
-**Pick exit** and then click the viewport.
+**Start** and **Exit** (Lead in / Lead out group) set where each
+level enters and leaves. Click **Type X Y** and type model X and Y, or click
+**Pick start** or **Pick exit** and then click the viewport.
 
 - The first ring of each level starts at its point nearest the start
   point. A plunge, a helix or a ramp goes down there. An Arc entry goes

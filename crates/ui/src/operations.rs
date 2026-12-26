@@ -53,7 +53,7 @@ pub fn side_names() -> &'static [&'static str] {
 #[path = "operations_cycle.rs"]
 mod cycle_combo;
 pub use cycle_combo::cycle_names;
-pub(crate) use cycle_combo::{cycle_from_index, cycle_index};
+pub(crate) use cycle_combo::{cycle_from_index, cycle_index, cycle_kind_name};
 
 /// The row-2 caption: under `Fixed` the number *is* the world z, so do
 /// not call it an offset from something (and under the other references
