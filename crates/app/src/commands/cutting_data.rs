@@ -214,7 +214,8 @@ impl ApplyCuttingData {
         };
         // Without a speed of its own the operation runs the tool's row: its
         // feeds are the tool's too, and follow another material.
-        let edit = edit.map(|e| if override_rpm { e } else { e.by_tool() });
+        let was = Cut::of(world, op.setup.as_deref(), &op.tool, &tool);
+        let edit = edit.map(|e| if override_rpm { e } else { e.by_tool() }.recalling(&was));
         // #7569: `judged`, not `new` - the suggestion reads the operation's
         // setup machine, and a hold here would read the active setup's
         // maximum. One machine judges the pair the suggestion states.

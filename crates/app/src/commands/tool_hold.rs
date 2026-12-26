@@ -6,14 +6,20 @@
 //! the command is judged, so the gates, the rows in force and the digest
 //! all read the speed that lands; and an edit that pushes an operation's
 //! chip load over the material's stated upper limit is refused by name.
+//! The feed goes down with the speed, as for a tool that is added (#6537): its
+//! operations follow the tool, and the old feed at a lower speed is more for each
+//! tooth than anybody stated.
 //! Provenance: our own rule; a machine states its spindle maximum in its
 //! machine file, and the chip-load limits are the cutting table's - the
 //! same table our own suggestion reads (machine-tool handbooks).
 
 use flecs_ecs::prelude::World;
 
+use super::clamp::held_feed;
 use super::{ChangeTool, CommandError};
+use crate::operation::numbers;
 use crate::tools::Tool;
+use crate::units::{self, Unit};
 
 impl ChangeTool {
     /// #6878: hold the stated speed to the mounted machine's spindle
@@ -37,14 +43,20 @@ impl ChangeTool {
     pub(super) fn cap(world: &World, name: &str, next: Tool) -> Result<(Tool, Option<String>), CommandError> {
         let mut held = next.clone();
         let mut notes = Vec::new();
+        let u = units::of(world);
+        let prev = crate::model::find_by_name(world, name).and_then(|e| crate::model::tool_of(world, &e));
+        let turns = next.turning.is_some();
         if let Some(top) = held_speed(crate::machine::of(world).1.as_ref(), next.rpm) {
             held.rpm = top;
-            notes.push(format!("spindle speed {:.0} rpm held to the machine's maximum {top:.0}", next.rpm));
+            if !turns {
+                held.feed = feed_at((next.rpm, next.feed), prev.as_ref().map(|t| (t.rpm, t.feed)), top);
+            }
+            notes.push(format!("spindle speed {:.0} rpm held to the machine's maximum {top:.0}{}", next.rpm, feed_words(next.feed, held.feed, u)));
         }
         // The stored `Unknown` row follows the running numbers first (#2015, the judge's own
         // step): a held row must not read as an edit of the table that stops it.
-        if let Some(prev) = crate::model::find_by_name(world, name).and_then(|e| crate::model::tool_of(world, &e)) {
-            crate::cutting_rows::follow_running(&prev, &mut held, crate::cutting::material_of(world));
+        if let Some(prev) = &prev {
+            crate::cutting_rows::follow_running(prev, &mut held, crate::cutting::material_of(world));
         }
         for setup in setups_of(world, name) {
             let machine = crate::machine::of_setup(world, setup.as_deref()).1;
@@ -53,12 +65,15 @@ impl ChangeTool {
             // A derived `Unknown` row is not stored: it follows the tool's own speed, held above.
             let Some(row) = held.cutting.iter_mut().find(|r| r.material == key && !r.is_recipe()) else { continue };
             if let Some(top) = held_speed(machine.as_ref(), row.rpm) {
+                let was = prev.as_ref().and_then(|t| crate::cutting_rows::row_in(t, key)).filter(|r| r.material == key).map(|r| (r.rpm, r.feed));
+                let feed = if turns { row.feed } else { feed_at((row.rpm, row.feed), was, top) };
                 notes.push(format!(
-                    "spindle speed {:.0} rpm of the {} row held to the machine's maximum {top:.0}",
+                    "spindle speed {:.0} rpm of the {} row held to the machine's maximum {top:.0}{}",
                     row.rpm,
-                    camcraft_tools::cutting_rows::material_label(row.material)
+                    camcraft_tools::cutting_rows::material_label(row.material),
+                    feed_words(row.feed, feed, u)
                 ));
-                row.rpm = top;
+                (row.rpm, row.feed) = (top, feed);
             }
         }
         if notes.is_empty() {
@@ -106,7 +121,9 @@ impl ChangeTool {
                 continue;
             }
             let upper = material.window(tool_material).fz10.1 * material.chip_scale(d);
-            let Some(feed) = crate::cutting::feed_of(&op.params) else { continue };
+            // The feed that lands: one that nobody typed follows the held tool.
+            let cut = numbers::Cut::of(world, op.setup.as_deref(), name, held);
+            let Some(feed) = crate::cutting::feed_of(&numbers::given(&op, &cut)) else { continue };
             if !(feed.is_finite() && feed > 0.0) {
                 continue;
             }
@@ -144,6 +161,26 @@ impl ChangeTool {
 fn held_speed(machine: Option<&crate::machine::Machine>, rpm: f64) -> Option<f64> {
     let hi = machine?.spindle_max.filter(|hi| hi.is_finite() && *hi > 0.0)?;
     (rpm.is_finite() && rpm > hi).then(|| hi.floor()).filter(|top| *top > 0.0)
+}
+
+/// The feed of a pair (rpm, mm/min) that an edit states, at the lower speed
+/// `top`. Its feed per tooth is at most the one that the tool states: before the
+/// edit (`was`), where the feed is still the same number and only a speed was
+/// typed, or in the edit itself. So no edit raises it without a typed feed.
+fn feed_at(stated: (f64, f64), was: Option<(f64, f64)>, top: f64) -> f64 {
+    let of = |pair: (f64, f64)| Some(held_feed(pair, top)).filter(|f| f.is_finite());
+    let before = was.filter(|w| w.1 == stated.1 && w.0 > 0.0).and_then(of);
+    let feed = of(stated).into_iter().chain(before).fold(0.0, f64::max).min(stated.1);
+    if feed >= 1.0 { feed } else { stated.1.min(1.0) }
+}
+
+/// "; feed 1800 -> 643 mm/min (chip load kept)", or nothing where it stays.
+fn feed_words(was: f64, now: f64, u: Unit) -> String {
+    if was == now {
+        return String::new();
+    }
+    let shown = |f: f64| if u == Unit::Inches { units::feed(f, u) } else { format!("{f:.0}") };
+    format!("; feed {} -> {} {} (chip load kept)", shown(was), shown(now), u.feed_suffix())
 }
 
 /// The setups whose rows an edit of the tool `name` can post on: the active

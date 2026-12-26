@@ -5,7 +5,8 @@
 //! fifth of it in a 2D Adaptive; the depth per pass one diameter where a small
 //! side load is held (Adaptive, Trochoidal slot) and half a diameter where the
 //! full width can cut, each at most the flute - a Contour too: it does not know
-//! its side load, and in a fresh block it cuts full width; an arc lead of
+//! its side load, and in a fresh block it cuts full width; a Face keeps its own
+//! start values, at most half the diameter wide; an arc lead of
 //! half the diameter; a helix of a fifth of the diameter; a drill's peck of
 //! one diameter.
 //!
@@ -21,6 +22,7 @@
 use crate::cutting_rows::row_in;
 use crate::machining2d::Lead;
 use crate::operation::OpParams;
+use crate::operation::origins::{self, Number};
 use crate::tools::{Tool, ToolKind, WorkMaterial};
 
 /// The plunge feed as a share of the cutting feed (the 300 of 1200 that
@@ -84,7 +86,7 @@ pub(crate) fn plunge_of(f: f64) -> f64 {
 }
 
 /// The proposal of `tool` for the kind of `params`. Face is not proposed
-/// here (its own seed, flow slice 12c); Drill and Thread take their feeds
+/// here ([`seed_from_tool`] holds its start value); Drill and Thread take their feeds
 /// from the tool's rating (`feed_rating`); the turning, wire and other
 /// kinds without a milling feed take nothing.
 #[must_use]
@@ -104,6 +106,9 @@ pub fn proposal(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>) 
         OpParams::Pocket { .. } | OpParams::Offset2D { .. } | OpParams::Pocket3D { .. } | OpParams::Circular { .. } | OpParams::Slot { .. } => {
             (true, Some(Depth::FullWidth), true)
         }
+        OpParams::RotaryOffset { .. } | OpParams::MultiAxisRough { .. } => (true, Some(Depth::FullWidth), false),
+        // The tool can stand in the material at its full width.
+        OpParams::Trace { .. } | OpParams::Engrave { .. } | OpParams::VCarve { .. } | OpParams::Bore { .. } => (false, Some(Depth::FullWidth), false),
         _ => (false, None, false),
     };
     let feed = if feed_kind { proposed_feed(tool, material) } else { None };
@@ -151,7 +156,14 @@ pub(super) fn fields(p: &mut OpParams) -> Fields<'_> {
             (f.feed, f.plunge, f.stepover, f.stepdown, f.helix) =
                 (Some(feed), Some(plunge_feed), Some(stepover), Some(stepdown), Some(helix_radius));
         }
-        OpParams::TrochoidalSlot { feed, plunge_feed, stepdown, .. } => {
+        OpParams::RotaryOffset { feed, plunge_feed, stepover, stepdown, .. } | OpParams::MultiAxisRough { feed, plunge_feed, stepover, stepdown, .. } => {
+            (f.feed, f.plunge, f.stepover, f.stepdown) = (Some(feed), Some(plunge_feed), Some(stepover), Some(stepdown));
+        }
+        OpParams::TrochoidalSlot { feed, plunge_feed, stepdown, .. }
+        | OpParams::Trace { feed, plunge_feed, stepdown, .. }
+        | OpParams::Engrave { feed, plunge_feed, stepdown, .. }
+        | OpParams::VCarve { feed, plunge_feed, stepdown, .. }
+        | OpParams::Bore { feed, plunge_feed, stepdown, .. } => {
             (f.feed, f.plunge, f.stepdown) = (Some(feed), Some(plunge_feed), Some(stepdown));
         }
         OpParams::Drill { peck, .. } => f.peck = Some(peck),
@@ -166,10 +178,7 @@ pub(super) fn fields(p: &mut OpParams) -> Fields<'_> {
 /// revolution and take nothing.
 fn feed_and_plunge(p: &mut OpParams) -> (Option<&mut f64>, Option<&mut f64>) {
     match p {
-        OpParams::VCarve { feed, plunge_feed, .. }
-        | OpParams::Engrave { feed, plunge_feed, .. }
-        | OpParams::Chamfer2D { feed, plunge_feed, .. }
-        | OpParams::Trace { feed, plunge_feed, .. }
+        OpParams::Chamfer2D { feed, plunge_feed, .. }
         | OpParams::Finish3D { feed, plunge_feed, .. }
         | OpParams::Deburr { feed, plunge_feed, .. }
         | OpParams::MultiAxisDeburr { feed, plunge_feed, .. }
@@ -179,13 +188,10 @@ fn feed_and_plunge(p: &mut OpParams) -> (Option<&mut f64>, Option<&mut f64>) {
         | OpParams::AdvancedSwarf { feed, plunge_feed, .. }
         | OpParams::RotaryContour { feed, plunge_feed, .. }
         | OpParams::RotaryParallel { feed, plunge_feed, .. }
-        | OpParams::RotaryOffset { feed, plunge_feed, .. }
-        | OpParams::MultiAxisRough { feed, plunge_feed, .. }
         | OpParams::Flow5D { feed, plunge_feed, .. }
         | OpParams::MultiAxisContour { feed, plunge_feed, .. }
         | OpParams::RotaryFlow { feed, plunge_feed, .. }
-        | OpParams::RotaryGuided { feed, plunge_feed, .. }
-        | OpParams::Bore { feed, plunge_feed, .. } => (Some(feed), Some(plunge_feed)),
+        | OpParams::RotaryGuided { feed, plunge_feed, .. } => (Some(feed), Some(plunge_feed)),
         _ => (None, None),
     }
 }
@@ -209,7 +215,26 @@ fn put(params: &mut OpParams, p: &Proposal) {
 pub fn seed_from_tool(params: &mut OpParams, tool: &Tool, material: Option<WorkMaterial>) {
     let p = proposal(params, tool, material);
     put(params, &p);
+    // The rows of a Face: 3 mm, and on a small cutter half of it.
+    if let (OpParams::Face { stepover, .. }, Some(d)) = (&mut *params, usable(tool.diameter)) {
+        *stepover = stepover.min(mm(CLEAR_STEPOVER * d));
+    }
     // #8798: last, so that no proposal gives rows that the tip cannot clear.
+    super::waterline_reach::seed_stepover_for_tool(params, tool);
+}
+
+/// The steps of `params`, from the start values or from a row of the tool, held
+/// to what the tool can cut: never deeper than its flutes, never wider than the
+/// cutter, and what its tip clears.
+pub(super) fn fit_steps(params: &mut OpParams, tool: &Tool) {
+    let flat = matches!(params, OpParams::Face { .. }).then(|| tool.face_width()).and_then(usable);
+    for (n, most) in [(Number::Stepdown, usable(tool.flute_len)), (Number::Stepover, flat.or_else(|| usable(tool.diameter)))] {
+        if let (Some(v), Some(most)) = (origins::number(params, n), most)
+            && v > most
+        {
+            origins::set(params, n, most);
+        }
+    }
     super::waterline_reach::seed_stepover_for_tool(params, tool);
 }
 

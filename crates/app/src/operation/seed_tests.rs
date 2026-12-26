@@ -109,20 +109,19 @@ fn seeded_stepover_is_never_refused_for_any_accepted_catalog_tool() {
     }
     assert!(failures.is_empty(), "seeded stepover refused:\n{}", failures.join("\n"));
 
-    // Larger tools keep the 3.0 mm default stepover unchanged; small balls
-    // clamp to their row limit (1.8 mm for 3 mm, 1.905 mm for 1/8 in).
+    // Half the diameter, which is under the row limit of a small ball (1.8 mm
+    // for 3 mm, 1.905 mm for 1/8 in).
     for (kind, name, want) in [
         (OpType::Pocket3D, "EM-0600-4FL", 3.0),
         (OpType::Pocket3D, "BN-0600", 3.0),
         (OpType::RotaryOffset, "BN-0600", 3.0),
         (OpType::MultiAxisRough, "BN-0600", 3.0),
-        // A 3D Pocket starts at half the diameter, under that limit.
         (OpType::Pocket3D, "Router ball nose 3 mm", 1.5),
-        (OpType::RotaryOffset, "Router ball nose 3 mm", 1.8),
-        (OpType::MultiAxisRough, "Router ball nose 3 mm", 1.8),
+        (OpType::RotaryOffset, "Router ball nose 3 mm", 1.5),
+        (OpType::MultiAxisRough, "Router ball nose 3 mm", 1.5),
         (OpType::Pocket3D, "Router ball nose 1/8 in", 1.588),
-        (OpType::RotaryOffset, "Router ball nose 1/8 in", 1.905),
-        (OpType::MultiAxisRough, "Router ball nose 1/8 in", 1.905),
+        (OpType::RotaryOffset, "Router ball nose 1/8 in", 1.588),
+        (OpType::MultiAxisRough, "Router ball nose 1/8 in", 1.588),
     ] {
         let tool = tools.iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog tool");
         let mut params = seed_params(kind.ordinal());

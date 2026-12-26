@@ -68,7 +68,7 @@ impl FeedHold {
         let mut held = tool.clone();
         let rows = held.cutting.iter_mut().filter(|r| !r.is_recipe()).map(|r| (&mut r.rpm, &mut r.feed));
         for (rpm, feed) in rows.chain([(&mut held.rpm, &mut held.feed)]) {
-            let slower = (*feed * top / *rpm).round();
+            let slower = crate::commands::tool::clamp::held_feed((*rpm, *feed), top);
             if over(*rpm) && slower.is_finite() && slower >= 1.0 {
                 (*rpm, *feed) = (top, slower);
             }

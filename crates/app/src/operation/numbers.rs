@@ -25,6 +25,8 @@ use flecs_ecs::prelude::World;
 use super::OpParams;
 use super::cut_feeds::{each_feed, feeds, main_feed};
 use super::feed_hold::FeedHold;
+use super::number_records::{SPEED, key, record, typed_for};
+pub(crate) use super::number_records::{recall, remembered};
 use super::origins::{self, Number, NumberOrigins, Origin, Stated, Value};
 use crate::machining2d::Lead;
 use crate::schema::Operation;
@@ -90,6 +92,7 @@ fn take(p: &mut OpParams, cut: &Cut<'_>) {
     super::tool_seed::seed_from_tool(p, tool, cut.material);
     cutting_rows::seed_into(p, tool, cut.material);
     super::feed_rating::seed_into(p, tool, cut.material, cut.document);
+    super::tool_seed::fit_steps(p, tool);
 }
 
 /// The numbers of a new operation.
@@ -105,7 +108,9 @@ pub(super) fn seed(p: &mut OpParams, cut: &Cut<'_>) {
 pub(crate) fn own(params: &OpParams, speed: Option<f64>, cut: &Cut<'_>) -> OpParams {
     let mut q = params.clone();
     let start = super::seed_params(params.kind().ordinal());
-    for n in [Number::Feed, Number::Plunge] {
+    // From the start values of the kind: a feed or a step that the row of
+    // another tool or material gave is taken back.
+    for n in [Number::Feed, Number::Plunge, Number::Stepover, Number::Stepdown] {
         origins::put(&mut q, n, &start);
     }
     let at = speed.and_then(usable).zip(cut.tool_speed()).map(|(s, its)| s / its);
@@ -326,47 +331,6 @@ pub(crate) fn after_change(op: &Operation, from: Option<&Cut<'_>>, to: &Cut<'_>)
     }
     out.feeds = moved;
     out
-}
-
-/// Keep what was typed beside the number `now`. The number that was typed, on
-/// the tool and at the speed that it was typed for, needs no record.
-fn record(origins: &mut NumberOrigins, what: &str, typed: &Stated, now: f64, to: &Cut<'_>, speed: Option<f64>) {
-    let same_tool = typed.tool == to.name && origins::close(typed.diameter, to.tool.diameter) && typed.flutes == to.tool.flutes.unwrap_or(0);
-    if same_tool && origins::close(typed.value, now) && speed.is_some_and(|s| origins::close(typed.rpm, s)) {
-        origins.drop_record(what);
-    } else {
-        origins.remember(what, Stated { stands: now, ..typed.clone() });
-    }
-}
-
-/// `value` of `op` as typed for `cut`.
-fn typed_for(op: &Operation, cut: &Cut<'_>, value: f64) -> Option<Stated> {
-    let rpm = cut.speed(op.spindle_rpm).filter(|_| posting::spins_spindle(cut.tool.kind))?;
-    Some(Stated { value: usable(value)?, rpm, tool: cut.name.to_owned(), diameter: usable(cut.tool.diameter)?, flutes: cut.tool.flutes.unwrap_or(0), stands: value })
-}
-
-/// The origins of `op` with a record of what each typed number is made for.
-pub(crate) fn remembered(op: &Operation, cut: &Cut<'_>) -> NumberOrigins {
-    let mut out = op.origins.clone();
-    if feeds(&op.params).is_empty() {
-        return out;
-    }
-    let speed = op.spindle_rpm.map(|s| (SPEED.to_owned(), s));
-    for (what, value) in speed.into_iter().chain(feeds(&op.params).into_iter().map(|(what, v)| (key(what), v))) {
-        if op.origins.stated(&what, value).is_none()
-            && let Some(typed) = typed_for(op, cut, value)
-        {
-            out.remember(&what, typed);
-        }
-    }
-    out
-}
-
-/// The name of the typed speed, and of a typed feed, in the project file.
-const SPEED: &str = "spindle_rpm";
-
-fn key(what: &str) -> String {
-    what.replace(' ', "_")
 }
 
 /// The chip table of a tool that the feeds were not typed for. Each typed feed

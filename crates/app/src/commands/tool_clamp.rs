@@ -14,6 +14,15 @@ use camcraft_tools::cutting_rows;
 use crate::tools::Tool;
 use crate::units::{self, Unit};
 
+/// The feed that keeps the chip load of the `stated` pair (rpm, mm/min) at the
+/// lower speed `top`, in whole mm/min. The one place that lowers a feed with its
+/// speed: a shipped or a saved tool that is added, an edit of a tool
+/// (`ChangeTool::cap`), and the feeds that an operation takes
+/// (`operation::feed_hold`).
+pub(crate) fn held_feed(stated: (f64, f64), top: f64) -> f64 {
+    (stated.1 * top / stated.0).round()
+}
+
 /// `tool` at the spindle limit `hi`, with the line that says so, or `None`
 /// when the tool is inside the limit or the clamp cannot hold (a turning
 /// tool states its speed by cutting speed, no spindle for a torch or wire).
@@ -28,7 +37,7 @@ fn clamped_from(whose: &str, tool: &Tool, name: &str, model: &str, hi: f64, u: U
     if tool.turning.is_some() || !(rpm.is_finite() && top.is_finite() && top > 0.0 && rpm > top) {
         return None;
     }
-    let feed = (tool.feed * top / rpm).round();
+    let feed = held_feed((rpm, tool.feed), top);
     // A feed that is not finite, or that rounds to nothing, is no clamp: the tool stays as stated and the machine check holds the post.
     if !feed.is_finite() || (feed <= 0.0 && tool.feed > 0.0) {
         return None;

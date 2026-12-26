@@ -157,7 +157,12 @@ pub fn steps_mut(p: &mut OpParams) -> (Option<&mut f64>, Option<&mut f64>) {
         | OpParams::Pocket3D { stepdown, stepover, .. }
         | OpParams::MultiAxisRough { stepdown, stepover, .. } => (Some(stepdown), Some(stepover)),
         OpParams::Face { stepdown, stepover, .. } => (stepdown.as_mut(), Some(stepover)),
-        OpParams::Contour { stepdown, .. } => (Some(stepdown), None),
+        OpParams::RotaryOffset { stepdown, stepover, .. } => (Some(stepdown), Some(stepover)),
+        OpParams::Contour { stepdown, .. }
+        | OpParams::Trace { stepdown, .. }
+        | OpParams::Engrave { stepdown, .. }
+        | OpParams::VCarve { stepdown, .. }
+        | OpParams::Bore { stepdown, .. } => (Some(stepdown), None),
         _ => (None, None),
     }
 }

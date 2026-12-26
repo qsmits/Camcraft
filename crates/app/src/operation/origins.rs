@@ -269,9 +269,6 @@ fn slots(p: &mut OpParams) -> [Option<Slot<'_>>; NUMBERS.len()] {
         OpParams::Face { feed, plunge_feed, stepover, stepdown, .. } => [Some(Plain(feed)), Some(Plain(plunge_feed)), Some(Plain(stepover)), Some(Maybe(stepdown)), None, None, None],
         OpParams::Drill { feed, plunge_feed, peck, .. } => [Some(Plain(feed)), Some(Plain(plunge_feed)), None, None, None, None, Some(Plain(peck))],
         OpParams::Thread { feed, plunge_feed, .. } => [Some(Plain(feed)), Some(Plain(plunge_feed)), None, None, None, None, None],
-        OpParams::MultiAxisRough { feed, plunge_feed, stepover, stepdown, .. } => {
-            [Some(Plain(feed)), Some(Plain(plunge_feed)), Some(Plain(stepover)), Some(Plain(stepdown)), None, None, None]
-        }
         OpParams::Finish3D { pattern: crate::finishing3d::FinishPattern::Waterline, feed, plunge_feed, stepdown, .. } => {
             [Some(Plain(feed)), Some(Plain(plunge_feed)), None, Some(Maybe(stepdown)), None, None, None]
         }

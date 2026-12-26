@@ -40,6 +40,15 @@ touch itself but whose tool, material or machine the command changed
 - A machine that does not run an operation (a lathe under a pocket) moves no
   number of it: the post names the operation, and the first machine finds it as
   it was.
+- A tool that is edited is held to the speed of the machine (#6878). Its feed goes
+  down with it, in the tool and in each row that is held, by the function that a
+  tool from the catalog has (#6537, `held_feed`). The feed per tooth is at most the
+  one that the edit states, or the one of before where only a speed was typed. So
+  a typed speed over the machine does not lower a feed that the tool can take.
+- "Use suggestion" moves a speed that nobody typed: each other typed feed keeps
+  what it was typed for.
+- A step that a row gave goes with its tool and its material, also in a Face and a
+  Multi-Axis Rough.
 - When the speed is typed, a typed feed stays as it stands and is typed for that
   speed from then on.
 - On the tool that it was typed for, the typed number is the most that a feed
