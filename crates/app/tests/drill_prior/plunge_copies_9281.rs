@@ -54,14 +54,19 @@ fn put_in_folder(d: &mut Doc, members: &[&str], (dir, count, spacing): ([f64; 3]
     members.iter().for_each(|m| d.generate(m));
 }
 
+fn places_of(d: &Doc, op: &str) -> Option<Vec<u32>> {
+    folder_of_member(&d.world, op).map(|(_, f)| f.disabled_instances.clone())
+}
+
 /// What holds the post: the rapids of `op` that are named for the cutter, and for the shank or the holder.
 fn named(d: &Doc, op: &str) -> (usize, usize) {
+    println!("DBG {:?} {:?}", places_of(d, op), model::toolpath_of(&d.world, &model::find_by_name(&d.world, op).expect("op")).map(|t| (t.warnings, t.path.notes, t.path.moves.iter().take(5).map(|m| (m.kind, m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z)).collect::<Vec<_>>())));
     let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, op).expect("op")).expect("path");
     let cutter = tp.warnings.iter().filter(|w| matches!(w, Warning::RapidInStock { .. })).count();
     let stack = tp.warnings.iter().filter(|w| matches!(w, Warning::ShankHit { .. })).count();
     let posted = posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}"));
     assert_eq!(cutter + stack > 0, posted.is_err(), "{:?} {posted:?}", tp.warnings);
-    assert_eq!(cutter + stack > 0, tp.path.notes.iter().any(|n| n.starts_with("copy 2 of the pattern folder")), "{:?}", tp.path.notes);
+    assert_eq!(cutter + stack > 0, tp.path.notes.iter().any(|n| n.starts_with("copy 2 of the pattern folder")), "{:?} {:?}", tp.warnings, tp.path.notes);
     (cutter, stack)
 }
 
