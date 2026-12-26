@@ -1,0 +1,164 @@
+new|1366,768
+theme|light
+settle
+drop|testdata/models/Milling-test.step
+settle
+settle
+click|b:Browser: Machine
+settle
+click|b:Change...
+settle
+settle
+type|text:Search machines|1100
+settle
+click|label:Tormach PCNC 1100 (Series I)
+settle
+click|b:Use for Setup1
+settle
+try|b:Close#0
+settle
+click|b:Browser: Stock
+settle
+click|b:Use this stock
+settle
+click|b:Tools
+settle
+click|tab:Library
+settle
+type|text:Search tools|EM-1000
+settle
+click|label:EM-1000-4FL
+settle
+click|b:Add to document
+settle
+type|text:Search tools|EM-0600
+settle
+click|label:EM-0600-4FL
+settle
+click|b:Add to document
+settle
+type|text:Search tools|BN-0600
+settle
+click|label:BN-0600
+settle
+click|b:Add to document
+settle
+type|text:Search tools|DR-0600
+settle
+click|label:DR-0600
+settle
+click|b:Add to document
+settle
+click|b:Close#0
+settle
+click|b:Face
+settle
+unless|field:Feed|b:Tool group
+settle
+shot|face-tool-light
+type|field:Feed|900
+settle
+click|b:Apply#-1
+settle
+click|b:Passes
+settle
+shot|face-passes-light
+dump|face-passes-light
+click|b:Heights
+settle
+shot|face-heights-light
+dump|face-heights-light
+click|b:Generate#-1
+settle
+shot|face-gen-light
+facts|face-light
+click|b:Pocket
+settle
+unless|field:Feed|b:Tool group
+settle
+shot|pocket-tool-light
+type|field:Feed|800
+settle
+click|b:Apply#-1
+settle
+click|b:Passes
+settle
+shot|pocket-passes-light
+dump|pocket-passes-light
+click|b:Entry and exit
+settle
+shot|pocket-entry-light
+dump|pocket-entry-light
+click|b:Generate#-1
+settle
+shot|pocket-gen-light
+facts|pocket-light
+click|b:Contour
+settle
+unless|field:Feed|b:Tool group
+settle
+shot|contour-tool-light
+type|field:Feed|700
+settle
+click|b:Apply#-1
+settle
+click|b:Heights
+settle
+shot|contour-heights-light
+dump|contour-heights-light
+click|b:Entry and exit
+settle
+shot|contour-entry-light
+dump|contour-entry-light
+click|b:Generate#-1
+settle
+shot|contour-gen-light
+facts|contour-light
+click|b:Drill
+settle
+click|combo:Source
+settle
+click|b:~Milling-test
+settle
+try|b:Detect holes#-1
+settle
+unless|field:Feed|b:Tool group
+settle
+shot|drill-tool-light
+type|field:Feed|150
+settle
+click|b:Apply#-1
+settle
+click|b:Passes
+settle
+shot|drill-passes-light
+dump|drill-passes-light
+click|b:Heights
+settle
+shot|drill-heights-light
+dump|drill-heights-light
+click|b:Generate#-1
+settle
+shot|drill-gen-light
+facts|drill-light
+click|b:3D Finish
+settle
+unless|field:Feed|b:Tool group
+settle
+shot|finish-tool-light
+type|field:Feed|600
+settle
+click|b:Apply#-1
+settle
+click|b:Passes
+settle
+shot|finish-passes-light
+dump|finish-passes-light
+click|b:Accuracy and output
+settle
+shot|finish-accuracy-light
+dump|finish-accuracy-light
+click|b:Generate#-1
+settle
+shot|finish-gen-light
+facts|finish-light

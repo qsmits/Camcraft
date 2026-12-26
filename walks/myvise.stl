@@ -1,0 +1,254 @@
+solid myvise
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -60 -40
+   vertex -60 60 -40
+   vertex 60 60 -40
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -60 -40
+   vertex 60 60 -40
+   vertex 60 -60 -40
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -60 -7
+   vertex 60 -60 -7
+   vertex 60 60 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -60 -7
+   vertex 60 60 -7
+   vertex -60 60 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -60 -40
+   vertex 60 -60 -40
+   vertex 60 -60 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -60 -40
+   vertex 60 -60 -7
+   vertex -60 -60 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 60 -40
+   vertex -60 60 -7
+   vertex 60 60 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 60 -40
+   vertex 60 60 -7
+   vertex 60 60 -40
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -60 -40
+   vertex -60 -60 -7
+   vertex -60 60 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -60 -40
+   vertex -60 60 -7
+   vertex -60 60 -40
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 60 -60 -40
+   vertex 60 60 -40
+   vertex 60 60 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 60 -60 -40
+   vertex 60 60 -7
+   vertex 60 -60 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 21.72 -7
+   vertex -60 40 -7
+   vertex 60 40 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 21.72 -7
+   vertex 60 40 -7
+   vertex 60 21.72 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 21.72 5
+   vertex 60 21.72 5
+   vertex 60 40 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 21.72 5
+   vertex 60 40 5
+   vertex -60 40 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 21.72 -7
+   vertex 60 21.72 -7
+   vertex 60 21.72 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 21.72 -7
+   vertex 60 21.72 5
+   vertex -60 21.72 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 40 -7
+   vertex -60 40 5
+   vertex 60 40 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 40 -7
+   vertex 60 40 5
+   vertex 60 40 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 21.72 -7
+   vertex -60 21.72 5
+   vertex -60 40 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 21.72 -7
+   vertex -60 40 5
+   vertex -60 40 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 60 21.72 -7
+   vertex 60 40 -7
+   vertex 60 40 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 60 21.72 -7
+   vertex 60 40 5
+   vertex 60 21.72 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -50 -7
+   vertex -60 -32 -7
+   vertex 60 -32 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -50 -7
+   vertex 60 -32 -7
+   vertex 60 -50 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -50 5
+   vertex 60 -50 5
+   vertex 60 -32 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -50 5
+   vertex 60 -32 5
+   vertex -60 -32 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -50 -7
+   vertex 60 -50 -7
+   vertex 60 -50 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -50 -7
+   vertex 60 -50 5
+   vertex -60 -50 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -32 -7
+   vertex -60 -32 5
+   vertex 60 -32 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -32 -7
+   vertex 60 -32 5
+   vertex 60 -32 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -50 -7
+   vertex -60 -50 5
+   vertex -60 -32 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex -60 -50 -7
+   vertex -60 -32 5
+   vertex -60 -32 -7
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 60 -50 -7
+   vertex 60 -32 -7
+   vertex 60 -32 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 60 -50 -7
+   vertex 60 -32 5
+   vertex 60 -50 5
+  endloop
+ endfacet
+endsolid myvise

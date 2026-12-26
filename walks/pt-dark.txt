@@ -1,0 +1,118 @@
+new|1366,768
+theme|dark
+settle
+drop|testdata/models/Milling-test.step
+settle
+settle
+click|b:Browser: Machine
+settle
+click|b:Change...
+settle
+settle
+type|text:Search machines|1100
+settle
+click|label:Tormach PCNC 1100 (Series I)
+settle
+click|b:Use for Setup1
+settle
+try|b:Close#0
+settle
+click|b:Browser: Stock
+settle
+click|b:Use this stock
+settle
+click|b:Tools
+settle
+click|tab:Library
+settle
+type|text:Search tools|EM-1000
+settle
+click|label:EM-1000-4FL
+settle
+click|b:Add to document
+settle
+type|text:Search tools|EM-0600
+settle
+click|label:EM-0600-4FL
+settle
+click|b:Add to document
+settle
+type|text:Search tools|BN-0600
+settle
+click|label:BN-0600
+settle
+click|b:Add to document
+settle
+type|text:Search tools|DR-0600
+settle
+click|label:DR-0600
+settle
+click|b:Add to document
+settle
+click|b:Close#0
+settle
+click|b:Face
+settle
+unless|field:Feed|b:Tool group
+settle
+type|field:Feed|900
+settle
+click|b:Apply#-1
+settle
+click|b:Passes
+settle
+click|b:Heights
+settle
+click|b:Generate#-1
+settle
+facts|face-dark
+click|b:Pocket
+settle
+unless|field:Feed|b:Tool group
+settle
+type|field:Feed|800
+settle
+click|b:Apply#-1
+settle
+click|b:Passes
+settle
+click|b:Entry and exit
+settle
+click|b:Generate#-1
+settle
+facts|pocket-dark
+click|b:Contour
+settle
+unless|field:Feed|b:Tool group
+settle
+type|field:Feed|700
+settle
+click|b:Apply#-1
+settle
+click|b:Heights
+settle
+click|b:Entry and exit
+settle
+click|b:Generate#-1
+settle
+facts|contour-dark
+click|b:Drill
+settle
+click|combo:Source
+settle
+click|b:~Milling-test
+settle
+try|b:Detect holes#-1
+settle
+unless|field:Feed|b:Tool group
+settle
+type|field:Feed|150
+settle
+click|b:Apply#-1
+settle
+click|b:Passes
+settle
+click|check:Auto#-1
+settle
+shot|typed-dark
+dump|typed-dark

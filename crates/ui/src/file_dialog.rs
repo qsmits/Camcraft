@@ -20,6 +20,11 @@ use camcraft_app::clock::Instant;
 /// "commands" phase in the frame watch.
 static WAITED_US: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static ANSWER: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
 /// Run one modal dialog, adding its open time to [`WAITED_US`].
 fn timed<T>(open: impl FnOnce() -> T) -> T {
     let start = Instant::now();
@@ -81,18 +86,30 @@ impl FileDialog {
     /// Open one existing file; `None` when cancelled (or no dialog exists).
     #[must_use]
     pub fn pick_file(self) -> Option<PathBuf> {
+        #[cfg(test)]
+        if let Some(p) = ANSWER.with(|c| c.borrow_mut().take()) {
+            return Some(p);
+        }
         timed(|| imp::pick_file(self))
     }
 
     /// Choose a file to write; `None` when cancelled (or no dialog exists).
     #[must_use]
     pub fn save_file(self) -> Option<PathBuf> {
+        #[cfg(test)]
+        if let Some(p) = ANSWER.with(|c| c.borrow_mut().take()) {
+            return Some(p);
+        }
         timed(|| imp::save_file(self))
     }
 
     /// Choose a folder; `None` when cancelled (or no dialog exists).
     #[must_use]
     pub fn pick_folder(self) -> Option<PathBuf> {
+        #[cfg(test)]
+        if let Some(p) = ANSWER.with(|c| c.borrow_mut().take()) {
+            return Some(p);
+        }
         timed(|| imp::pick_folder(self))
     }
 }

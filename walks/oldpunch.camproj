@@ -1,0 +1,523 @@
+{
+  "version": 88,
+  "machine": {
+    "path": "built-in: AGIECUT Classic 2S (template)",
+    "machine": {
+      "model": "AGIECUT CLASSIC 2S",
+      "vendor": "Camcraft",
+      "spindle_min": null,
+      "spindle_max": null,
+      "axes": [
+        {
+          "name": "X",
+          "feed": null,
+          "rapid": 900.0,
+          "travel": null,
+          "stroke": 350.0
+        },
+        {
+          "name": "Y",
+          "feed": null,
+          "rapid": 900.0,
+          "travel": null,
+          "stroke": 250.0
+        },
+        {
+          "name": "Z",
+          "feed": null,
+          "rapid": 600.0,
+          "travel": null,
+          "stroke": 256.0
+        },
+        {
+          "name": "U",
+          "feed": null,
+          "rapid": 600.0,
+          "travel": [
+            -70.0,
+            70.0
+          ]
+        },
+        {
+          "name": "V",
+          "feed": null,
+          "rapid": 600.0,
+          "travel": [
+            -70.0,
+            70.0
+          ]
+        }
+      ],
+      "max_tool_length": null,
+      "max_tool_diameter": null,
+      "spindle_d": null,
+      "spindle_len": null,
+      "kind": "wire_edm",
+      "edm": {
+        "max_taper_deg": 30.0,
+        "wire_diameters": [
+          0.2,
+          0.25,
+          0.3,
+          0.33
+        ],
+        "awt": true,
+        "conditions": [
+          {
+            "id": "AGIE_QN2",
+            "gap": 0.005,
+            "wire_diameter": 0.25,
+            "role": "rough"
+          }
+        ]
+      }
+    }
+  },
+  "entities": [
+    {
+      "name": "EDM-W025",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "tool",
+      "tool": {
+        "kind": "wire",
+        "diameter": 0.25,
+        "corner_r": 0.0,
+        "tip_angle": 0.0,
+        "pitch": 0.0,
+        "nose_radius": 0.0,
+        "width": 0.0,
+        "flute_len": 100.0,
+        "shank_d": 0.25,
+        "shank_len": 20.0,
+        "holder_d": 0.0,
+        "holder_len": 0.0,
+        "material_group": "brass",
+        "rpm": 0.0,
+        "feed": 50.0,
+        "number": 1
+      }
+    },
+    {
+      "name": "G54",
+      "translation": [
+        0.0,
+        0.0,
+        20.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "wcs"
+    },
+    {
+      "name": "Punch1",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "kind": "operation",
+      "operation": {
+        "order": 0,
+        "tool": "EDM-W025",
+        "src": {
+          "entity": {
+            "name": "punch"
+          }
+        },
+        "params": {
+          "wire_contour": {
+            "top_z": {
+              "reference": "fixed",
+              "offset": 20.0
+            },
+            "bottom_z": {
+              "reference": "fixed",
+              "offset": 0.0
+            },
+            "condition": "AGIE_QN2",
+            "side": "punch",
+            "picks": {
+              "start": [
+                [
+                  -30.0,
+                  0.0
+                ]
+              ]
+            },
+            "capture": true
+          }
+        },
+        "stamp": 14750995131504536051,
+        "cache": {
+          "moves": [
+            {
+              "kind": "feed",
+              "from": [
+                -30.0,
+                0.0,
+                0.0
+              ],
+              "to": [
+                -20.13,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                -20.13,
+                0.0,
+                0.0
+              ],
+              "to": [
+                -20.13,
+                -10.13,
+                0.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                -20.13,
+                -10.13,
+                0.0
+              ],
+              "to": [
+                20.13,
+                -10.13,
+                0.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                20.13,
+                -10.13,
+                0.0
+              ],
+              "to": [
+                20.13,
+                10.13,
+                0.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                20.13,
+                10.13,
+                0.0
+              ],
+              "to": [
+                -20.13,
+                10.13,
+                0.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                -20.13,
+                10.13,
+                0.0
+              ],
+              "to": [
+                -20.13,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "kind": "feed",
+              "from": [
+                -20.13,
+                0.0,
+                0.0
+              ],
+              "to": [
+                -30.0,
+                0.0,
+                0.0
+              ]
+            }
+          ],
+          "warnings": [],
+          "notes": [
+            "wire EDM: punch side - the wire runs outside the profile at 0.1300 mm (wire radius 0.1250 + spark gap 0.0050, condition AGIE_QN2); kerf width 0.2600 mm",
+            "wire EDM: threaded at X-30.000 Y0.000; straight lead-in of 9.870 mm to the path's nearest point, the profile cut counter-clockwise, the lead-out back along the lead-in to the threading point",
+            "wire EDM: a vertical cut - the moves state no pose (XY only) and no feed (the control's generator sets the rate); not verified here (no wire sweep against the part yet)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Stock",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "rev": 1,
+      "kind": "stock",
+      "stock": {
+        "box": {
+          "dx": 80.0,
+          "dy": 60.0,
+          "dz": 20.0
+        }
+      }
+    },
+    {
+      "name": "punch",
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "facets": [
+        [
+          [
+            -20.0,
+            -10.0,
+            0.0
+          ],
+          [
+            20.0,
+            10.0,
+            0.0
+          ],
+          [
+            20.0,
+            -10.0,
+            0.0
+          ]
+        ],
+        [
+          [
+            -20.0,
+            -10.0,
+            0.0
+          ],
+          [
+            -20.0,
+            10.0,
+            0.0
+          ],
+          [
+            20.0,
+            10.0,
+            0.0
+          ]
+        ],
+        [
+          [
+            -20.0,
+            -10.0,
+            20.0
+          ],
+          [
+            20.0,
+            -10.0,
+            20.0
+          ],
+          [
+            20.0,
+            10.0,
+            20.0
+          ]
+        ],
+        [
+          [
+            -20.0,
+            -10.0,
+            20.0
+          ],
+          [
+            20.0,
+            10.0,
+            20.0
+          ],
+          [
+            -20.0,
+            10.0,
+            20.0
+          ]
+        ],
+        [
+          [
+            -20.0,
+            -10.0,
+            0.0
+          ],
+          [
+            20.0,
+            -10.0,
+            0.0
+          ],
+          [
+            20.0,
+            -10.0,
+            20.0
+          ]
+        ],
+        [
+          [
+            -20.0,
+            -10.0,
+            0.0
+          ],
+          [
+            20.0,
+            -10.0,
+            20.0
+          ],
+          [
+            -20.0,
+            -10.0,
+            20.0
+          ]
+        ],
+        [
+          [
+            20.0,
+            -10.0,
+            0.0
+          ],
+          [
+            20.0,
+            10.0,
+            0.0
+          ],
+          [
+            20.0,
+            10.0,
+            20.0
+          ]
+        ],
+        [
+          [
+            20.0,
+            -10.0,
+            0.0
+          ],
+          [
+            20.0,
+            10.0,
+            20.0
+          ],
+          [
+            20.0,
+            -10.0,
+            20.0
+          ]
+        ],
+        [
+          [
+            20.0,
+            10.0,
+            0.0
+          ],
+          [
+            -20.0,
+            10.0,
+            0.0
+          ],
+          [
+            -20.0,
+            10.0,
+            20.0
+          ]
+        ],
+        [
+          [
+            20.0,
+            10.0,
+            0.0
+          ],
+          [
+            -20.0,
+            10.0,
+            20.0
+          ],
+          [
+            20.0,
+            10.0,
+            20.0
+          ]
+        ],
+        [
+          [
+            -20.0,
+            10.0,
+            0.0
+          ],
+          [
+            -20.0,
+            -10.0,
+            0.0
+          ],
+          [
+            -20.0,
+            -10.0,
+            20.0
+          ]
+        ],
+        [
+          [
+            -20.0,
+            10.0,
+            0.0
+          ],
+          [
+            -20.0,
+            -10.0,
+            20.0
+          ],
+          [
+            -20.0,
+            10.0,
+            20.0
+          ]
+        ]
+      ],
+      "rev": 1,
+      "source": {
+        "path": "examples/agie/punch.obj",
+        "sha256": "06e1daa135f4516f3181455eca9717a87962b16f96a794f8a0ef689f1c25ee23"
+      }
+    }
+  ]
+}

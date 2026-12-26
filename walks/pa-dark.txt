@@ -1,0 +1,164 @@
+new|1366,768
+theme|dark
+settle
+drop|testdata/models/Milling-test.step
+settle
+settle
+click|b:Browser: Machine
+settle
+click|b:Change...
+settle
+settle
+type|text:Search machines|1100
+settle
+click|label:Tormach PCNC 1100 (Series I)
+settle
+click|b:Use for Setup1
+settle
+try|b:Close#0
+settle
+click|b:Browser: Stock
+settle
+click|b:Use this stock
+settle
+click|b:Tools
+settle
+click|tab:Library
+settle
+type|text:Search tools|EM-1000
+settle
+click|label:EM-1000-4FL
+settle
+click|b:Add to document
+settle
+type|text:Search tools|EM-0600
+settle
+click|label:EM-0600-4FL
+settle
+click|b:Add to document
+settle
+type|text:Search tools|BN-0600
+settle
+click|label:BN-0600
+settle
+click|b:Add to document
+settle
+type|text:Search tools|DR-0600
+settle
+click|label:DR-0600
+settle
+click|b:Add to document
+settle
+click|b:Close#0
+settle
+click|b:Face
+settle
+unless|field:Feed|b:Tool group
+settle
+shot|face-tool-dark
+type|field:Feed|900
+settle
+click|b:Apply#-1
+settle
+click|b:Passes
+settle
+shot|face-passes-dark
+dump|face-passes-dark
+click|b:Heights
+settle
+shot|face-heights-dark
+dump|face-heights-dark
+click|b:Generate#-1
+settle
+shot|face-gen-dark
+facts|face-dark
+click|b:Pocket
+settle
+unless|field:Feed|b:Tool group
+settle
+shot|pocket-tool-dark
+type|field:Feed|800
+settle
+click|b:Apply#-1
+settle
+click|b:Passes
+settle
+shot|pocket-passes-dark
+dump|pocket-passes-dark
+click|b:Entry and exit
+settle
+shot|pocket-entry-dark
+dump|pocket-entry-dark
+click|b:Generate#-1
+settle
+shot|pocket-gen-dark
+facts|pocket-dark
+click|b:Contour
+settle
+unless|field:Feed|b:Tool group
+settle
+shot|contour-tool-dark
+type|field:Feed|700
+settle
+click|b:Apply#-1
+settle
+click|b:Heights
+settle
+shot|contour-heights-dark
+dump|contour-heights-dark
+click|b:Entry and exit
+settle
+shot|contour-entry-dark
+dump|contour-entry-dark
+click|b:Generate#-1
+settle
+shot|contour-gen-dark
+facts|contour-dark
+click|b:Drill
+settle
+click|combo:Source
+settle
+click|b:~Milling-test
+settle
+try|b:Detect holes#-1
+settle
+unless|field:Feed|b:Tool group
+settle
+shot|drill-tool-dark
+type|field:Feed|150
+settle
+click|b:Apply#-1
+settle
+click|b:Passes
+settle
+shot|drill-passes-dark
+dump|drill-passes-dark
+click|b:Heights
+settle
+shot|drill-heights-dark
+dump|drill-heights-dark
+click|b:Generate#-1
+settle
+shot|drill-gen-dark
+facts|drill-dark
+click|b:3D Finish
+settle
+unless|field:Feed|b:Tool group
+settle
+shot|finish-tool-dark
+type|field:Feed|600
+settle
+click|b:Apply#-1
+settle
+click|b:Passes
+settle
+shot|finish-passes-dark
+dump|finish-passes-dark
+click|b:Accuracy and output
+settle
+shot|finish-accuracy-dark
+dump|finish-accuracy-dark
+click|b:Generate#-1
+settle
+shot|finish-gen-dark
+facts|finish-dark
