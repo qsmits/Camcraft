@@ -5,6 +5,8 @@
 // Each file declares the shared helpers that it uses, as it did when it was a binary of its own.
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../catalog_feeds.rs"]
+mod f0_catalog_feeds;
 #[path = "../c_axis_fixture.rs"]
 mod f0_c_axis_fixture;
 #[path = "../c_axis_live.rs"]

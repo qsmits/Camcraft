@@ -142,7 +142,7 @@ fn the_catalog_carries_the_metric_hole_drills_and_small_ball_tools() {
     assert_eq!((bn.flutes, bn.tool_material, bn.rpm, bn.feed), (Some(2), Some(ToolMaterial::Carbide), 15000.0, 750.0));
     let bb = tool("BB-0600-R1");
     assert_eq!((bb.kind, bb.diameter, bb.corner_r, bb.flute_len, bb.shank_d), (ToolKind::BullNose, 6.0, 1.0, 15.0, 8.0));
-    assert_eq!((bb.flutes, bb.tool_material, bb.rpm, bb.feed), (Some(2), Some(ToolMaterial::Carbide), 9500.0, 1500.0));
+    assert_eq!((bb.flutes, bb.tool_material, bb.rpm, bb.feed), (Some(2), Some(ToolMaterial::Carbide), 9500.0, 950.0));
     // (thread, tap drill, clearance drill), in mm.
     for (thread, tap, clear) in
         [("M3", 2.5, 3.4), ("M4", 3.3, 4.5), ("M5", 4.2, 5.5), ("M6", 5.0, 6.6), ("M8", 6.8, 9.0), ("M10", 8.5, 11.0), ("M12", 10.2, 13.5)]
@@ -383,5 +383,17 @@ fn dr_and_tap_rows_leave_a_normal_clamping_depth_in_the_holder() {
             clamped >= 18.0 && clamped >= 0.30 * oal,
             "{name}: outside={outside} of {oal} leaves only {clamped:.1} mm clamped"
         );
+    }
+}
+
+/// `SOURCES.md`: a milling cutter for metal states at most the top of our own
+/// chip table for aluminium, the material that its row names.
+#[test]
+fn each_catalog_mill_feeds_inside_our_own_chip_table() {
+    let mills = catalog().into_iter().filter(|(_, t)| t.material_group == "aluminum" && matches!(t.kind, ToolKind::EndMill | ToolKind::BallNose | ToolKind::BullNose | ToolKind::Taper));
+    for (name, t) in mills {
+        let top = crate::cutting::WorkMaterial::Aluminium6061.window(t.tool_material.expect("an edge material")).fz10.1 * crate::cutting::fz_scale(t.diameter);
+        let per_tooth = t.feed / (t.rpm * f64::from(t.flutes.expect("flutes")));
+        assert!(per_tooth <= top + 1e-9 && per_tooth > 0.5 * top, "{name}: {per_tooth:.4} mm per tooth, the table ends at {top:.4}");
     }
 }

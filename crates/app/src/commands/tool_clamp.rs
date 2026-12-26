@@ -85,8 +85,8 @@ mod tests {
     #[test]
     fn a_speed_above_the_limit_is_held_and_the_feed_keeps_the_chip_load() {
         let (t, said) = clamped(&em(), "T", "M", 9000.0).expect("above the limit");
-        assert_eq!((t.rpm, t.feed), (9000.0, 540.0), "{said}");
-        assert!(said.contains("15000 rpm held to the M's 9000") && said.contains("900 -> 540"), "{said}");
+        assert_eq!((t.rpm, t.feed), (9000.0, 450.0), "{said}");
+        assert!(said.contains("15000 rpm held to the M's 9000") && said.contains("750 -> 450"), "{said}");
         // A fractional limit is floored: never above what the machine states.
         assert_eq!(clamped(&em(), "T", "M", 9000.7).map(|c| c.0.rpm), Some(9000.0));
     }
@@ -102,7 +102,7 @@ mod tests {
         for hi in [0.0, -5.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.7] {
             assert!(clamped(&em(), "T", "M", hi).is_none(), "limit {hi}");
         }
-        // 5 rpm would round the 900 mm/min feed to 0.3: no clamp, the tool stays as stated.
+        // 5 rpm would round the 750 mm/min feed to 0.25: no clamp, the tool stays as stated.
         assert!(clamped(&em(), "T", "M", 5.0).is_none());
         let mut turning = em();
         turning.turning = Some(camcraft_tools::turning_data::TurningData { vc: 200.0, feed_per_rev: 0.1, max_rpm: None });
