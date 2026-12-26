@@ -10,6 +10,7 @@ mod entry;
 mod entry_feed;
 mod fixtures;
 pub mod frames;
+pub mod gauge;
 mod height;
 pub mod inputs;
 pub mod job;
@@ -96,7 +97,7 @@ pub fn read_inputs(a: &Args) -> Result<Inputs, String> {
     // #4784: the cutter radii of G41/G42 are the `--tools` radii under the stated `--comp` reading.
     let radii: Vec<(u32, f64)> = tools.iter().map(|(n, t)| (*n, 0.5 * t.diameter)).collect();
     let comp = a.comp.map(|reading| (reading, radii.as_slice()));
-    let program = program::read_with(&text, dialect, &a.wcs, a.start, &a.passive_m, a.indexed_a, comp).map_err(|e| {
+    let mut program = program::read_with(&text, dialect, &a.wcs, a.start, &a.passive_m, a.indexed_a, comp).map_err(|e| {
         // #5091: an A word refused for want of the flag names the flag; `--job` refuses that flag.
         let hint = if a.job.is_none() && a.indexed_a.is_none() && e.contains("rotary axis word 'A'") { " (state an indexed A axis with --indexed-a +X or -X)" } else { "" };
         // #4784: a compensated program with no stated reading names the flag.
@@ -116,6 +117,7 @@ pub fn read_inputs(a: &Args) -> Result<Inputs, String> {
             return Err(format!("{}: line {line}: the program uses T{n}, and {source} does not state it", a.program));
         }
     }
+    gauge::settle(&mut program, tools);
     Ok(Inputs { post, machine, dialect: dialect_name, program, job })
 }
 

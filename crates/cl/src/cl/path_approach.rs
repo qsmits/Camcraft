@@ -63,6 +63,14 @@ impl PathBuilder {
         PathBuilder { approach: true, ..Self::new(at) }
     }
 
+    /// State a move that ends where it starts, which [`push`](Self::push) drops (#9060): the
+    /// reader of a program knows that such a block moves the machine.
+    pub fn push_standing(&mut self, kind: MoveKind, feed: Option<f64>) {
+        self.open(kind);
+        self.moves.push(Move::new(kind, self.at, self.at, feed).attach_axis(self.axis));
+        self.at_pose = self.axis;
+    }
+
     /// The approach law of [`approached`](Self::approached), run before
     /// the first appended move of `kind`.
     pub(super) fn open(&mut self, kind: MoveKind) {
