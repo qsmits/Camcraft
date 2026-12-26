@@ -145,6 +145,7 @@ fn num_lens(ui: &mut Ui, u: Unit, v: &mut f64, prec: usize, suffix: &str, width:
     let layout = egui::Layout::centered_and_justified(ui.layout().main_dir())
         .with_main_align(egui::Align::Min)
         .with_cross_align(egui::Align::Min);
+    let layout = super::layout::number_layout(ui, layout);
     if u == Unit::Millimeters {
         // #4603: the SolidCraft kit's number field under CamCraft's
         // numeric commit policy (fields_numeric).

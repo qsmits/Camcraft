@@ -296,3 +296,69 @@ fn the_values_that_had_no_row_have_one() {
     let h = of(OpType::Slot, ToolKind::EndMill, SEC_HEIGHTS, |_| {});
     assert!(h.query_by_label_contains("Hop below clearance").is_some(), "Slot");
 }
+
+/// Every painted text of the last frame with its rect.
+fn texts(h: &H) -> Vec<(String, egui::Rect)> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+        match shape {
+            egui::Shape::Text(t) => out.push((t.galley.text().to_owned(), t.galley.rect.translate(t.pos.to_vec2()))),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    h.output().shapes.iter().for_each(|s| walk(&s.shape, &mut out));
+    out
+}
+
+/// The number, or the automatic value, stands half way up its field, and a
+/// number starts at the left of it. Gives what does not.
+fn uneven(h: &H, what: &str) -> (usize, Vec<String>) {
+    let (mut seen, mut bad) = (0, Vec::new());
+    let texts = texts(h);
+    let page = h.get_by_role_and_label(Role::Pane, "Properties").rect();
+    for (role, left) in [(Role::SpinButton, true), (Role::CheckBox, false)] {
+        for n in h.query_all_by_role(role) {
+            let field = n.rect();
+            let Some((text, at)) = texts.iter().find(|(t, r)| !t.is_empty() && page.contains(r.center()) && field.contains(r.center())) else { continue };
+            seen += 1;
+            let up = at.center().y - field.center().y;
+            if up.abs() > 1.0 {
+                bad.push(format!("{what}: '{text}' is {up:.1} px off the middle of {field:?}"));
+            }
+            if left && at.left() - field.left() > 12.0 {
+                bad.push(format!("{what}: '{text}' starts {:.1} px from the left", at.left() - field.left()));
+            }
+        }
+    }
+    (seen, bad)
+}
+
+#[test]
+fn a_number_stands_half_way_up_its_field_and_at_the_left() {
+    let pages = [
+        ("Contour, Tool", of(OpType::Contour, ToolKind::EndMill, SEC_FEEDS, |_| {})),
+        ("Contour, Heights", of(OpType::Contour, ToolKind::EndMill, SEC_HEIGHTS, |_| {})),
+        ("Drill, Passes", of(OpType::Drill, ToolKind::Drill, SEC_PASSES, |_| {})),
+        ("3D Finish, Passes", of(OpType::Finish3D, ToolKind::BallNose, SEC_PASSES, |_| {})),
+    ];
+    let mut bad = Vec::new();
+    for (what, h) in &pages {
+        let (seen, faults) = uneven(h, what);
+        assert!(seen >= 2, "{what}: {seen} fields read");
+        bad.extend(faults);
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+#[test]
+fn the_fields_of_the_cutting_data_end_with_the_others() {
+    let h = of(OpType::Contour, ToolKind::EndMill, SEC_FEEDS, |_| {});
+    let right = |label: &str| h.get_by_role_and_label(Role::SpinButton, label).rect().right();
+    let feed = right("Feed");
+    for label in ["Feed per tooth (fz)", "Plunge fz"] {
+        assert!((right(label) - feed).abs() < 2.0, "{label} ends at {}, Feed at {feed}", right(label));
+    }
+    let switch = h.get_by_role_and_label(Role::Button, "rpm").rect();
+    assert!(right("Spindle speed") <= switch.left() && (switch.right() - feed).abs() < 5.0, "the speed ends at {}, its switch is {switch:?}, Feed ends at {feed}", right("Spindle speed"));
+}

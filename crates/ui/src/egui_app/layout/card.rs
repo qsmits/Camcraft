@@ -5,7 +5,7 @@
 //! Provenance: our own layout rules over the SolidCraft kit's tokens and
 //! egui's documented ui stack; no vendor material.
 
-use egui::{UiBuilder, UiStackInfo, Ui};
+use egui::{Align, Layout, Ui, UiBuilder, UiStackInfo, Vec2};
 
 /// The label column, in points.
 const LABEL_W: f32 = 100.0;
@@ -50,6 +50,18 @@ pub(super) fn several<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 /// Whether a dropdown drawn now fills the field column.
 pub(super) fn fills(ui: &Ui) -> bool {
     in_card(ui) && !ui.stack().iter().any(|s| s.tags().contains(SEVERAL))
+}
+
+/// How a number stands in its field: at the left, half way up, in a card, also
+/// where the ui draws downward. Elsewhere it is `other`.
+pub fn number_layout(ui: &Ui, other: Layout) -> Layout {
+    if in_card(ui) { Layout::left_to_right(Align::Center).with_main_justify(true).with_cross_justify(true) } else { other }
+}
+
+/// The size of a number field that fills the rest of a card's row but for
+/// `after` points, which a control of the same row takes. `None` elsewhere.
+pub fn number_size(ui: &Ui, after: f32) -> Option<Vec2> {
+    in_card(ui).then(|| Vec2::new((ui.available_width() - after).max(super::kit_fill::FIELD_MIN_W), ui.spacing().interact_size.y))
 }
 
 /// The label column of a card's row `label`, where the row alone would take

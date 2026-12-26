@@ -96,7 +96,6 @@ pub(in crate::egui_app) fn take_text_commit(ui: &Ui) -> bool {
     ui.data_mut(|d| d.remove_temp::<bool>(text_commit_key()).unwrap_or(false))
 }
 
-/// Where a field keeps that its last text was no number.
 /// Whether a number that was typed goes in while `draw` draws its field, also
 /// when it is the number that stood there.
 pub(in crate::egui_app) fn typed_in(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> bool {
@@ -110,6 +109,7 @@ pub(in crate::egui_app) fn typed_in(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> 
     typed
 }
 
+/// Where a field keeps that its last text was no number.
 pub(super) fn refusal_key(id: Id) -> Id {
     id.with("numeric_refusal")
 }
@@ -265,7 +265,10 @@ fn draw<T: Numeric>(ui: &mut Ui, draft: &mut T, range: RangeInclusive<T>, field:
         crate::egui_app::layout::kit_number_field_preserving(ui, draft, range, field.speed, field.suffix)
     };
     match (field.size, styled) {
-        (Some(size), _) => ui.allocate_ui_with_layout(size, Layout::centered_and_justified(ui.layout().main_dir()), place).inner,
+        (Some(size), _) => {
+            let layout = crate::egui_app::layout::number_layout(ui, Layout::centered_and_justified(ui.layout().main_dir()));
+            ui.allocate_ui_with_layout(size, layout, place).inner
+        }
         (None, true) => ui.scope(place).inner,
         (None, false) => place(ui),
     }

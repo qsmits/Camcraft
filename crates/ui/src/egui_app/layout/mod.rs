@@ -19,7 +19,7 @@ mod form;
 mod auto_row;
 // The compact card of the operation pages.
 mod card;
-pub use card::{card, in_card};
+pub use card::{card, in_card, number_layout, number_size};
 pub use kit_row::end_rows;
 mod kit_row;
 // #5962 slice 2: the seam's fields fill a kit row's control column.

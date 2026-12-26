@@ -102,7 +102,12 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool, op: &
         let mut v = ui.data(|d| d.get_temp::<f64>(id)).unwrap_or(shown);
         // #5038: the seam's commit policy - typed text waits for Enter, Tab
         // or focus loss, and focus without typing writes nothing.
-        let field = super::fields::numeric::Field { suffix, max_decimals: Some(1), ..super::fields::numeric::Field::new(10.0) };
+        let unit = if as_vc { "surface" } else { "rpm" };
+        // In a card the field leaves the unit switch its room.
+        let switch = ui.painter().layout_no_wrap(unit.to_owned(), egui::TextStyle::Button.resolve(ui.style()), egui::Color32::WHITE).size().x;
+        let after = switch.ceil() + 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x;
+        let size = super::layout::number_size(ui, after);
+        let field = super::fields::numeric::Field { suffix, max_decimals: Some(1), size, ..super::fields::numeric::Field::new(10.0) };
         let resp = super::fields::numeric::add(ui, &mut v, 0.0..=200_000.0, field);
         let resp = super::layout::name_by_row(ui, resp);
         if resp.dragged() || resp.has_focus() {
@@ -121,8 +126,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool, op: &
             ui.data_mut(|d| d.remove::<f64>(id));
         }
         // Left to right (#5962): the field, then the unit toggle beside it.
-        let label = if as_vc { "surface" } else { "rpm" };
-        if ui.small_button(label).on_hover_text("show the speed as rpm or as surface (cutting) speed").clicked() {
+        if ui.small_button(unit).on_hover_text("show the speed as rpm or as surface (cutting) speed").clicked() {
             flip = true;
         }
     });
