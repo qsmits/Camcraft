@@ -30,9 +30,8 @@ use crate::units::{self, Unit};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FeedHold {
-    /// The largest and the smallest speed of the spindle.
+    /// The largest speed of the spindle.
     pub(super) spindle: Option<f64>,
-    pub(super) slowest: Option<f64>,
     plane: Option<f64>,
     driven: Option<f64>,
     down: Option<f64>,
@@ -44,7 +43,6 @@ impl FeedHold {
         let whole = |v: Option<f64>| v.filter(|v| v.is_finite() && *v >= 1.0).map(f64::floor);
         judged_machine(world, setup).0.map_or_else(Self::default, |m| Self {
             spindle: whole(m.spindle_max),
-            slowest: m.spindle_min.filter(|v| v.is_finite() && *v > 0.0).map(f64::ceil),
             plane: whole(m.feed_ceiling([1.0, 1.0, 0.0])),
             driven: whole(m.feed_ceiling([1.0, 1.0, 1.0])),
             down: whole(m.feed_ceiling([0.0, 0.0, 1.0])),

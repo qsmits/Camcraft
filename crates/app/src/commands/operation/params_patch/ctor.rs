@@ -16,6 +16,7 @@ use crate::commands::{CommandError, CreateOperation, EditOperationParams};
 use crate::model;
 use crate::operation::cut_feeds::{each_feed, feeds};
 use crate::operation::{OpParams, SrcRef, numbers, origins};
+use crate::operation::{OpParams, SrcRef, numbers, origins};
 
 /// Does the patch name an entry (#3863)?
 fn names_entry(patch: &Value) -> bool {
