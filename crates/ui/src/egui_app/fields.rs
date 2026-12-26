@@ -321,7 +321,8 @@ pub(super) fn combo_with_missing(ui: &mut Ui, id: &str, idx: &mut usize, names: 
         return super::layout::name_by_row(ui, r.response);
     }
     let mut pick = *idx;
-    let mut r = super::layout::kit_dropdown(ui, id, &mut pick, names, CTRL_W);
+    // In a card a dropdown fills the field column, as a field does.
+    let mut r = super::layout::dropdown(ui, CTRL_W, |ui, w| super::layout::kit_dropdown(ui, id, &mut pick, names, w));
     if pick != *idx && pick < names.len() {
         *idx = pick;
     }

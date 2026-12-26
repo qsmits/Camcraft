@@ -1,7 +1,7 @@
 //! The header of a fold group, on the operation page (#5502, its groups are
 //! in `table`) and on the Setup home - a rule above, the kit's disclosure
-//! chevron, the title in capitals, a warn glyph when the group has a
-//! problem, and the one-line summary at the right while it is folded.
+//! chevron, the title, a warn glyph when the group has a problem, and the
+//! one-line summary at the right, also while the group is open.
 //! The header is chrome (custom paint); the rows inside a group go
 //! through the form helpers.
 //!
@@ -10,6 +10,10 @@
 use egui::{Align2, FontId, Sense, Ui, Vec2};
 
 use super::super::theme::Tokens;
+
+/// The size of the title and of the summary, in points.
+const TITLE_PT: f32 = 13.0;
+const SUMMARY_PT: f32 = 11.5;
 
 /// What a group header shows besides its title and summary.
 pub(super) struct Marks<'a> {
@@ -32,8 +36,8 @@ pub(super) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Color32, title: 
     super::super::icons::ensure_kit_icons();
     let chevron = egui::pos2(rect.left() + 8.0, rect.center().y);
     solidcraft_ui_kit::disclosure(&painter, chevron, open, ink);
-    let font = FontId::proportional(pal.font_caption);
-    let title_rect = painter.text(egui::pos2(rect.left() + 18.0, rect.center().y), Align2::LEFT_CENTER, title.to_uppercase(), font.clone(), ink);
+    let font = solidcraft_ui_kit::type_face::semibold(TITLE_PT);
+    let title_rect = painter.text(egui::pos2(rect.left() + 18.0, rect.center().y), Align2::LEFT_CENTER, title, font.clone(), pal.text);
     let mut left = title_rect.right() + 6.0;
     if let Some(why) = marks.warn {
         let g = painter.text(egui::pos2(left, rect.center().y), Align2::LEFT_CENTER, "\u{26A0}", font.clone(), warn_ink);
@@ -50,9 +54,9 @@ pub(super) fn header(ui: &mut Ui, pal: &Tokens, warn_ink: egui::Color32, title: 
         solidcraft_ui_kit::attention_mark(&painter, target, None);
         left = dot.x + 10.0;
     }
-    if !open && !summary.is_empty() {
+    if !summary.is_empty() {
         let room = (rect.right() - 4.0 - left).max(0.0);
-        let mut job = egui::text::LayoutJob::single_section(summary.to_owned(), egui::TextFormat::simple(font, pal.text_dim));
+        let mut job = egui::text::LayoutJob::single_section(summary.to_owned(), egui::TextFormat::simple(FontId::proportional(SUMMARY_PT), pal.text_dim));
         job.wrap = egui::text::TextWrapping::truncate_at_width(room);
         let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
         let pos = egui::pos2(rect.right() - 4.0 - galley.size().x, rect.center().y - galley.size().y * 0.5);

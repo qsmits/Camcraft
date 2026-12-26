@@ -32,6 +32,7 @@ mod header;
 pub(crate) use header::CHOOSE;
 pub(super) mod keys;
 mod menu;
+mod page_fit;
 mod plan_b;
 mod summary;
 pub(crate) mod table;

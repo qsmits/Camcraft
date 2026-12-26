@@ -69,10 +69,8 @@ fn hole_break_through_default_controls_and_document_units() {
             } else {
                 derived
             };
-            assert!(
-                h.query_by_label(expected).is_some(),
-                "{kind} default {expected}"
-            );
+            let said = toggle.accesskit_node().description().unwrap_or_default().to_string();
+            assert_eq!(said, expected, "{kind} default");
             assert_eq!(allowance(&h.state().state.op_ui.params), None);
             toggle.click();
             h.run_steps(3);
