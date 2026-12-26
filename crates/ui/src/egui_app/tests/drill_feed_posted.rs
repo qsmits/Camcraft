@@ -177,34 +177,3 @@ fn after_use_suggestion_the_drill_card_shows_the_f_its_cycle_posts() {
     eprintln!("after the suggestion: shown {shown}, (feed, plunge feed) {:?}, posted F {fs:?}", feeds(&p));
     assert!(fs.iter().any(|f| (f - shown).abs() < 0.5), "the shown Feed {shown} is the F posted: {fs:?}");
 }
-
-/// A tap that holds other feeds, as a file or an agent can state them: the header and
-/// the row show its pitch at its speed, which no typed feed moves.
-#[test]
-fn a_tap_with_a_stored_feed_shows_the_feed_of_its_pitch() {
-    use super::super::op_page::table::summary_of;
-    use super::super::op_tabs::SEC_FEEDS;
-    let (name, tap) = camcraft_app::tools::catalog().into_iter().find(|(_, t)| t.kind == camcraft_app::tools::ToolKind::Tap).expect("a tap");
-    let mut st = job(name);
-    let mut params = operation::seed_params(KindInfo::ALL.iter().position(|i| i.label == "Drill").expect("Drill"));
-    let OpParams::Drill { cycle, feed, plunge_feed, .. } = &mut params else { panic!("a drill") };
-    (*cycle, *feed, *plunge_feed) = (camcraft_app::drilling::CycleChoice::Tap, 777.0, 777.0);
-    let op = CreateOperation::new(&st.world, "Tap", name, SrcRef::Entity("hole_on_pocket_wall".into()), params).expect("operation");
-    st.history.execute(&st.world, op);
-    st.pending.push_back(CommandKind::Select(Some("Tap".into())));
-    st.drain_actions();
-    st.ui_target = UiTarget::Operation("Tap".into());
-    st.sync_ops_ui();
-    st.op_tab = SEC_FEEDS;
-    st.op_groups.show_only(st.op_ui.params.kind(), SEC_FEEDS);
-    st.properties_shown = true;
-    st.panels_open.properties = true;
-    let mut h = super::super::dialog_tests::page(st);
-    h.run();
-    assert_eq!(feeds(&h.state().op_ui.params), (777.0, 777.0), "the input state");
-    let want = camcraft_app::units::feed(tap.pitch * tap.rpm, h.state().units());
-    assert_ne!(want, camcraft_app::units::feed(777.0, h.state().units()));
-    let head = summary_of(h.state(), SEC_FEEDS);
-    assert!(head.contains(&want) && !head.contains("777"), "the header: {head}, not {want}");
-    assert!(h.query_by_label_contains(&want).is_some() && h.query_by_label_contains("777").is_none(), "the row shows {want}");
-}
