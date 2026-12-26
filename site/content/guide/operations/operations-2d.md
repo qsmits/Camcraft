@@ -1468,7 +1468,14 @@ A pick on the stock, for example its top face, follows the same rule when the
 picked area covers the top face of such a part, also of a picked part beside
 the stock. The edges of the engraving, and
 the ground round raised letters, are carved. Set Bottom to the floor of the
-engraving, or to the ground: a deeper Bottom is refused.
+engraving, or to the ground: a deeper Bottom is refused. The V-bit must also
+follow the walls of the engraving. When a wall is flatter than the flank of the
+V-bit, or when a steep face stands in the picked recess, the V-Carve is refused
+and the message gives the depth of the cut. A V-bit with a wider angle can
+follow a flatter wall. Where two walls meet at a corner of the part that points
+into the engraving, they must be steeper than the flank. Set Top to the height
+of the part beside the picked outline: when the part is higher than Top there, the flank of the V-bit cuts it,
+and the V-Carve is refused.
 
 | Tab | Setting | Default |
 |---|---|---|
@@ -1494,7 +1501,9 @@ chamfer mill (V-bit)"; "the cone of ... has ... mm of flute, short of the
 ... mm maximum depth of this V-Carve"; "floor stepover ... mm leaves bands
 the tool cannot reach (at most ... mm for this carving: ...)"; "V-Carve needs Top of Part Z: set
 the height"; "this model has a flat floor ... mm under Top beside that
-outline"; "this model closes a hole of that outline under Top".
+outline"; "this model closes a hole of that outline under Top"; "the picked
+recess has a steep finished face that the V-bit cannot follow"; "this part
+stands over Top of Part Z beside the picked area".
 
 ## 2D Chamfer
 

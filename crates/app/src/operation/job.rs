@@ -377,7 +377,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
                             | OpParams::Chamfer2D { .. }
                     ) =>
             {
-                Some(selection_region(world, setup, items, params, &op.area))
+                Some(selection_region(world, setup, items, params, &op.area, &op.tool))
             }
             // A whole PART under the pocket family clears the stock around
             // it, never the part's own section (issue #12).

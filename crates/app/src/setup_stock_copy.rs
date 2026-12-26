@@ -161,7 +161,7 @@ fn same_block_before(world: &World, name: &str) -> Vec<String> {
 /// The setup whose block `name` stands on: `name`, or the setup where its
 /// carry starts. A carry that the simulation refuses is walked too, so an old
 /// copy behind it is still named.
-fn stands_on(world: &World, name: &str) -> String {
+pub(crate) fn stands_on(world: &World, name: &str) -> String {
     let mut at = name.to_owned();
     // Each step goes one setup back, so the count of setups is the limit.
     for _ in 0..setup::names(world).len() {
@@ -369,7 +369,7 @@ pub(crate) fn missing(points: &[Point3], shape: &StockShape, at: Location, copy:
     Ok(out)
 }
 
-fn length(v: f64) -> String {
+pub(crate) fn length(v: f64) -> String {
     let v = (v * 1e3).round() / 1e3;
     format!("{v} mm")
 }
