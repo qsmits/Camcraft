@@ -147,7 +147,7 @@ fn shown_feed_posts(kind: &str, tool: &str) -> Option<String> {
 
 #[test]
 fn the_feed_a_hole_page_shows_is_the_f_its_cycle_posts() {
-    let faults: Vec<String> = [("Drill", "DR-0600")].into_iter().filter_map(|(k, t)| shown_feed_posts(k, t)).collect();
+    let faults: Vec<String> = [("Drill", "DR-0600"), ("Bore", "EM-0400-2FL"), ("Thread", "TM-0600-P125")].into_iter().filter_map(|(k, t)| shown_feed_posts(k, t)).collect();
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
