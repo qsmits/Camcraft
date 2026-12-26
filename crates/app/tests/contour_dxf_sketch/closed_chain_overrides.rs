@@ -143,7 +143,7 @@ fn v2_refuses_the_overrides_of_a_dxf_sketch_by_name() {
             coolant: Default::default(),
             after: Default::default(),
             suppressed: false,
-            spindle_rpm: None,
+            spindle_rpm: None, origins: Default::default(),
         }
     };
     let row = ChainOverride { entity: "plate".into(), chain: ids.big_circle, side: Some(ChainSide::Outside), reverse: false };
