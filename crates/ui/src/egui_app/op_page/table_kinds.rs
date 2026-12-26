@@ -136,7 +136,7 @@ pub(super) static DRILL: &[Group] = &[
             on(Field::Coolant, "Coolant"),
             on(Field::Spindle, "Operation spindle speed"),
             param("feed", "Feed"),
-            param("plunge_feed", "Plunge feed"),
+            param("plunge_feed", "Feed"),
         ],
         summary: summary::drill_tool,
         rows: bodies::tool,

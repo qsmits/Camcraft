@@ -116,8 +116,12 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 deep_peck::rows(ui, u, kind, cycle, deep_peck);
             }
             if tab == SEC_FEEDS {
-                prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
-                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
+                // Each drill cycle feeds down at the plunge feed and none reads
+                // `feed` (`cutting_hole::hole_feed`): one row, the F that posts.
+                // A typed value goes to both, as the suggestion's does.
+                let was = *plunge_feed;
+                prop_row(ui, "Feed", |ui| num_feed(ui, u, plunge_feed));
+                if was.to_bits() != plunge_feed.to_bits() { *feed = *plunge_feed; }
             }
         }
         // The standalone boring ride (M2.4 C): the drill's hole-list
