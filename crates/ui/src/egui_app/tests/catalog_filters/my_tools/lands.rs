@@ -61,6 +61,9 @@ fn the_comparison_shows_what_lands_and_nothing_that_is_equal() {
         assert!(cells(&h, "Diameter").iter().any(|c| c == "Diameter"), "{said}: the diameters differ");
         let speeds: Vec<String> = cells(&h, "Speed and feed");
         assert!(speeds.is_empty(), "{said}: the speed that lands is the one of the document: {:?}", cells(&h, " mm/min"));
+        assert!(cells(&h, "judged no smaller").is_empty(), "{said}: nothing is another holder, so no line speaks of it");
+        let held = cells(&h, "chip load kept");
+        assert!(held.iter().any(|w| w.contains(if unit == Unit::Inches { "feed 35.43 -> 14.17 in/min" } else { "feed 900 -> 360 mm/min" })), "{said}: {held:?}");
         assert!(cells(&h, "different shape").is_empty(), "{said}: the two holders are one: {:?}", cells(&h, DEFAULT_HOLDER));
         let holders = cells(&h, "gauge ");
         assert_eq!(holders.len(), 2, "{said}: {holders:?}");
@@ -84,6 +87,7 @@ fn a_moved_holder_is_said_beside_the_one_that_lands() {
     let holders = cells(&h, "gauge ");
     assert_eq!(holders.len(), 2, "{holders:?} {}", status(&h));
     assert!(holders.iter().any(|w| w.contains("stick-out 33 mm")) && holders[0] != holders[1], "{holders:?}");
+    assert_eq!(cells(&h, "judged no smaller").len(), 1, "another holder: the line says which one lands");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

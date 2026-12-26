@@ -74,11 +74,10 @@ fn compare(state: &mut State, row: ToolRow, to: Option<ToolUse>) -> Result<Choic
     let u = state.units();
     // What the user compares is the tool as it would land, from the code that
     // lands it. One that cannot land is still shown, with the reason.
+    let mut said = Vec::new();
     let lands = match state.as_it_lands(copy.clone(), row.mine) {
-        Ok((lands, said)) => {
-            for line in said {
-                note.push_str(&format!(" {}.", line.trim_end_matches('.')));
-            }
+        Ok((lands, lines)) => {
+            said = lines;
             lands
         }
         Err(why) => {
@@ -101,6 +100,11 @@ fn compare(state: &mut State, row: ToolRow, to: Option<ToolUse>) -> Result<Choic
     let (left, mut right) = (holder(body.as_ref(), &here), holder(lands.body.as_ref(), &lands.tool));
     if left == right && body != lands.body {
         right.push_str(" (different shape or setting)");
+    }
+    // The default holder of the machine is a line only where it changes something.
+    let same_holder = left == right && lands.body.as_ref().is_some_and(|b| b.machine_default);
+    for line in said.iter().filter(|l| !(same_holder && l.starts_with("holder "))) {
+        note.push_str(&format!(" {}.", line.trim_end_matches('.')));
     }
     rows.push(Change { what: "Holder".into(), here: left, library: right });
     let cutter = tool_cutter::cutter_of(w, &e);
