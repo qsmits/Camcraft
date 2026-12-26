@@ -80,9 +80,10 @@ pub fn proposed_feed(tool: &Tool, material: Option<WorkMaterial>) -> Option<f64>
     row_in(tool, material).and_then(|r| usable(r.feed)).or_else(|| usable(tool.feed))
 }
 
-/// The plunge feed that belongs to the cutting feed `f`.
+/// The plunge feed that belongs to the cutting feed `f`, rounded as each feed that
+/// is made from another one.
 pub(crate) fn plunge_of(f: f64) -> f64 {
-    (f * PLUNGE_SHARE).round().max(1.0)
+    crate::commands::tool::clamp::whole_down(f * PLUNGE_SHARE)
 }
 
 /// The proposal of `tool` for the kind of `params`. Face is not proposed

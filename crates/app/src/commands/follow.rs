@@ -4,7 +4,10 @@
 //! "Use suggestion" on another operation, another machine, a new stock.
 //!
 //! The numbers that nobody typed follow (`operation::numbers`). A typed one
-//! stays: the post names it where it does not fit. The operation keeps what it
+//! stays: the post names it where it does not fit. But where the program lowers
+//! the speed that posts (a tool that is held to the machine, a suggestion), each
+//! typed feed goes down with it. Another machine alone lowers no speed that posts:
+//! the post names it, and the path stays fresh (#1241). The operation keeps what it
 //! was typed for, so that the next change of its tool or its material counts
 //! from that. An operation of a project of before has no marks: it stays.
 //!
@@ -98,8 +101,8 @@ fn stands(world: &World) -> BTreeMap<String, Stand> {
 }
 
 /// `now` with its numbers for what stands beside it now; `None` where nothing
-/// moves.
-fn followed(was: &Stand, now: &Stand) -> Option<Operation> {
+/// moves. `program`: the command lowered the speed by itself.
+fn followed(was: &Stand, now: &Stand, program: bool) -> Option<Operation> {
     let (from, to) = (was.cut(), now.cut());
     let (ran, runs) = (was.beside.runs(&was.op), now.beside.runs(&now.op));
     if ran == runs && Inputs::of(&was.op, &from) == Inputs::of(&now.op, &to) {
@@ -112,6 +115,9 @@ fn followed(was: &Stand, now: &Stand) -> Option<Operation> {
     // What the command itself changed, its own door has recorded.
     if was.op == now.op && ran {
         next.origins = numbers::remembered(&now.op, &from);
+        if runs && program {
+            numbers::at_speed(&mut next, &from, &to);
+        }
     }
     if next.params != now.op.params {
         next.stamp = None;
@@ -138,7 +144,7 @@ pub(super) fn apply(world: &World, command: impl Command + 'static) -> Box<dyn C
     let operations: Vec<_> = stands(world)
         .into_iter()
         .filter_map(|(name, now)| {
-            let next = followed(before.get(&name)?, &now)?;
+            let next = followed(before.get(&name)?, &now, command.lowers_speed(&name))?;
             Some((name, now.op, next))
         })
         .collect();
@@ -170,5 +176,9 @@ impl Command for WithFollowers {
 
     fn undo_refusal(&self) -> Option<&'static str> {
         self.command.undo_refusal()
+    }
+
+    fn lowers_speed(&self, operation: &str) -> bool {
+        self.command.lowers_speed(operation)
     }
 }

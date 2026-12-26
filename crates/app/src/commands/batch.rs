@@ -158,6 +158,10 @@ impl Command for BatchCommand {
         self.commands.iter().rev().find_map(|cmd| cmd.undo_refusal())
     }
 
+    fn lowers_speed(&self, operation: &str) -> bool {
+        self.commands.iter().any(|cmd| cmd.lowers_speed(operation))
+    }
+
     fn apply(&self, world: &World) {
         for cmd in &self.commands {
             cmd.apply(world);

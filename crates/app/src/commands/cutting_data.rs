@@ -131,6 +131,7 @@ pub struct ApplyCuttingData {
     edit: Option<EditOperationParams>,
     tool: Option<ChangeTool>,
     suggestion: Suggestion,
+    name: String,
 }
 
 /// `tool` with a row for the suggestion's material, where it has none (not a
@@ -210,12 +211,14 @@ impl ApplyCuttingData {
             (Some(p), Some(r)) => Some(EditOperationParams::with_params_and_spindle_rpm(world, name, p, r, false)?),
             (Some(p), None) => Some(EditOperationParams::new(world, name, p)?),
             (None, Some(r)) => Some(EditOperationParams::with_spindle_rpm(world, name, r)?),
+            // The other feeds can still have to go with the speed.
+            (None, None) if next != tool => Some(EditOperationParams::new(world, name, op.params.clone())?),
             (None, None) => None,
         };
         // Without a speed of its own the operation runs the tool's row: its
         // feeds are the tool's too, and follow another material.
         let was = Cut::of(world, op.setup.as_deref(), &op.tool, &tool);
-        let edit = edit.map(|e| if override_rpm { e } else { e.by_tool() }.recalling(&was));
+        let edit = edit.map(|e| if override_rpm { e } else { e.by_tool() }.recalling(&was, s.rpm)).filter(EditOperationParams::changes);
         // #7569: `judged`, not `new` - the suggestion reads the operation's
         // setup machine, and a hold here would read the active setup's
         // maximum. One machine judges the pair the suggestion states.
@@ -229,7 +232,7 @@ impl ApplyCuttingData {
                 u.feed_suffix()
             )));
         }
-        Ok(Self { edit, tool: change, suggestion: s })
+        Ok(Self { edit, tool: change, suggestion: s, name: name.to_owned() })
     }
 
     /// What was applied, for the status line.
@@ -240,6 +243,11 @@ impl ApplyCuttingData {
 }
 
 impl Command for ApplyCuttingData {
+    /// The suggestion on one operation moves the speed of the others on its tool.
+    fn lowers_speed(&self, operation: &str) -> bool {
+        operation != self.name
+    }
+
     fn apply(&self, world: &World) {
         if let Some(e) = &self.edit {
             e.apply(world);

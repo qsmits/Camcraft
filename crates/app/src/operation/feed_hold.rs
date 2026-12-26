@@ -69,7 +69,7 @@ impl FeedHold {
         let rows = held.cutting.iter_mut().filter(|r| !r.is_recipe()).map(|r| (&mut r.rpm, &mut r.feed));
         for (rpm, feed) in rows.chain([(&mut held.rpm, &mut held.feed)]) {
             let slower = crate::commands::tool::clamp::held_feed((*rpm, *feed), top);
-            if over(*rpm) && slower.is_finite() && slower >= 1.0 {
+            if over(*rpm) && slower.is_finite() && slower > 0.0 {
                 (*rpm, *feed) = (top, slower);
             }
         }
@@ -84,6 +84,17 @@ impl FeedHold {
             _ => self.plane,
         };
         (across, if is_tilted(p) { self.driven } else { self.down })
+    }
+
+    /// The largest feed of `p` by the name of its row.
+    pub(super) fn top_of(self, p: &OpParams, what: &str) -> Option<f64> {
+        let (across, down) = self.tops(p);
+        match what {
+            "plunge feed" | "entry plunge feed" => down,
+            // A ramp goes across and down.
+            "ramp entry feed" => across.into_iter().chain(down).reduce(f64::min),
+            _ => across,
+        }
     }
 
     /// Hold the cutting and the plunge feed to the axes that they drive.
@@ -101,7 +112,9 @@ impl FeedHold {
 
 /// What the machine held of the feeds that `tool` gives to `op`, while those
 /// numbers stand and nobody typed them: "tool feed 3000 mm/min held to the
-/// machine's 2000". `None` where nothing was held.
+/// machine's 2000"; and each typed feed that went down with the speed of its
+/// tool: "typed feed 600 -> 300 mm/min at 6000 rpm (chip load kept)". `None`
+/// where nothing was held.
 #[must_use]
 pub fn words(world: &World, op: &Operation, tool: &Tool) -> Option<String> {
     let setup = op.setup.as_deref();
@@ -138,6 +151,17 @@ pub fn words(world: &World, op: &Operation, tool: &Tool) -> Option<String> {
         }
         if differ(slower, held) {
             said.push(format!("{whose}{name} {} {unit} held to the machine's {}", f(slower), f(held)));
+        }
+    }
+    let rpm = cut.speed(op.spindle_rpm);
+    for (what, now) in super::cut_feeds::feeds(&op.params) {
+        if !numbers::is_given(op, what)
+            && let Some((typed, rpm)) = op.origins.stated(&numbers::key(what), now).zip(rpm)
+            && typed.tool == op.tool
+            && rpm < typed.rpm
+            && now < typed.value
+        {
+            said.push(format!("typed {what} {} -> {} {unit} at {rpm:.0} rpm (chip load kept)", f(typed.value), f(now)));
         }
     }
     (!said.is_empty()).then(|| said.join("; "))

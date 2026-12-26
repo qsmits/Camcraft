@@ -17,6 +17,8 @@
 //!   number) has no rating to judge against: the post names it in its
 //!   not-judged line ([`not_judged`], #2725), never a silent skip.
 //!
+//! The same clause names a feed under 1 mm/min that nobody typed ([`too_small`]).
+//!
 //! The rating stays the user's: raising the tool's feed (its maker allows
 //! more) or lowering the op's clears the refusal. Milling kinds are not
 //! judged here: their tool feed is a starting point that the stepover and
@@ -188,7 +190,30 @@ pub fn problems(world: &World) -> Vec<String> {
                 )
             })
         })
+        .chain(too_small(world, unit))
         .collect()
+}
+
+/// A post writes whole mm/min, so a feed under 1 becomes F0 or a higher feed. One
+/// that was made from the feed of a tool or from a typed one, for a much lower
+/// speed, is named here; one that the user typed is his.
+fn too_small(world: &World, unit: Unit) -> Vec<String> {
+    let u = per_minute(unit);
+    let mut said = Vec::new();
+    for (name, e) in crate::posting::program_ops(world).unwrap_or_default() {
+        let Some(op) = model::operation_of(world, &e).filter(|op| !op.origins.is_empty()) else { continue };
+        let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else { continue };
+        if !crate::posting::spins_spindle(tool.kind) || tool.turning.is_some() || crate::posting::feed_depends_on_spindle(&op.params, Some(tool.kind)) {
+            continue;
+        }
+        for (what, v) in super::cut_feeds::feeds(&op.params) {
+            let made = super::numbers::is_given(&op, what) || op.origins.stated(&super::numbers::key(what), v).is_some();
+            if made && v > 0.0 && v < 1.0 {
+                said.push(format!("{name}: {what} {} {u} is under the 1 mm/min that a program states - type a higher feed, or raise the spindle speed", units::len(v, unit, 2)));
+            }
+        }
+    }
+    said
 }
 
 /// The head of [`not_judged`]'s line.

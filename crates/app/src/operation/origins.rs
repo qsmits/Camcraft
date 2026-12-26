@@ -78,6 +78,9 @@ pub(crate) struct Stated {
     /// The number that the last change left. Another number stands there: the
     /// user typed since, and this record says nothing.
     pub stands: f64,
+    /// The speed that ran when that number was left (0: not stated).
+    #[serde(default)]
+    pub at: f64,
 }
 
 impl Stated {
@@ -221,6 +224,8 @@ impl NumberOrigins {
             self.set(*n, Origin::Typed);
             self.stated.remove(n.name());
         }
+        // A finish or a boundary feed has no mark, only what was typed.
+        self.stated.retain(|what, _| patch.get(what).is_none_or(serde_json::Value::is_null));
         named
     }
 }

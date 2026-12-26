@@ -79,15 +79,19 @@ pub fn remember(world: &World, op: &Operation) -> Operation {
 }
 
 impl EditOperationParams {
+    pub(in crate::commands) fn changes(&self) -> bool {
+        self.next != self.prev
+    }
+
     /// Does it change a number, and not only the record of what was typed?
     pub(in crate::commands) fn moves_a_number(&self) -> bool {
         self.next.params != self.prev.params || self.next.spindle_rpm != self.prev.spindle_rpm
     }
 
-    /// A suggestion moved the speed: each other typed feed keeps what it was
-    /// typed for.
-    pub(in crate::commands) fn recalling(mut self, cut: &Cut<'_>) -> Self {
-        numbers::recall(&mut self.next, &self.prev, cut);
+    /// A suggestion moved the speed to `rpm`: each other typed feed goes with it,
+    /// and keeps what it was typed for.
+    pub(in crate::commands) fn recalling(mut self, cut: &Cut<'_>, rpm: f64) -> Self {
+        numbers::recall(&mut self.next, &self.prev, cut, rpm);
         self
     }
 

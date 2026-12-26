@@ -21,11 +21,16 @@ plunge feed is typed, or it follows.
 6. Another setup with another material (a move or a paste) is a change of
    material. An edit of the tool, "Use suggestion" and another machine reach
    each operation that is made for them: what follows is calculated anew, a typed
-   number stays. The operation then reads out of date, and one undo takes all of
-   it back.
+   number stays, but for rule 8. The operation then reads out of date, and one
+   undo takes all of it back.
 7. A number without a mark, in a project of before, counts as typed. It moves
    only when the user changes that operation itself (its tool, its material, its
    setup), never because of an edit beside it. Nothing runs when a file opens.
+8. Where the program lowers the speed that posts (a tool that is held to the maximum
+   of the machine, "Use suggestion"), every feed goes down with it, typed or not, and a line
+   names it. Where a person types a speed, a feed that nobody typed follows and a
+   typed one stays. A typed feed is never raised above the last number typed, and a
+   rounding never raises a feed per tooth.
 
 **Where:** `app/src/operation/numbers.rs`. A new operation, another tool,
 another material, another setup, a paste, a typed speed and the operation page
@@ -34,19 +39,31 @@ touch itself but whose tool, material or machine the command changed
 (`app/src/commands/follow.rs`): thus a new command cannot go round the rule.
 
 **Taken unattended, inside those rules:**
-- A typed number lands as it is typed, also over a limit, and it stays under an
-  edit of the tool and another machine: the post names it, as before. The next
-  change of the tool or the material holds it.
+- A typed number lands as it is typed, also over a limit of an axis, and it stays
+  there under another machine: the post names it, as before. The next change of the
+  tool or the material holds it.
+- Another machine alone lowers no speed that posts: the tool still states S12000,
+  the path stays fresh (#1241) and the post names the speed. So a typed feed stays
+  there. It goes down when the hold of the tool lowers the speed that posts.
+- When the program raises the speed again, a typed feed goes up with it, at most to
+  the typed number.
+- A feed that is made from another one is a whole number of mm/min, rounded down.
+  Under 1 mm/min nothing is made up: the edit of the tool is refused, and the post
+  names an operation that comes there in another way (a post writes whole mm/min).
+- A new typed value ends the record of the old one, also for the finish, boundary,
+  ramp and entry plunge feeds, which have no mark.
 - A machine that does not run an operation (a lathe under a pocket) moves no
   number of it: the post names the operation, and the first machine finds it as
   it was.
 - A tool that is edited is held to the speed of the machine (#6878). Its feed goes
   down with it, in the tool and in each row that is held, by the function that a
-  tool from the catalog has (#6537, `held_feed`). The feed per tooth is at most the
-  one that the edit states, or the one of before where only a speed was typed. So
-  a typed speed over the machine does not lower a feed that the tool can take.
-- "Use suggestion" moves a speed that nobody typed: each other typed feed keeps
-  what it was typed for.
+  tool from the catalog has (#6537, `held_feed`). A feed that is typed counts with the
+  speed beside it, one that the edit leaves alone with the speed of before. So a
+  typed speed over the machine does not lower a feed that the tool can take, and
+  does not raise the feed per tooth. A tool that is added is held with the row of
+  the material that is in force.
+- "Use suggestion" states the main feed. Each other typed feed goes with the speed
+  and keeps what it was typed for.
 - A step that a row gave goes with its tool and its material, also in a Face and a
   Multi-Axis Rough.
 - When the speed is typed, a typed feed stays as it stands and is typed for that

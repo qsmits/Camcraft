@@ -13,7 +13,9 @@
 //!   tool. So the first tool gives the typed number again.
 //! - A change beside the operation (an edit of its tool, another machine) moves
 //!   the numbers that nobody typed. A typed one stays, and what it was typed for
-//!   is kept ([`remembered`]) for the next change.
+//!   is kept ([`remembered`]) for the next change. Where the program lowers the
+//!   speed, a typed feed goes down with it ([`at_speed`]).
+//! - A feed that is made from another one is rounded down (`whole_down`).
 //! - Each feed is held to the machine: across to X and Y, down to Z.
 //! - A Drill and a Thread never get more than their tool states: the post
 //!   refuses more (`feed_rating`).
@@ -25,12 +27,14 @@ use flecs_ecs::prelude::World;
 use super::OpParams;
 use super::cut_feeds::{each_feed, feeds, main_feed};
 use super::feed_hold::FeedHold;
-use super::number_records::{SPEED, key, record, typed_for};
-pub(crate) use super::number_records::{recall, remembered};
+pub(crate) use super::number_records::key;
+use super::number_records::{SPEED, end_records, record, typed_for};
+pub(crate) use super::number_records::{at_speed, is_given, recall, remembered};
 use super::origins::{self, Number, NumberOrigins, Origin, Stated, Value};
 use crate::machining2d::Lead;
 use crate::schema::Operation;
 use crate::tools::{Tool, WorkMaterial};
+use crate::commands::tool::clamp::whole_down;
 use crate::{chip_pair, cutting, cutting_rows, posting};
 
 /// What the numbers of an operation are made for.
@@ -47,10 +51,6 @@ pub(crate) struct Cut<'a> {
 
 pub(crate) fn usable(v: f64) -> Option<f64> {
     (v.is_finite() && v > 0.0).then_some(v)
-}
-
-fn whole(v: f64) -> f64 {
-    v.round().max(1.0)
 }
 
 /// A kind whose feed is the one that its tool states (#2598).
@@ -122,7 +122,7 @@ pub(crate) fn own(params: &OpParams, speed: Option<f64>, cut: &Cut<'_>) -> OpPar
             // The share of the feed before it is a whole number: one rounding.
             let its = if n == Number::Plunge && !is_rated(&q) { feed.map(|f| f * super::tool_seed::PLUNGE_SHARE) } else { origins::number(&q, n) };
             if let Some(v) = its {
-                let v = rated(whole(v * k), &q, cut);
+                let v = rated(whole_down(v * k), &q, cut);
                 origins::set(&mut q, n, v);
             }
         }
@@ -161,6 +161,7 @@ pub(crate) fn after_edit(world: &World, before: &Operation, mut next: Operation)
     if before.spindle_rpm != next.spindle_rpm {
         next.origins.forget();
     }
+    end_records(&mut next);
     let Some(tool) = crate::model::find_by_name(world, &next.tool).and_then(|e| crate::model::tool_of(world, &e)) else { return next };
     let cut = Cut::of(world, next.setup.as_deref(), &next.tool, &tool);
     if Inputs::of(before, &cut) != Inputs::of(&next, &cut) {
@@ -264,7 +265,7 @@ pub(crate) fn after_change(op: &Operation, from: Option<&Cut<'_>>, to: &Cut<'_>)
     let moves = spins && !was.is_empty();
     let stated = |what: &str, value: f64| op.origins.stated(what, value).cloned().or_else(|| typed_for(op, from?, value));
     if let Some((typed, d)) = op.spindle_rpm.filter(|_| moves && !synced).and_then(|s| stated(SPEED, s)).zip(usable(to.tool.diameter)) {
-        let wanted = if origins::close(typed.diameter, d) { typed.value } else { whole(typed.value * typed.diameter / d) };
+        let wanted = if origins::close(typed.diameter, d) { typed.value } else { (typed.value * typed.diameter / d).round().max(1.0) };
         let low = to.hold.slowest.map_or(wanted, |lo| wanted.max(lo));
         let now = to.hold.spindle.map_or(low, |hi| low.min(hi));
         out.spindle_rpm = Some(now);
@@ -276,13 +277,7 @@ pub(crate) fn after_change(op: &Operation, from: Option<&Cut<'_>>, to: &Cut<'_>)
     let Some(speed) = to.speed(out.spindle_rpm).filter(|_| moves) else { return out };
     let own_feeds = feeds(&own(&op.params, out.spindle_rpm, to));
     let its = |what: &str| own_feeds.iter().find(|(w, _)| *w == what).map(|(_, v)| *v);
-    let mark = |what: &str| match what {
-        "feed" => op.origins.of(Number::Feed),
-        "plunge feed" => op.origins.of(Number::Plunge),
-        _ => Origin::Typed,
-    };
-    let (across, down) = to.hold.tops(&op.params);
-    for (what, value) in was.iter().copied().filter(|(what, _)| mark(what) != Origin::Given) {
+    for (what, value) in was.iter().copied().filter(|(what, _)| !is_given(op, what)) {
         let Some(typed) = stated(&key(what), value) else { continue };
         if synced {
             // A tapping cycle does not run it: it waits for the next tool.
@@ -291,17 +286,12 @@ pub(crate) fn after_change(op: &Operation, from: Option<&Cut<'_>>, to: &Cut<'_>)
         }
         let edges = edges(&op.params, typed.flutes, to.tool.flutes);
         let k = (edges.0 * speed) / (edges.1 * typed.rpm);
-        let wanted = if (k - 1.0).abs() < 1e-9 { typed.value } else { whole(typed.value * k) };
+        let wanted = if (k - 1.0).abs() < 1e-9 { typed.value } else { whole_down(typed.value * k) };
         let other = typed.tool != to.name;
         let its = its(what).filter(|_| other && to.states_a_feed(&op.params));
         let mut now = wanted;
         let mut limit = None;
-        let axis = match what {
-            "plunge feed" | "entry plunge feed" => down,
-            // A ramp goes across and down.
-            "ramp entry feed" => across.into_iter().chain(down).reduce(f64::min),
-            _ => across,
-        };
+        let axis = to.hold.top_of(&op.params, what);
         let tops = [
             (Limit::Typed, Some(its.map_or(typed.value, |v| v.max(typed.value)))),
             (Limit::Rating, to.rated().filter(|_| is_rated(&op.params))),
