@@ -20,6 +20,8 @@
 //! - **The shank and the holder** may touch no column that stands.
 //! - **A setup that takes what a clipped setup leaves** is judged too, against
 //!   the block that its stock begins on ([`super::standing_way`]).
+//! - **A block that the program only probes** stands uncut (#9220). A path is
+//!   judged against it and against the stock of the program sim, each by itself.
 //! - **Each copy of a pattern folder** is judged and cut at its place, in the
 //!   order that the post writes, with the rapids that link the copies of one
 //!   section. A copy that is switched off is neither (#9210).
@@ -40,7 +42,7 @@ use crate::cl::transform::copies;
 use crate::cl::{Move, MoveKind, Toolpath};
 use crate::model;
 use crate::posting::pattern::{copy_name, placed_sections};
-use super::standing_way::{own_block, uncut_where_unread};
+use super::standing_way::{own_block, stocks};
 use crate::stock_sim::{Backend, Cut, Planned, Rim, RimPass, RimTool, cut_of, plan_ops};
 use camcraft_tools::holder_profile::HolderBand;
 
@@ -80,38 +82,33 @@ fn of_setup(world: &World, before: &[(String, Entity)], ops: &[(String, Entity)]
         return;
     }
     let Some((first, _)) = ops.first() else { return };
-    let standing = match crate::rest::standing_stock(world, first, setup) {
-        Ok(None) => return,
-        Ok(Some(grid)) => grid,
-        // The sim refuses the clip (a block from a model) or a cut before it.
-        // What it cannot cut stands: more stock, never less.
-        Err(why) => match uncut_where_unread(world, before, setup) {
-            Ok(None) => return,
-            Ok(Some(grid)) => grid,
-            Err(also) => {
-                out.push(format!("operation {first}: the stock that the setup before leaves beside this setup's own stock cannot be read ({why}; {also}) - {WAY_OUT}"));
-                return;
-            }
-        },
+    let standing = match stocks(world, first, before, setup) {
+        Ok(standing) => standing,
+        Err(why) => {
+            out.push(format!("operation {first}: the stock that the setup before leaves beside this setup's own stock cannot be read ({why}) - {WAY_OUT}"));
+            return;
+        }
     };
     let radius = ops.iter().filter_map(|(_, e)| tool_radius(world, e)).fold(f64::INFINITY, f64::min);
-    let rim = own_block(world, before, setup, &standing, radius).and_then(|(own, top)| Rim::new(&standing, own, top, radius).map_err(|e| e.to_string()));
-    let mut rim = match rim {
-        Ok(Some(rim)) => rim,
-        Ok(None) => return,
+    let rim = |stock| own_block(world, before, setup, stock, radius).and_then(|(own, top)| Rim::new(stock, own, top, radius).map_err(|e| e.to_string()));
+    let mut rims: Vec<Rim> = match standing.iter().filter_map(|stock| rim(stock).transpose()).collect() {
+        Ok(rims) => rims,
         Err(why) => {
             out.push(format!("operation {first}: the stock beside this setup's own stock cannot be judged ({why}) - {WAY_OUT}"));
             return;
         }
     };
+    if rims.is_empty() {
+        return;
+    }
     for (name, e, shifts) in placed_sections(world, ops) {
-        of_section(world, (&name, &e), &shifts, setup, &mut rim, out);
+        of_section(world, (&name, &e), &shifts, setup, &mut rims, out);
     }
 }
 
 /// One posted section: the operation at each of its places, and the rapids from
 /// one place to the next.
-fn of_section(world: &World, (name, e): (&str, &Entity), shifts: &[[f64; 3]], setup: Option<&str>, rim: &mut Rim, out: &mut Vec<String>) {
+fn of_section(world: &World, (name, e): (&str, &Entity), shifts: &[[f64; 3]], setup: Option<&str>, rims: &mut [Rim], out: &mut Vec<String>) {
     let (Some(op), Some(cache)) = (model::operation_of(world, e), model::toolpath_of(world, e)) else { return };
     // The plane of the post's own links. Where it cannot be read the post is refused.
     let plane = super::resolve_params(world, setup, Some(&op.src), &op.params).map_or(0.0, |hs| hs.clearance);
@@ -132,7 +129,9 @@ fn of_section(world: &World, (name, e): (&str, &Entity), shifts: &[[f64; 3]], se
         let joined = before.and_then(|b| copies(&cache.path, &[b, *shift], plane).ok()).map_or_else(Vec::new, |p| p.moves);
         let n = path.moves.len();
         let links = joined.get(n..joined.len().saturating_sub(n)).unwrap_or_default();
-        if let Some(why) = of_operation(world, (name, e), (links, path), setup, rim) {
+        // Each stock loses the cut of the operation, also after a refusal.
+        let found: Vec<String> = rims.iter_mut().filter_map(|rim| of_operation(world, (name, e), (links, path), setup, rim)).collect();
+        if let Some(why) = found.first() {
             out.push(format!("operation {}: {why} - {WAY_OUT}", at()));
         }
         before = Some(*shift);

@@ -89,6 +89,8 @@ mod rotary_flow_exit;
 mod contour_dive_stock;
 #[path = "operations/contour_helix_floor.rs"]
 mod contour_helix_floor;
+#[path = "operations/circular_vault_helix.rs"]
+mod circular_vault_helix;
 #[path = "operations/contour_dive_carried.rs"]
 mod contour_dive_carried;
 #[path = "operations/carried_stock_depths.rs"]

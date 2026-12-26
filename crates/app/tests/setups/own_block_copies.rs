@@ -34,7 +34,7 @@ fn low(x: f64) -> OpParams {
 
 /// The same slot with a clearance over all the stock: only what the tool meets
 /// on its way down, or in the cut, can hold it.
-fn high(x: f64) -> OpParams {
+pub(super) fn high(x: f64) -> OpParams {
     slot(x, 65.0, 15.0)
 }
 

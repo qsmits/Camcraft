@@ -38,6 +38,8 @@ pub struct PlaySeed {
     /// The 1-based NC line of each played move, in playing order (the
     /// moves of all ops, one after the other, as `PlayIndex` counts them).
     pub lines: Vec<usize>,
+    /// The whole length of the tool of each played move, mm, where it is stated (#9060).
+    pub lengths: Vec<Option<f64>>,
     /// The A index (degrees, as the program states it) that each played
     /// move is cut at; 0 for a move that is not turned.
     pub index_a: Vec<f64>,
@@ -106,7 +108,7 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         ));
     }
     let base = program.sections.first().map(|s| (s.offset, s.origin));
-    let (mut ops, mut lines, mut index_a) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut ops, mut lines, mut lengths, mut index_a) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for s in &program.sections {
         let Some((first, last)) = span(&s.lines, &s.skip) else { continue };
         let Some(d) = base.and_then(|b| shift(b, (s.offset, s.origin))) else {
@@ -143,6 +145,7 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
             undercut: None,
         });
         lines.extend_from_slice(&s.lines);
+        lengths.extend(s.moves.iter().map(|_| s.length));
         index_a.extend(std::iter::repeat_n(s.index_a.unwrap_or(0.0), s.lines.len()));
     }
     if ops.is_empty() {
@@ -161,5 +164,5 @@ pub fn seed(a: &Args) -> Result<PlaySeed, String> {
         clock: monotonic,
     };
     let machine = Rig::new(machine.as_ref(), program.sections.first().and_then(|s| s.origin));
-    Ok(PlaySeed { inputs, lines, index_a, machine })
+    Ok(PlaySeed { inputs, lines, lengths, index_a, machine })
 }

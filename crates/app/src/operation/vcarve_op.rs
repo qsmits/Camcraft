@@ -18,6 +18,8 @@ use super::ResolvedHeights;
 
 #[path = "vcarve_stock.rs"]
 pub(super) mod stock;
+#[path = "vcarve_winding.rs"]
+mod winding;
 
 /// The kind's name in its refusals.
 pub const LABEL: &str = "V-Carve";
@@ -46,7 +48,8 @@ pub(super) fn seed_vcarve(c: &Carried) -> OpParams {
 
 /// The outline of a whole source at the section height `z` (#9097). The
 /// carve is inside it, so a part with an engraving in it is refused by
-/// name, never carved on its land.
+/// name, never carved on its land. That a body tells its outside (#9200) is
+/// judged before, in `stock::check`: it reads Bottom from the document.
 ///
 /// # Errors
 /// The section's own refusals, and a source that is not a carving shape.

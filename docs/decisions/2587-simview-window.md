@@ -133,7 +133,8 @@ and pinhole projection) over the sim crate's playback and preview.
   cannot use two models. When there is none, the pane gives the words of
   the check's NOT JUDGED line.
 - **The pose.** The tool tip at the playhead (in the stock's frame, the
-  first section's work offset) plus the `--wcs` origin of that offset is
+  first section's work offset) plus the tool length (#9060) plus the `--wcs`
+  origin of that offset is
   the machine position, as the check poses it. With no `--wcs` for the
   stock's offset, the machine is not drawn and the pane says why: no
   origin is guessed.

@@ -53,6 +53,7 @@ impl<'a> Interpreter<'a> {
         let wcs_table = crate::offset_data::wcs_table(&options.references);
         let mut current = SectionBuilder::new(0, pos, &modal);
         current.work_origin = wcs_table.known(modal.work_offset);
+        current.keep_nose_moves = options.keep_nose_moves;
         Self {
             options,
             max_moves,

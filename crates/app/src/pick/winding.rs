@@ -24,8 +24,10 @@ use std::sync::Arc;
 
 use crate::geometry::{Point3, Triangle, shared_edge};
 
+mod heal;
 mod weld;
-use weld::{Welder, root, union};
+pub use heal::{Healed, healed};
+use weld::{WELD_TOL_MM, Welder, root, union};
 
 /// A closed body whose |volume| is at most this fraction of its bounding
 /// box's volume (diagonal cubed) has no outside worth trusting.
@@ -231,7 +233,7 @@ fn touching_solids(
 /// each body's edge topology, then its signed volume.
 fn classify(tris: &[Triangle]) -> Winding {
     let n = tris.len().min(u32::MAX as usize);
-    let mut welder = Welder::default();
+    let mut welder = Welder::with(WELD_TOL_MM);
     let mut keys: Vec<Option<[u32; 3]>> = Vec::with_capacity(n);
     for t in tris.iter().take(n) {
         let k = welder.corners(t);

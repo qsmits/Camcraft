@@ -17,6 +17,8 @@ use super::*;
 
 #[path = "stated_carried.rs"]
 mod stated_carried;
+#[path = "stated_mesh.rs"]
+mod stated_mesh;
 
 const DRILL: &str = "DR-0600";
 

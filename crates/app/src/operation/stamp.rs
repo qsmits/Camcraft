@@ -274,6 +274,7 @@ fn stamp_full(
     super::stamp_8134::write(world, tool_name, params, &mut h); // #8134: a V-Carve floor stepover that leaves ribs
     super::stamp_9097::write(src, params, &mut h); // #9097: a V-Carve of a whole model - an engraved part is refused
     super::vcarve_op::stock::stamp(world, setup, src, params, &mut h); // #9170: a V-Carve of the stock reads the parts
+    super::stamp_9200::write(world, setup, src, params, &mut h); // #9200: a V-Carve source must tell its outside
     super::stamp_8135::write(world, tool_name, params, &mut h); // #8135: a Slot Undercut stepover that leaves strips
     super::stamp_8271::write(world, tool_name, params, &mut h); // #8271: a Face whose flat is narrower than its tool states what stays
     super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
@@ -291,6 +292,7 @@ fn stamp_full(
     super::stamp_8870::write(params, &mut h); // #8870: the link of that helix to the lead-in
     super::stamp_9163::write(params, &mut h); // #9163: a Contour's second helix over the floor of the first
     super::stamp_9213::write(params, &mut h); // #9213: that helix from a start off the lattice
+    super::stamp_9231::write(params, &mut h); // #9231: a Circular vault's helix about a center off the lattice
     super::stamp_9122::write(params, &mut h); // #9122: a Thread with no turn below its top
     super::stamp_9142::write(params, &mut h); // #9142: the default run past the exit of a Thread with more than 4 starts
     // #3406: turning the part changes generation and verification,

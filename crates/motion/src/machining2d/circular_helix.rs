@@ -164,8 +164,8 @@ pub(super) fn tangent_center(axis: Point2, radius: f64, q: Point2, r: f64) -> Op
     let c = Point2::new(lattice(q.x - r * dx / d), lattice(q.y - r * dy / d));
     let far = Point2::new(lattice(2.0 * c.x - q.x), lattice(2.0 * c.y - q.y));
     let near = Point2::new(lattice(q.x), lattice(q.y));
-    // The first and last half-turn meet q. Intermediate half-turns meet
-    // the lattice-snapped near point. Either chord can round shut at post.
+    // Each turn of the helix meets q (#9231). The lattice-snapped near point
+    // is checked too: it can only refuse more. A chord can round shut at post.
     if ![q, near].iter().all(|p| (p.x - far.x).hypot(p.y - far.y) >= MIN_ARC_CHORD) {
         return None;
     }

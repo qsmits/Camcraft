@@ -27,6 +27,8 @@ mod probe_carried_stock;
 #[path = "setups/own_block_path.rs"] mod own_block_path; // #9175
 #[path = "setups/own_block_way.rs"] mod own_block_way; // #9175
 #[path = "setups/own_block_copies.rs"] mod own_block_copies; // #9210
+#[path = "setups/own_block_probed.rs"] mod own_block_probed; // #9220
+#[path = "setups/own_block_copy_off.rs"] mod own_block_copy_off; // #9249
 // #6884: the finite and range laws live in the command constructors.
 #[path = "setups/finite_placement.rs"]
 mod finite_placement;

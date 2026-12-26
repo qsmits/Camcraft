@@ -269,6 +269,10 @@ pub struct ParseOptions {
     pub references: ReferencePositions,
     /// The `D` register and tool radii that `G41`/`G42` read (#2223).
     pub cutter_radii: CutterRadii,
+    /// Keep a move that ends at the numbers it starts at, where its Z goes from a place of the
+    /// tip to one of the spindle nose or back (#9060, [`crate::ParsedSection::machine_z`]): the
+    /// machine moves there by one tool length. `false`: such a move is left out.
+    pub keep_nose_moves: bool,
 }
 
 /// Snapshot of modal groups tracked during parsing.
