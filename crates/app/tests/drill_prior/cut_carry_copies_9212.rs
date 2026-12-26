@@ -178,7 +178,10 @@ fn a_holder_beside_the_hole_is_read_at_the_first_place_with_copy_1_off() {
     ] {
         assert!(refused(part, (holes(y), holder, 31.0), (way, count, by), &[count]), "{part:?}, the holes at Y{y}");
     }
-    assert!(!refused([-50.0, 50.0, -10.0, 20.0], (holes(-26.0), 20.0, 31.0), (BACK, 2, 39.0), &[2]), "the holder is 6 mm clear of the part");
+    // The holder is 6 mm clear of the first part. A second block that is not cut fits 39 away too, and at copy 2 the holder is in it (#9319).
+    assert!(refused([-50.0, 50.0, -10.0, 20.0], (holes(-26.0), 20.0, 31.0), (BACK, 2, 39.0), &[2]), "an uncut block can stand at copy 2");
+    assert!(!refused([-50.0, 50.0, -10.0, 20.0], (holes(-26.0), 20.0, 31.0), (BACK, 2, 39.0), &[1]), "only copy 1: 6 mm clear of the part");
+    assert!(!refused([-50.0, 50.0, -10.0, 20.0], (holes(-31.0), 20.0, 31.0), (BACK, 2, 39.0), &[2]), "clear of an uncut block too");
 }
 
 /// Nothing is cut narrower: a Slot in the back half of the block and the drill have a folder each, with copies 3 and 4 on. At copy 3

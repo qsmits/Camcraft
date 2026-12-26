@@ -72,6 +72,11 @@ impl Chain {
         self.segments.len() > 1
     }
 
+    /// An operation of an earlier setup is ahead: the stock that comes in can be smaller than its uncut shape (#9319).
+    pub(super) fn cut_before(&self) -> bool {
+        self.segments.iter().rev().skip(1).any(|s| s.ops.iter().any(|a| !a.suppressed))
+    }
+
     /// The setup whose block the chain starts on.
     pub(super) fn origin(&self) -> Option<&str> {
         self.segments.first().and_then(|s| s.setup.as_deref())

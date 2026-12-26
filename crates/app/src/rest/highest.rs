@@ -8,7 +8,8 @@ use std::hash::Hasher;
 use flecs_ecs::prelude::World;
 
 use super::across::{Chain, carried_body};
-use super::copies::{Plate, Seen, V, reach};
+use super::copies::{Seen, V, reach};
+use super::plate::Plate;
 use super::stock_state::{self, Keyed, Source};
 use super::{PriorPlan, atoms, nose_tips, setup_sure, sweep};
 use crate::cl::Move;

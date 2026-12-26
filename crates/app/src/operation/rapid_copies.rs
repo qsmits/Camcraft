@@ -34,9 +34,9 @@ pub(super) struct TrueStock {
     /// place (#9212): number and shift. Empty for a path that is read at the
     /// first place only.
     places: Vec<(u32, V)>,
-    /// An earlier setup has cut the carried stock: two of the parts can stand
-    /// nearer to each other than their uncut blocks could.
-    cut_before: bool,
+    /// For each copy, does it stand on the part of the first place (#9319)? None where no earlier setup cut the stock: its uncut shape
+    /// decides.
+    one_part: Option<Vec<bool>>,
     /// What the operations ahead cut at each copy.
     cuts: Option<crate::rest::CutsThere>,
 }
@@ -60,9 +60,10 @@ impl TrueStock {
             places.clear();
         }
         let cuts = if places.is_empty() { None } else { crate::rest::CutsThere::of(world, op_name, setup).ok() };
-        let cut_before = boxed && !places.is_empty() && crate::rest::cut_before(world, op_name, setup);
+        let one_part = (boxed && !places.is_empty()).then(|| crate::rest::OnePart::of(world, op_name, setup)).filter(|p| matches!(p, crate::rest::OnePart::Cut(_)));
+        let one_part = one_part.map(|part| places.iter().map(|(_, c)| part.holds(*c, || false)).collect());
         let own_error = super::contour_stock::allowance(world, setup);
-        Self { carried, boxed, own_error, places, cut_before, cuts }
+        Self { carried, boxed, own_error, places, one_part, cuts }
     }
 
     /// The same in the frame of a 3+2 plane, without the cuts: they are upright.
@@ -72,7 +73,7 @@ impl TrueStock {
             let p = frame.to_local(Point3::new(c[0], c[1], c[2]));
             [p.x - zero.x, p.y - zero.y, p.z - zero.z]
         };
-        Self { carried: self.carried.as_ref().map(|c| c.in_plane(frame)), boxed: self.boxed, own_error: self.own_error, places: self.places.iter().map(|(n, c)| (*n, turned(c))).collect(), cut_before: self.cut_before, cuts: None }
+        Self { carried: self.carried.as_ref().map(|c| c.in_plane(frame)), boxed: self.boxed, own_error: self.own_error, places: self.places.iter().map(|(n, c)| (*n, turned(c))).collect(), one_part: self.one_part.clone(), cuts: None }
     }
 
     pub(super) fn has_copies(&self) -> bool {
@@ -83,7 +84,8 @@ impl TrueStock {
     /// of the stock is in the two). That proof is not made between two other copies: where the block of the one is, is not known. So a
     /// copy more never takes a block away, and no width of the stock decides, so a wrong one can hide no block.
     fn blocks(&self, shared: impl Fn(V) -> bool) -> Vec<V> {
-        std::iter::once([0.0; 3]).chain(self.places.iter().map(|(_, c)| *c).filter(|c| !shared(*c))).collect()
+        let on_the_first = |i: usize, c: V| self.one_part.as_ref().map_or_else(|| shared(c), |known| known.get(i).copied().unwrap_or(false));
+        std::iter::once([0.0; 3]).chain(self.places.iter().enumerate().map(|(i, (_, c))| (i, *c)).filter(|(i, c)| !on_the_first(*i, *c)).map(|(_, c)| c)).collect()
     }
 
     /// `solids` as the copies have them, in the frame of the path, where they come into `reach`: each place of a block one time, and
@@ -93,7 +95,7 @@ impl TrueStock {
         if self.places.len() > MOST_COPIES {
             return None;
         }
-        let blocks = self.blocks(|v| true_shape && !self.cut_before && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v))));
+        let blocks = self.blocks(|v| true_shape && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v))));
         let spans: Vec<Span> = solids.iter().map(|f| Span::of(f.iter().flat_map(|t| [t.a, t.b, t.c]))).collect();
         let (mut out, mut known) = (AtCopies::default(), HashMap::new());
         for (_, c) in &self.places {

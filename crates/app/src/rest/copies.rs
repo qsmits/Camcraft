@@ -16,7 +16,7 @@
 //!   they count as not there. The first place always counts (`rest::alone`).
 //!
 //! The raw stock of a copy is the raw stock of the first one. On one plate
-//! (a shift inside the stock) nothing stands past the edge of the plate.
+//! (a shift inside the stock) nothing stands past the edge of the plate (`rest::plate`).
 //!
 //! Provenance: our own document model of the pattern folders (#3012).
 
@@ -28,6 +28,8 @@ use flecs_ecs::prelude::World;
 use super::ahead::Ahead;
 use super::stock_state::load_moves;
 use super::across::{Chain, Segment, carried_block, chain_of};
+use super::one_part::OnePart;
+use super::plate::{Plate, in_one_block};
 use crate::cl::{Toolpath, transform::translate};
 use crate::geometry::Point3;
 use crate::pattern_folder::{enabled_offsets, folders};
@@ -181,28 +183,6 @@ pub(super) fn reach(a: &Ahead, turns: &[CarryTurn]) -> Option<[f64; 4]> {
     out.iter().all(|v| v.is_finite()).then_some(out)
 }
 
-/// One plate holds the first place and the copy at `at`: nothing stands past its edge.
-#[derive(Clone, Copy)]
-pub(super) struct Plate {
-    pub(super) at: V,
-    /// x0, x1, y0, y1 of the plate.
-    block: [f64; 4],
-    pub(super) bottom: f64,
-}
-
-impl Plate {
-    /// The part of the plate that this copy sees in the plate of the first one.
-    pub(super) fn shared(&self) -> (f64, f64, f64, f64) {
-        let [x0, x1, y0, y1] = self.block;
-        (x0.max(x0 - self.at[0]), x1.min(x1 - self.at[0]), y0.max(y0 - self.at[1]), y1.min(y1 - self.at[1]))
-    }
-
-    /// Its numbers, for a key.
-    pub(super) fn numbers(&self) -> impl Iterator<Item = f64> {
-        self.at.into_iter().chain(self.block).chain([self.bottom])
-    }
-}
-
 /// The program ahead as an operation may count on it.
 pub(super) enum Credited {
     /// The operations that cut each copy in the same way (all of them outside of a folder).
@@ -272,12 +252,15 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
     if p.own.len() > MOST_COPIES {
         return Ok(None);
     }
+    let part = OnePart::of_chain(world, chain);
     let (mut out, mut work) = (Vec::with_capacity(p.own.len()), 0usize);
     for (_, c) in &p.own {
-        // Two blocks beside each other are at least one block apart along an axis: a shorter shift stays on one plate.
-        let one_plate = square && c[0].abs() < block[1] - block[0] - SAME && c[1].abs() < block[3] - block[2] - SAME;
-        let plate = one_plate.then_some(Plate { at: *c, block, bottom: lo.z });
-        if near(*c, [0.0; 3]) {
+        let first = near(*c, [0.0; 3]);
+        let one = first || part.holds(*c, || true);
+        let plate = (square && one).then(|| Plate::of(*c, block, lo.z)).flatten();
+        // In an earlier setup two uncut blocks could not stand as near as this: what it cut beside this copy was the first part (#9319).
+        let first_part_only = !one && in_one_block(*c, block);
+        if first {
             // The first place: the program ahead as an operation in no folder reads it. So no grid of the copies is under that one.
             let whole = chain.segments.iter().map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: s.ops.iter().filter(|a| a.cut).cloned().collect() });
             out.push((Chain { segments: whole.collect() }, plate));
@@ -285,7 +268,8 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
         }
         let mut met = false;
         let mut segments = Vec::with_capacity(chain.segments.len());
-        for (s, t) in chain.segments.iter().zip(&turns) {
+        for (i, (s, t)) in chain.segments.iter().zip(&turns).enumerate() {
+            let earlier = i + 1 < chain.segments.len();
             let mut ops = Vec::new();
             for a in s.ops.iter().filter(|a| a.cut && !p.with(a)) {
                 let short = p.lacks(a, t).is_some();
@@ -294,6 +278,9 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
                     let v = sub(turned(t, place), *c);
                     if !short && near(v, [0.0; 3]) {
                         continue; // it cuts them all here: the common chain has it
+                    }
+                    if earlier && first_part_only && !near(v, [0.0; 3]) {
+                        continue;
                     }
                     if r[0] + v[0] > block[1] || r[1] + v[0] < block[0] || r[2] + v[1] > block[3] || r[3] + v[1] < block[2] {
                         continue;
@@ -330,7 +317,7 @@ pub(super) fn term(world: &World, name: &str, chain: &Chain) -> Option<u64> {
         h.write(b"declared-at-each-copy");
         crate::operation::write_setup_stock(world, Some(&setup), &mut h)?;
     }
-    h.write(b"camcraft-pattern-copies-9212");
+    h.write(if chain.cut_before() { &b"camcraft-pattern-copies-9319"[..] } else { b"camcraft-pattern-copies-9212" });
     let put = |places: &mut dyn Iterator<Item = V>, h: &mut std::hash::DefaultHasher| {
         let all: Vec<V> = places.collect();
         h.write_usize(all.len());

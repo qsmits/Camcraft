@@ -85,6 +85,8 @@ mod carry_cut;
 mod cut_reach_index;
 // #5435: what a carried body held before a turn bounds what it holds after.
 mod carry_memory;
+// #9319: a body that meets itself when it is moved is one part.
+pub mod carry_overlap;
 mod carry_profile;
 mod carry_capsule;
 // #874: the side-on quarter turns.

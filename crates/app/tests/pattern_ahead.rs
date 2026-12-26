@@ -36,6 +36,8 @@ mod field;
 mod first;
 #[path = "pattern_ahead/good.rs"]
 mod good;
+#[path = "pattern_ahead/narrow_9319.rs"]
+mod narrow_9319;
 #[path = "pattern_ahead/rest.rs"]
 mod rest;
 #[path = "pattern_ahead/stale.rs"]
