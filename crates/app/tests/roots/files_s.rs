@@ -168,6 +168,8 @@ mod f0_solid_law;
 mod f0_spot_drill_mouth;
 #[path = "../spot_drill_verify.rs"]
 mod f0_spot_drill_verify;
+#[path = "../start_steps.rs"]
+mod f0_start_steps;
 #[path = "../stale_rapid_law.rs"]
 mod f0_stale_rapid_law;
 #[path = "../start_exit_shared.rs"]

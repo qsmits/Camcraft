@@ -424,7 +424,7 @@ fn bad_input_is_a_tool_error_never_a_panic() {
     c.refused("add_tool", json!({ "definition": { "kind": "end_mill" } }));
     // None of the refusals reached the History: one undo per real change.
     let job = c.ok("get_job", json!({}));
-    assert_eq!(job["operations"][0]["params"]["face"]["stepover"], json!(3.0));
+    assert_eq!(job["operations"][0]["params"]["face"]["stepover"], json!(2.0));
     for _ in 0..3 {
         c.ok("undo", json!({}));
     }
