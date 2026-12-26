@@ -53,6 +53,12 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
 /// The operations ahead in the setup of a path that cut each place of it in the same way (#9212).
 pub(crate) struct SharedCuts(Vec<Ahead>);
 
+/// An operation of an earlier setup is in the program ahead: the stock that comes into the setup can be smaller than its uncut
+/// shape. `true` where the program ahead is refused.
+pub(crate) fn cut_before(world: &World, name: &str, setup: Option<&str>) -> bool {
+    super::across::chain_of(world, name, setup, false).map_or(true, |chain| chain.segments.iter().rev().skip(1).any(|s| s.ops.iter().any(|a| !a.suppressed)))
+}
+
 impl SharedCuts {
     /// # Errors
     /// A refused carry.

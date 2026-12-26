@@ -35,12 +35,6 @@ fn the_cut_ahead_in_the_same_folder_counts() {
             folder(w, h, &GRID, &[AHEAD]);
             folder(w, h, &ROW, &[OP]);
         });
-        same(&format!("{what}, a folder each with copy 1 off"), b, &ahead, &o, |w, h| {
-            folder(w, h, &ROW, &[AHEAD]);
-            folder(w, h, &ROW, &[OP]);
-            change(w, AHEAD, |d| d.disabled_instances = vec![1]);
-            change(w, OP, |d| d.disabled_instances = vec![1]);
-        });
         same(&format!("{what}, copy 2 is off"), b, &ahead, &o, |w, h| {
             folder(w, h, &ROW, &[OP]);
             change(w, OP, |d| d.disabled_instances = vec![2]);
@@ -50,6 +44,36 @@ fn the_cut_ahead_in_the_same_folder_counts() {
             change(w, OP, |d| d.suppressed = true);
         });
     }
+}
+
+/// The cut ahead has copy 1 off, and so has the operation. The first place is read as for an operation in no folder (#9101): the
+/// same refusal, or the same path and no more than that posts.
+#[test]
+fn a_folder_each_with_copy_1_off_gives_the_answer_of_no_folder() {
+    let mut refused = 0;
+    for (what, top, ahead, o) in rows() {
+        let (w, mut h, _, _) = job(Block { top, ..BLOCK }, what, &ahead, &o);
+        let off = |w: &World, h: &mut History, name: &str| {
+            folder(w, h, &ROW, &[name]);
+            change(w, name, |d| d.disabled_instances = vec![1]);
+        };
+        off(&w, &mut h, AHEAD);
+        generate(&w, &mut h, AHEAD).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let (alone, posts) = (generate(&w, &mut h, OP), post(&w).is_ok());
+        off(&w, &mut h, OP);
+        match (alone, generate(&w, &mut h, OP)) {
+            (Ok(alone), Ok(inside)) => {
+                assert_eq!(inside.moves, alone.moves, "{what}: the folder changed the path");
+                assert!(posts || post(&w).is_err(), "{what}: held in no folder");
+            }
+            (Err(_), Err(why)) => {
+                refused += 1;
+                assert!(why.contains("the first place of pattern folder 'Pattern2' is read too when copy 1 is off"), "{what}: {why}");
+            }
+            (alone, inside) => panic!("{what}: {:?} in no folder, {:?} in one", alone.err(), inside.err()),
+        }
+    }
+    assert!(refused >= 3, "{refused}");
 }
 
 /// One plate: one drill makes the holes of both copies, and one Face lowers both places.
@@ -106,20 +130,24 @@ fn a_hole_that_one_copy_has_not_as_the_first_one_does_not_count() {
     }
 }
 
-/// Copy 1 is off: the hole at the first place is at no copy.
+/// Copy 1 is off: the hole at the first place alone is at no copy that is on. The first place is read too, as for a tap in no
+/// folder, so the hole of copy 2 alone does not count.
 #[test]
-fn the_first_copy_that_is_off_has_no_hole() {
-    for (at, open) in [(0.0, false), (APART, true)] {
+fn the_first_place_is_read_too_when_copy_1_is_off() {
+    for (first, second, open) in [(true, false, false), (true, true, true), (false, true, false)] {
         let (w, mut h) = world(PLATE, part());
         add(&w, &mut h, "A0", &drill(5.0, &[0.0], (TOP, TOP, 4.0))).expect("the first place");
         add(&w, &mut h, OP, &tap()).expect("alone");
-        if at > 0.0 {
-            add(&w, &mut h, AHEAD, &drill(5.0, &[at], (TOP, TOP, 4.0))).expect("the second place");
+        if second {
+            add(&w, &mut h, AHEAD, &drill(5.0, &[APART], (TOP, TOP, 4.0))).expect("the second place");
             h.execute(&w, camcraft_app::commands::ReorderOperation::new(&w, AHEAD, OP, false).expect("ahead"));
+        }
+        if !first {
+            h.execute(&w, camcraft_app::commands::DeleteEntity::new(&w, "A0").expect("delete"));
         }
         folder(&w, &mut h, &ROW, &[OP]);
         change(&w, OP, |d| d.disabled_instances = vec![1]);
-        assert_eq!(generate(&w, &mut h, OP).is_ok(), open, "a hole at {at}");
+        assert_eq!(generate(&w, &mut h, OP).is_ok(), open, "a hole at the first place {first}, at copy 2 {second}");
     }
 }
 

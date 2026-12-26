@@ -35,6 +35,9 @@ type Hole = (f64, f64);
 // #9212: the same at each copy of a pattern folder.
 #[path = "low_hop_copies_9212.rs"]
 mod copies;
+// #9212: copies on a stock that an earlier setup cut.
+#[path = "cut_carry_copies_9212.rs"]
+mod cut_carry;
 
 /// In front of the round: the holder is `deep` mm in it at the middle of the hop.
 fn front(deep: f64) -> [Hole; 2] {

@@ -68,7 +68,7 @@ pub use declared_over::{DeclaredReach, declared_reach};
 pub(crate) use declared_past::{carried_solids, declared_gaps, stands_past};
 pub(crate) mod pilots;
 mod plan;
-pub(crate) use plan::SharedCuts;
+pub(crate) use plan::{SharedCuts, cut_before};
 pub use plan::prior_plan;
 mod sources;
 pub use sources::{rest_source_walks, rest_sources};

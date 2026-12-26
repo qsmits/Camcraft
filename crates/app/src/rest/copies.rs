@@ -54,8 +54,11 @@ pub(super) fn near(a: V, b: V) -> bool {
 /// Where the program cuts one operation and the ones ahead of it.
 pub(super) struct Placing {
     folder: String,
-    /// The enabled copies: number and shift.
+    /// The first place, and the other enabled copies: number and shift. The first place is read also when copy 1 is off: so a
+    /// folder can refuse more than the path at its own place, and never less.
     pub(super) own: Vec<(u32, V)>,
+    /// Copy 1 is off.
+    first_off: bool,
     /// The members of the same folder.
     same: HashSet<String>,
     /// The members of the other folders with the shifts of their copies.
@@ -68,13 +71,17 @@ impl Placing {
         let mut active: Vec<_> = folders(world).into_iter().filter(|(_, def)| !def.suppressed).collect();
         let at = active.iter().position(|(_, def)| def.members.iter().any(|m| m == name))?;
         let (folder, def) = active.swap_remove(at);
-        let own = enabled_offsets(&def);
+        let mut own = enabled_offsets(&def);
         if own.iter().all(|(_, o)| near(*o, [0.0; 3])) {
             return None;
         }
+        let first_off = !own.iter().any(|(_, o)| near(*o, [0.0; 3]));
+        if first_off {
+            own.insert(0, (1, [0.0; 3]));
+        }
         let shifts = |def| enabled_offsets(def).into_iter().map(|(_, o)| o).collect::<Vec<_>>();
         let others = active.iter().flat_map(|(_, def)| def.members.iter().map(|m| (m.clone(), shifts(def)))).collect();
-        Some(Self { folder, own, same: def.members.into_iter().collect(), others })
+        Some(Self { folder, own, first_off, same: def.members.into_iter().collect(), others })
     }
 
     pub(super) fn places(&self, a: &Ahead) -> Vec<V> {
@@ -109,7 +116,7 @@ pub(super) fn shifts(world: &World, name: &str) -> Vec<V> {
 
 /// The places where the path of `name` is cut: its own one, or the enabled copies of its folder.
 pub(crate) fn places(world: &World, name: &str) -> Vec<V> {
-    Placing::of(world, name).map_or_else(|| vec![[0.0; 3]], |p| p.own.into_iter().map(|(_, c)| c).collect())
+    Placing::of(world, name).map_or_else(|| vec![[0.0; 3]], |p| p.own.into_iter().skip(usize::from(p.first_off)).map(|(_, c)| c).collect())
 }
 
 /// The setup that the chain leads to, when it crosses one and declares a block of its own.
@@ -372,6 +379,10 @@ pub fn copy_gap(world: &World, name: &str, setup: Option<&str>) -> Option<CopyGa
     let (p, n, ahead) = first_gap(world, name, setup)?;
     let dropped = matches!(credited(world, name, setup, false), Ok(Credited::Whole(_)) | Err(_));
     let (folder, ahead) = (label(world, &p.folder), label(world, &ahead));
+    if n == 1 && p.first_off {
+        let what = format!("the first place of pattern folder '{folder}' is read too when copy 1 is off, and '{ahead}' does not cut there");
+        return Some(CopyGap { what, advice: "switch copy 1 on, or cut the first place ahead".to_owned(), dropped });
+    }
     let (what, advice) = if dropped {
         (format!("copy {n} of pattern folder '{folder}' does not have what '{ahead}' cuts at the first one, so that does not count"), format!("put '{ahead}' in the folder too, or cut each copy"))
     } else {

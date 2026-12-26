@@ -32,6 +32,9 @@ pub(super) struct TrueStock {
     places: Vec<[f64; 3]>,
     /// There are more copies than are read one by one.
     too_many: bool,
+    /// An earlier setup has cut the carried stock: two of the parts can stand
+    /// nearer to each other than their uncut blocks could.
+    cut_before: bool,
     /// What the operations ahead cut at each copy in the same way.
     cuts: Option<crate::rest::SharedCuts>,
 }
@@ -48,9 +51,10 @@ impl TrueStock {
         let places = crate::rest::places(world, op_name);
         let too_many = places.len() > MOST_COPIES;
         if places == [[0.0; 3]] || too_many {
-            return Self { carried, boxed, places: Vec::new(), too_many, cuts: None };
+            return Self { carried, boxed, places: Vec::new(), too_many, cut_before: false, cuts: None };
         }
-        Self { carried, boxed, places, too_many, cuts: crate::rest::SharedCuts::of(world, op_name, setup).ok() }
+        let cut_before = boxed && crate::rest::cut_before(world, op_name, setup);
+        Self { carried, boxed, places, too_many, cut_before, cuts: crate::rest::SharedCuts::of(world, op_name, setup).ok() }
     }
 
     /// The same in the frame of a 3+2 plane, without the cuts: they are upright.
@@ -60,7 +64,7 @@ impl TrueStock {
             let p = frame.to_local(Point3::new(c[0], c[1], c[2]));
             [p.x - zero.x, p.y - zero.y, p.z - zero.z]
         };
-        Self { carried: self.carried.as_ref().map(|c| c.in_plane(frame)), boxed: self.boxed, places: self.places.iter().map(turned).collect(), too_many: self.too_many, cuts: None }
+        Self { carried: self.carried.as_ref().map(|c| c.in_plane(frame)), boxed: self.boxed, places: self.places.iter().map(turned).collect(), too_many: self.too_many, cut_before: self.cut_before, cuts: None }
     }
 
     /// How the places see the blocks: the shift of each place from each block.
@@ -68,19 +72,19 @@ impl TrueStock {
     /// place, so a copy stands on a block before it when a point of the stock is
     /// in the two (`shared`). Without that proof it has a block of its own, and
     /// the path is read there too, as at the first place: no width of the stock
-    /// decides, so a wrong one can hide no block.
+    /// decides, so a wrong one can hide no block. The first block is
+    /// always read at the first place, also with copy 1 off, as for a path in no
+    /// folder: a copy can only add a refusal.
     fn shifts(&self, shared: impl Fn([f64; 3]) -> bool) -> Vec<[f64; 3]> {
         let from = |c: &[f64; 3], b: &[f64; 3]| [c[0] - b[0], c[1] - b[1], c[2] - b[2]];
         let mut blocks = vec![[0.0; 3]];
-        let mut own = false;
         for c in &self.places {
-            own |= !shared(*c);
             if blocks.iter().all(|b| !shared(from(c, b))) {
                 blocks.push(*c);
             }
         }
         let mut out: Vec<[f64; 3]> = blocks.iter().flat_map(|b| self.places.iter().map(|c| from(c, b))).collect();
-        out.extend(own.then_some([0.0; 3]));
+        out.push([0.0; 3]);
         out.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         out.dedup_by(|a, b| a.iter().zip(b.iter()).all(|(a, b)| (a - b).abs() < SAME));
         out
@@ -93,7 +97,7 @@ impl TrueStock {
         if self.too_many {
             return None;
         }
-        let shifts = self.shifts(|v| true_shape && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v))));
+        let shifts = self.shifts(|v| true_shape && !self.cut_before && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v))));
         let mut out = Vec::new();
         for f in solids {
             let own = Span::of(f.iter().flat_map(|t| [t.a, t.b, t.c]));

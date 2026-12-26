@@ -50,7 +50,8 @@ fn a_hop_is_clear_only_when_each_copy_clears_the_round() {
         assert!(!held(&folder(doc(), corner(1.0), (-5.0, -5.0), None)), "{what}: the two are clear");
         assert!(!held(&folder(doc(), corner(1.0), (-12.0, -12.0), Some(2))), "{what}: copy 2 is off");
         assert!(held(&folder(doc(), corner(1.0), (-12.0, -12.0), Some(1))), "{what}: copy 1 is off, and copy 2 goes through the round");
-        assert!(!held(&folder(doc(), front(0.5), (0.0, 10.0), Some(1))), "{what}: copy 1 goes through the round and is off");
+        // The first place is read as for a hop in no folder, whatever its copy: a folder only adds a refusal.
+        assert!(held(&folder(doc(), front(0.5), (0.0, 10.0), Some(1))), "{what}: the first place is in the round, and copy 1 is off");
         // As far away as the stock is wide: copy 2 has a round of its own, and the first one still stands.
         assert!(held(&folder(doc(), front(0.5), (0.0, 100.0), Some(1))), "{what}: copy 2 goes through its own round");
         assert!(held(&folder(doc(), corner(1.0), (-100.0, 0.0), None)), "{what}: copy 2 goes 3.2 mm into the first round");
