@@ -87,6 +87,7 @@ pub(super) fn job(stock: f64, cc: bool) -> (World, History, Operation) {
         after: Default::default(),
         suppressed: false,
         spindle_rpm: None,
+        origins: Default::default(),
     };
     (world, h, op)
 }

@@ -63,7 +63,8 @@ pub(super) fn submit_prompt(h: &mut Harness<'static, ShellUi>, text: &str) {
 
 /// Hang guard only (#4021): a broken worker must not hang the suite forever.
 /// A slow machine must never reach it, so no test outcome depends on this clock.
-pub(super) const HANG_GUARD: Duration = Duration::from_secs(120);
+/// The recorded pocket at half the diameter takes a minute in a debug build.
+pub(super) const HANG_GUARD: Duration = Duration::from_secs(600);
 
 pub(super) fn pump_until_started(
     h: &mut Harness<'static, ShellUi>,
