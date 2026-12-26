@@ -118,8 +118,8 @@ fn the_incoming_stock_shows_while_the_carried_setups_page_is_open() {
     h.run_steps(3);
     assert_eq!(h.state().incoming_view.measured, once + 1, "re-measured once per document version");
 
-    // The page's Close: the sheet leaves the scene and the cache.
-    h.get_by_label("Close").click();
+    // Another page: the sheet leaves the scene and the cache.
+    h.state_mut().close_property_editor();
     h.run_steps(2);
     assert!(!matches!(h.state().ui_target, UiTarget::SetupNode(..)), "the page closed");
     assert!(incoming_parts(h.state()).is_empty(), "no incoming sheet once the page is closed");

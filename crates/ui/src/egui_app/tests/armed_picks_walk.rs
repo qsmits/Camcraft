@@ -361,16 +361,20 @@ fn measure_goes_along_and_an_ended_pick_leaves_no_highlight() {
     assert!(!Collector::WcsCircle.armed(&s) && s.hover_mesh.is_none());
 }
 
-/// Three points of a setup that is not active, by clicks, with "Active setup" of
-/// its own page between the second and the third.
+/// The page of a setup that is not active draws no pick button. Its one button makes
+/// it active, and then three clicks in the view give its three points.
 #[test]
-fn three_points_of_an_inactive_setup_stay_over_its_active_setup_button() {
+fn three_points_of_an_inactive_setup_start_after_its_activate_button() {
     let mut h = job();
     open(&mut h, UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
     let s = st(&mut h);
     s.hidden_paths.push("Contour1".into());
     s.pending.push_back(CommandKind::FrameAll);
     h.run_steps(3);
+    assert_eq!(setup::active(&h.state().state.world).as_deref(), Some("Setup1"), "the input state");
+    assert!(h.query_by_label("Axes").is_none(), "no way to turn a setup that is not active");
+    press(&mut h, "Activate Setup2");
+    assert_eq!(setup::active(&h.state().state.world).as_deref(), Some("Setup2"));
     choose(&mut h, "Axes", "Points");
     crate::points_pick::arm(st(&mut h), "Setup2");
     h.run_steps(4);
@@ -380,12 +384,8 @@ fn three_points_of_an_inactive_setup_stay_over_its_active_setup_button() {
         interact::pick_at(st(h), at, Mods::default());
         h.run_steps(3);
     };
-    click(&mut h, [0.0, 0.0, 30.0]);
-    click(&mut h, [60.0, 0.0, 30.0]);
-    assert_eq!(count(&h), Some(2), "{}", h.state().state.status);
-    press(&mut h, crate::egui_app::setup_pages::ACTIVE_SETUP_LABEL);
-    assert_eq!(setup::active(&h.state().state.world).as_deref(), Some("Setup2"));
-    assert_eq!(count(&h), Some(2), "the two points stay: {}", h.state().state.status);
-    click(&mut h, [60.0, 60.0, 30.0]);
-    assert_eq!(count(&h), Some(3), "{}", h.state().state.status);
+    for (n, at) in [[0.0, 0.0, 30.0], [60.0, 0.0, 30.0], [60.0, 60.0, 30.0]].into_iter().enumerate() {
+        click(&mut h, at);
+        assert_eq!(count(&h), Some(n + 1), "{}", h.state().state.status);
+    }
 }

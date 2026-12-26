@@ -107,6 +107,7 @@ pub(crate) struct PageState {
     pub deleted: std::collections::HashMap<u64, OpUi>,
     /// Simulate or Deviate, waiting for the new paths of these operations.
     pub then: Option<(Vec<String>, Mode)>,
+    pub from: Option<String>, // the operation that the waiting simulation starts at
     /// "Pocket big: 2 edits applied", until the frame's commands have run.
     pub note: Option<String>,
     /// The operation and the field that the document refused, until its page

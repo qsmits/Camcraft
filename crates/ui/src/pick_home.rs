@@ -8,7 +8,7 @@ use crate::pick_collectors::{ALL, Collector};
 use crate::state::{State, UiTarget};
 
 /// What an armed pick was armed for: the document, the page with its thing (an
-/// operation, a setup, a model), and for the two work zero picks the setup that
+/// operation, a setup, a model), and for the picks of the setup page the setup that
 /// is active. Locate has its form on two pages and names its own thing.
 #[derive(Clone, Debug)]
 pub(crate) struct Home {
@@ -24,9 +24,11 @@ pub(crate) struct Home {
 impl Home {
     pub(crate) fn of(pick: Collector, state: &State) -> Self {
         let thing = match pick {
-            // A click places the work zero of the active setup.
-            Collector::WcsAnchor | Collector::WcsCircle => Some((state.pane_target(), camcraft_app::setup::active(&state.world))),
-            Collector::Axis | Collector::Plane | Collector::Wcs | Collector::Points | Collector::Cylinder | Collector::Origin | Collector::ModelAlign | Collector::Text => Some((state.pane_target(), None)),
+            // The page of a setup shows the active one, whatever group is open.
+            Collector::WcsAnchor | Collector::WcsCircle | Collector::Axis | Collector::Plane | Collector::Wcs | Collector::Points | Collector::Cylinder | Collector::Origin | Collector::Text => {
+                Some((state.pane_target(), camcraft_app::setup::active(&state.world)))
+            }
+            Collector::ModelAlign => Some((state.pane_target(), None)),
             Collector::TiltFace | Collector::StartExit | Collector::HolePick | Collector::SheetTabs | Collector::WireSync | Collector::Boundary => Some((state.pane_target(), None)),
             Collector::Locate | Collector::Measure => None,
         };

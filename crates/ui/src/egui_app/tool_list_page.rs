@@ -26,10 +26,8 @@ use solidcraft_ui_kit::{Button, Column, Item, Menu, Text, table_custom};
 use super::kit_table::{Face, button_width, cell_width, revealed};
 use super::layout::group;
 
-pub(super) fn tool_list_page(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
-    group(ui, "Tools in this setup", None, |ui| {
-        tool_table(ui, state, ctx)
-    });
+/// The time and travel readout, and the exports.
+pub(super) fn times_and_exports(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     group(ui, "Time and travel", None, |ui| readout(ui, state, ctx));
     // The export rows keep their own widgets: `browser_files::button`
     // (#1438) routes each through the browser build's refusal, which an
@@ -37,7 +35,19 @@ pub(super) fn tool_list_page(ui: &mut Ui, state: &mut State, ctx: Option<&str>) 
     group(ui, "Export", None, |ui| {
         super::setup_post_page::tool_list_export(ui, state, ctx);
         super::setup_post_page::sheet_report_export(ui, state, ctx);
-        super::pages::sheet_footer(ui, state);
+        sheet_footer(ui, state);
+    });
+}
+
+/// The setup-sheet export row (M3.2 stage D). Writing a sheet is a
+/// read of the document plus a file write - like posting - so the
+/// button queues the dialog arm and nothing touches the history.
+fn sheet_footer(ui: &mut Ui, state: &mut State) {
+    ui.horizontal(|ui| {
+        if crate::browser_files::button(ui, state.browser_refusal_of(&CommandKind::SetupSheetDialog), "Export setup sheets…", "") {
+            state.pending.push_back(CommandKind::SetupSheetDialog);
+        }
+        ui.label("(one page per setup, text)");
     });
 }
 
@@ -292,7 +302,7 @@ pub(super) fn table_rows(state: &State, ctx: Option<&str>) -> Vec<(String, usize
 
 /// (tool, operation count) for the setup's active operations, in program
 /// order - the same walk as [`readout`] (#8885).
-fn tools_of(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
+pub(super) fn tools_of(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
     camcraft_app::tool_list::for_setup(&state.world, ctx)
         .into_iter()
         .map(|row| (row.tool, row.ops.len()))

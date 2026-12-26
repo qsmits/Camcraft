@@ -26,6 +26,14 @@ impl ActivateSetup {
             prev: setup::active(world),
         })
     }
+
+    /// Land the choice as view state, the way a selection lands (flow v2
+    /// 4.2, slice 43): the active setup follows what the user selects, so
+    /// it is no undo step and does not mark the document as changed. The
+    /// MCP `activate_setup` tool and the tests still run the command.
+    pub fn follow(self, world: &World) {
+        setup::set_active(world, self.name);
+    }
 }
 
 impl Command for ActivateSetup {

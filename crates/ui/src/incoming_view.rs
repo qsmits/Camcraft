@@ -54,11 +54,14 @@ impl IncomingView {
 }
 
 /// The setup whose incoming stock the viewport should show this frame:
-/// its settings page open and its source "What <previous> leaves behind".
+/// its page or its Stock group open and its source "What <previous> leaves behind".
 #[must_use]
 pub fn wanted(state: &State) -> Option<String> {
-    let UiTarget::SetupNode(name, SetupPage::Settings) = state.pane_target() else {
-        return None;
+    let name = match state.pane_target() {
+        UiTarget::SetupNode(name, SetupPage::Settings) => name,
+        // The Stock group of the active setup shows the source too.
+        UiTarget::Stock => camcraft_app::setup::active(&state.world)?,
+        _ => return None,
     };
     (setup_stock::effective(&state.world, &name) == Some(StockSource::FromPrevious)).then_some(name)
 }

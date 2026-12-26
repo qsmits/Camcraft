@@ -155,6 +155,7 @@ fn issue_rows(ui: &mut Ui, state: &mut State, rows: &[IssueRow]) {
 /// One row (`row_card`, the walk of 22 Dec): the level and the cause, wrapped,
 /// then the fix button first and Report, all inside the row's box. A
 /// derived issue cannot be deleted, so the row has no delete.
+/// A row that asks a question has its second answer beside the fix; it goes to `show`.
 /// The opened row lists the findings of the operation, one line for each
 /// cause, with a "Show move" that goes to `show`.
 /// Returns whether the fix button was clicked, and the row's rectangle.
@@ -177,6 +178,16 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fi
     let name = (!subject.is_empty()).then_some("Copy the operation name");
     let mut clicked = false;
     let (asked, card) = row_card::draw(ui, &key, &summary, &mut expanded, name, |ui| {
+        // Right to left: the second answer, then the fix, so the fix reads first.
+        // Confirming model zero is only an option before placement.
+        if let Some(other) = row.fix.or_else()
+            && !matches!(&other, Fix::KeepModelOrigin(s) if camcraft_app::setup::wcs_entity(&state.world, (!s.is_empty()).then_some(s.as_str())).is_some())
+            && kit_button(ui, true, false, other.label()).on_hover_ui(|ui| {
+                ui.label(hover(&other));
+            }).clicked()
+        {
+            *show = Some(other);
+        }
         // The tooltip is built only while hovered: no text on a still frame.
         clicked = kit_button(ui, true, false, row.fix.label()).on_hover_ui(|ui| {
             ui.label(hover(&row.fix));
@@ -232,12 +243,14 @@ fn hover(fix: &Fix) -> String {
         Fix::OpenSettings => "Open the Settings window, where a pick or Apply writes the file again".to_owned(),
         Fix::Dismiss(_) => "Remove this row from Issues".to_owned(),
         Fix::Reselect(n) => format!("Open {n} to choose its geometry again"),
-        Fix::ShowStockSource(_) => "Open the setup's Settings page, where its stock source is set".to_owned(),
+        Fix::ShowStockSource(_) => "Open the Stock group of the setup, where its stock source is set".to_owned(),
         Fix::ConfirmGap(n) => format!("The gap under {n} is there on the machine too. Another gap asks again"),
         Fix::SeatFixture(n) => format!("Move {n} to the stock that reaches this setup and close its jaws on it (one undo step)"),
         Fix::ConfirmSeat(n) => format!("You compared the model with the machine: {n} stands as drawn, and the part lies right on it. A change of the stock, a part or a fixture asks again"),
         Fix::ConfirmHeld(n) => format!("Something that is not in the model holds the part over {n}. The post says it with each program. A change of the stock or of {n} asks again"),
         Fix::ConfirmHang(n) => format!("Nothing carries the part in {n}: its jaws hold it at this height. A change of the stock or of {n} asks again"),
+        Fix::SetWorkZero(_) => "Open the Work zero group of the setup".to_owned(),
+        Fix::KeepModelOrigin(_) => "Set the work zero at the model origin: it stays there, and this row goes".to_owned(),
         Fix::CheckStock(_) => "Open the stock of the setup, to use it or to set it".to_owned(),
     }
 }
@@ -263,8 +276,16 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
-        Fix::ShowStockSource(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Settings)),
-        Fix::CheckStock(setup) => {
+        Fix::SetWorkZero(setup) => {
+            super::browser_pane::focus(state, &setup);
+            actions::target(state, UiTarget::Wcs);
+        }
+        Fix::KeepModelOrigin(setup) => {
+            // The command sets the zero of the active setup.
+            super::browser_pane::focus(state, &setup);
+            state.pending.push_back(CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+        }
+        Fix::CheckStock(setup) | Fix::ShowStockSource(setup) => {
             super::browser_pane::focus(state, &setup);
             actions::target(state, UiTarget::Stock);
         }

@@ -169,15 +169,18 @@ fn a_number_typed_for_a_setup_never_lands_in_the_next_one() {
     for label in ["X origin", "Y origin", "Z origin"] {
         let mut h = setups();
         target(&mut h, UiTarget::Wcs);
-        never_lands(&mut h, label, false, "Work zero", "the other setup", setup_two);
+        never_lands(&mut h, label, false, "Setup1", "the other setup", setup_two);
     }
     for label in ["Add sides", "Depth"] {
         let mut h = setups();
         target(&mut h, UiTarget::Stock);
-        never_lands(&mut h, label, false, "Stock", "the other setup", setup_two);
+        never_lands(&mut h, label, false, "Setup1", "the other setup", setup_two);
     }
     let mut h = setups();
+    h.state_mut().state.setup_groups.all = true;
     target(&mut h, UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
+    h.get_by_label("Part in spindle").click();
+    h.run_steps(3);
     never_lands(&mut h, "Collet stick-out", false, "Setup1", "the page of the other setup", |h| {
         setup_two(h);
         target(h, UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
@@ -198,7 +201,7 @@ fn a_number_that_is_typed_when_the_stock_page_closes_is_said() {
         }
         h.state_mut().state.close_property_editor();
         h.run_steps(4);
-        assert_eq!(status(&h).contains(&format!("Stock: {LEFT}")), !ended, "{}", status(&h));
+        assert_eq!(status(&h).contains(&format!("Setup1: {LEFT}")), !ended, "{}", status(&h));
         target(&mut h, UiTarget::Stock);
         assert_eq!(fields(&h, false).iter().any(|(.., v)| v.contains(TYPED)), ended, "the page opens on the stock as it is");
     }
@@ -209,7 +212,7 @@ fn a_number_that_is_typed_when_the_stock_page_closes_is_said() {
 fn a_number_typed_in_the_blank_tab_never_lands_in_the_document_that_opens() {
     let mut h = shell(ShellUi::blank());
     target(&mut h, UiTarget::Stock);
-    never_lands(&mut h, "Length (X)", false, "Stock", "Open", |h| {
+    never_lands(&mut h, "Length (X)", false, "The setup", "Open", |h| {
         h.state_mut().state.adopt_loaded_document(camcraft_app::project::LoadedDocument::blank());
         target(h, UiTarget::Stock);
     });

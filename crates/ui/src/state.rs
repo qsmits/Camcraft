@@ -17,7 +17,7 @@ use std::time::Duration;
 use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
-    ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
+    SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, DeleteFixture, DeleteOperation, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
@@ -696,6 +696,8 @@ pub enum CommandKind {
     /// The batch fix (M3.1 C): regenerate every Stale operation in one
     /// undo unit. What it finds stale at dispatch is what it fixes.
     RegenerateAll,
+    /// The Stale operations of one setup, in one undo unit.
+    RegenerateSetup(Option<String>),
     /// #6827: rebuild every path, fresh or not, in one undo unit.
     RegenerateProgram,
     /// Setups (M3.2 A): the context a clamping creates. `datum_from`
@@ -1656,6 +1658,7 @@ pub struct State {
     pub op_tab: usize,
     /// The open fold groups of a plan-B operation page (#5502); view state.
     pub op_groups: crate::op_groups::OpGroups,
+    pub setup_groups: crate::setup_groups::SetupGroups,
     /// Whether Properties is the visible dock tab this frame.
     pub properties_shown: bool,
     pub tool_ui: ToolUi,
@@ -2459,6 +2462,7 @@ impl State {
                 // no history; the rounds run on a worker (`crate::gen_batch`).
                 self.regenerate_all();
             }
+            CommandKind::RegenerateSetup(name) => self.regenerate_sparing(crate::regenerate_actions::stale_elsewhere(self, name.as_deref())),
             CommandKind::RegenerateProgram => self.regenerate_program(),
             CommandKind::CreateSetup { name, datum_from } => {
                 self.create_setup(name.as_deref(), datum_from.as_deref());
@@ -2466,21 +2470,7 @@ impl State {
             CommandKind::AddSetup { carry } => self.add_setup(carry),
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
             CommandKind::DeleteSetup(name) => self.delete_setup_named(&name),
-            CommandKind::ActivateSetup(name) => {
-                match ActivateSetup::new(&self.world, name.as_deref()) {
-                    Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = match &name {
-                            Some(n) => format!("setup {n} active"),
-                            None => "active-setup cursor cleared".to_owned(),
-                        };
-                    }
-                    Err(err) => {
-                        self.refuse(ErrorScope::Setup, format!("setup not activated: {err}"));
-                    }
-                }
-            }
+            CommandKind::ActivateSetup(name) => self.follow_setup(name), // view state, as a selection
             CommandKind::SetSetupWorkOffset { setup, slot } => self.set_setup_work_offset(&setup, slot),
             CommandKind::SetDocumentWorkOffset { slot } => self.set_document_work_offset(slot),
             CommandKind::SetSetupProbeWorkOffset { setup, enabled } => {

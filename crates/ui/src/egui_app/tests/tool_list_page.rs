@@ -18,7 +18,7 @@ fn the_tool_list_page_is_laid_out_in_groups_like_the_wcs_page() {
     let mut harness = shell_harness();
     open_tools(&mut harness);
     let rect = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect();
-    let groups = ["Tools in this setup", "Time and travel", "Export"];
+    let groups = ["Tools group", "Time and travel", "Export"];
     let tops: Vec<f32> = groups.iter().map(|g| rect(&harness, g).top()).collect();
     assert!(tops.windows(2).all(|w| w[0] < w[1]), "groups stack top to bottom: {tops:?}");
     // The tools table sits in the first group, the readout's table in the
@@ -61,7 +61,7 @@ fn the_tool_list_page_keeps_its_empty_messages_with_no_tools() {
     let top = |h: &Harness<'static, ShellUi>, l: &str| h.get_by_label(l).rect().top();
     let none_t = top(&harness, "No operation in this setup uses a tool yet.");
     let none_r = top(&harness, "Tool list: no generated operation in this setup yet.");
-    assert!(top(&harness, "Tools in this setup") < none_t, "tools message under its group");
+    assert!(top(&harness, "Tools group") < none_t, "tools message under its group");
     assert!(none_t < top(&harness, "Time and travel") && top(&harness, "Time and travel") < none_r);
     assert!(none_r < top(&harness, "Export tool list…"), "exports last");
     assert!(harness.query_by_label("Est (min)").is_none(), "no table header with no rows");
@@ -255,4 +255,34 @@ fn the_users_of_a_tool_are_those_of_its_document() {
     b.run(CommandKind::AddTool { name: TOOL.into(), tool });
     b.doc_version = a.doc_version;
     assert_eq!((users(a, TOOL).all, users(b, TOOL).all, users(a, TOOL).all), (1, 0, 1));
+}
+
+/// The walk of 22 Dec: three tools added in the Tool library while no
+/// operation uses one show on the setup page at once, and both the setup
+/// page and the library's Document list run T1 first, not newest first.
+#[test]
+fn the_jobs_tools_show_on_the_setup_page_and_in_the_library_t1_first() {
+    let mut harness = Harness::builder()
+        .with_size(Vec2::new(1280.0, 720.0))
+        .build_ui_state(frame, ShellUi::blank());
+    open_tools(&mut harness);
+    let st = &mut harness.state_mut().state;
+    for (name, tool) in camcraft_app::tools::catalog().into_iter().take(3) {
+        let world = &st.world;
+        st.history.execute(world, camcraft_app::commands::AddTool::new(world, name, tool).expect("tool"));
+    }
+    let numbers = camcraft_app::tool_numbers::numbers(&st.world).expect("numbers");
+    let number = |t: &str| numbers.iter().find(|(n, _)| n == t).map(|(_, n)| *n);
+    let page: Vec<Option<u32>> = crate::egui_app::tool_list_page::table_rows(st, Some("Setup1")).iter().map(|(t, ops)| {
+        assert_eq!(*ops, 0, "no operation uses {t} yet");
+        number(t)
+    }).collect();
+    assert_eq!(page.len(), 3, "every tool of the job is listed: {page:?}");
+    assert!(page.windows(2).all(|w| w[0] < w[1]), "the setup page runs T1 first: {page:?}");
+    let hits = st.tool_hits(crate::state::ToolSource::Document, "");
+    let listed: Vec<Option<u32>> = hits.rows.iter().map(|r| r.number).collect();
+    assert!(listed.windows(2).all(|w| w[0] < w[1]), "the library's Document list runs T1 first: {listed:?}");
+    harness.run_steps(2);
+    let first = camcraft_app::tools::catalog().into_iter().next().map(|(n, _)| n.to_owned()).unwrap_or_default();
+    assert!(harness.query_all_by_label(&first).next().is_some(), "the page shows {first} before any operation uses it");
 }

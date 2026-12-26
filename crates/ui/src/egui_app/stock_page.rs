@@ -1,4 +1,4 @@
-//! The Stock page (the active setup's stock), split out of `pages.rs` and
+//! The Stock group of the Setup home (the active setup's stock), split out of `pages.rs` and
 //! laid out like the WCS page (#1440, after #739): the size first (shape,
 //! size, material), the rest in named groups under it. Flow slice 6: the
 //! size is the room around the model ("Around the model": Add sides, Add
@@ -34,11 +34,6 @@ pub(super) const NO_STOCK: &str = "No stock yet. Import a model and a block is p
 pub(super) const CLAMP: &str = "Add to clamp";
 /// The sides of a box fitted by a room on each side, in `fit_sides` order.
 const SIDES: [&str; 6] = ["Add -X", "Add +X", "Add -Y", "Add +Y", "Add bottom", "Add top"];
-
-pub(super) fn stock_page(ui: &mut Ui, state: &mut State) {
-    stock_body(ui, state);
-    stock_more(ui, state);
-}
 
 /// The stock in one screen: the shape, the size and the material.
 pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
@@ -281,14 +276,14 @@ fn source_rows(ui: &mut Ui, state: &mut State) {
     super::raw_stock_row::raw_stock_row(ui, state);
 }
 
-/// The result line: "= 89.000 x 200.000 x 24.000 mm", read off the document.
+/// The result line: "= 89.000 × 200.000 × 24.000 mm", read off the document.
 fn size_line(state: &State, u: Unit) -> Option<String> {
     let active = setup::active(&state.world);
     let e = setup::stock_entity(&state.world, active.as_deref())?;
     let len = |v: f64| super::stock_info::shown_len(v, u);
     Some(match model::stock_def_of(&state.world, &e)? {
-        StockShape::Box { dx, dy, dz } => format!("= {} x {} x {} {}", len(dx), len(dy), len(dz), u.suffix()),
-        StockShape::Cylinder { diameter, height } => format!("= \u{d8} {} x {} {}", len(diameter), len(height), u.suffix()),
+        StockShape::Box { dx, dy, dz } => format!("= {} \u{d7} {} \u{d7} {} {}", len(dx), len(dy), len(dz), u.suffix()),
+        StockShape::Cylinder { diameter, height } => format!("= \u{d8} {} \u{d7} {} {}", len(diameter), len(height), u.suffix()),
         StockShape::FromModel { source } => format!("= the shape of {source}"),
     })
 }

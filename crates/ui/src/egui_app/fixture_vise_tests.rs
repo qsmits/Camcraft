@@ -56,7 +56,7 @@ fn the_menu_and_the_page_offer_add_built_in_vise() {
 
     let mut h = Harness::builder()
         .with_size(Vec2::new(600.0, 400.0))
-        .build_ui_state(|ui, st: &mut State| super::pages::fixtures_section(ui, st, None), State::new());
+        .build_ui_state(|ui, st: &mut State| super::fixtures_page::fixtures_section(ui, st, None), State::new());
     h.run();
     h.get_by_label("Add built-in vise…").click();
     h.run();
@@ -105,7 +105,7 @@ fn a_vise_row_sets_its_opening_and_opens_to_the_stock() {
     let mut h = Harness::builder().with_size(Vec2::new(600.0, 600.0)).build_ui_state(
         |ui, st: &mut State| {
             st.drain_actions();
-            super::pages::fixtures_section(ui, st, None);
+            super::fixtures_page::fixtures_section(ui, st, None);
         },
         state,
     );
@@ -154,7 +154,7 @@ fn two_vise_rows_keep_their_own_opening_drafts() {
     let mut h = Harness::builder().with_size(Vec2::new(600.0, 900.0)).build_ui_state(
         |ui, st: &mut State| {
             st.drain_actions();
-            super::pages::fixtures_section(ui, st, None);
+            super::fixtures_page::fixtures_section(ui, st, None);
         },
         state,
     );

@@ -164,7 +164,7 @@ fn a_self_centering_row_closes_its_jaws_on_the_stock() {
     let mut h = Harness::builder().with_size(Vec2::new(600.0, 700.0)).build_ui_state(
         |ui, st: &mut State| {
             st.drain_actions();
-            super::pages::fixtures_section(ui, st, None);
+            super::fixtures_page::fixtures_section(ui, st, None);
         },
         state,
     );

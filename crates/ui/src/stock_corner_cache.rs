@@ -367,5 +367,7 @@ mod tests {
             "the raw top is 2 mm above what is left: {}",
             row.cause
         );
+        // The Work zero group of the setup page has no tick over that row.
+        assert!(!crate::egui_app::issues_card::stock_corner_row::ticked(&state, "S2"));
     }
 }

@@ -84,6 +84,7 @@ pub mod operation_state;
 pub mod issues_view;
 pub mod op_draft;
 pub mod op_groups;
+pub mod setup_groups;
 pub mod file_dialog;
 pub mod file_pick;
 pub mod frame_cost;
@@ -103,6 +104,7 @@ mod lathe_zero;
 mod path_notes;
 mod path_notes_known;
 mod state_delete; // #5860
+mod state_active_setup;
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;

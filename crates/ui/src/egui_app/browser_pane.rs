@@ -1,12 +1,10 @@
 //! The browser pane (#343, split from `panes`): the global view toggles,
 //! then the tree, drawn by the SolidCraft kit's Browser (#5952,
 //! `browser_kit`), with its click law here. A setup node's radio queues
-//! `ActivateSetup` (undoable); its row opens the setup's settings. Every
-//! node UNDER a setup opens that setup's page - and when the setup is not
-//! the active one it is activated first (the same undoable command), so
-//! the Stock, WCS, Machine, Post and Fixtures editors - which edit the
-//! active setup's furniture and mount - never edit a setup the clicked
-//! node does not belong to.
+//! `ActivateSetup` (view state since slice 43, no undo step); its row, an
+//! operation row and an entry row activate their setup the same way first:
+//! the bodies of the page edit the active setup's stock, zero and mount, so
+//! they never edit a setup that the clicked node does not belong to.
 //! Provenance: our own port of the imgui browser (our code) and the
 //! maintainer's per-node behaviour (#343); no HSMWorks material consulted.
 
@@ -56,13 +54,13 @@ pub fn browser(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&Icon
                 ui.spacing_mut().button_padding.x = 3.0;
                 let _ = kit_menu_compact(ui, "browser_view_door", "View", |ui| view_menu(ui, state));
                 if solidcraft_ui_kit::button(ui, "Expand all", solidcraft_ui_kit::Button::Normal)
-                    .on_hover_text("Open the Setup, Models and Tools sections")
+                    .on_hover_text("Open each setup and the models")
                     .clicked()
                 {
                     state.set_browser_open(true);
                 }
                 if solidcraft_ui_kit::button(ui, "Collapse all", solidcraft_ui_kit::Button::Normal)
-                    .on_hover_text("Close the Setup, Models and Tools sections")
+                    .on_hover_text("Fold each setup and the models")
                     .clicked()
                 {
                     state.set_browser_open(false);
@@ -96,16 +94,7 @@ fn tree(ui: &mut Ui, state: &mut State, pal: &Tokens, icons: Option<&IconSet>) {
             run(ui.ctx(), state, &leaves, act);
         }
     }
-    let pane = ui.min_rect();
     super::model_group_menu::tree_picker(ui, state, pal, &drawn, &leaves);
-    if super::browser_tree::setup_hint_shown(state) {
-        ui.add_space(4.0);
-        // Wrap inside the card width, not the scroll area's virtual width.
-        ui.scope(|ui| {
-            ui.set_max_width(pane.width());
-            super::first_steps::guide(ui, state);
-        });
-    }
 }
 
 /// The setup of each operation and entry row: a drag lands only within it.
@@ -145,21 +134,23 @@ fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
         }
         Act::Fold(ix, open) => match leaf(ix) {
             Some(Leaf::Parent(section)) => state.set_section_open(section, open),
+            Some(Leaf::Setup(name)) => state.set_setup_open(&name, open),
             Some(Leaf::ModelGroup(key)) => state.set_model_group_expanded(&key, open),
             _ => {}
         },
-        Act::Menu(ix) => menu(state, leaves, ix),
+        // The kit draws the menu (`browser_menu`): note its target.
+        Act::Menu(ix) => state.tree_menu = super::browser_menu::target_of(leaves, ix),
         Act::MenuItem(ix, id) => super::browser_menu::pick(ctx, state, leaves, ix, &id),
         Act::Move { source, target, after } => {
             if let (Some(Leaf::Op(name) | Leaf::Entry(name)), Some(Leaf::Op(to) | Leaf::Entry(to))) = (leaf(source), leaf(target)) {
                 state.pending.push_back(CommandKind::ReorderOperation { name, target: to, after });
             }
         }
-        Act::Rename(ix) => {
-            if let Some(Leaf::ModelGroup(key)) = leaf(ix) {
-                state.begin_model_group_rename(&key);
-            }
-        }
+        Act::Rename(ix) => match leaf(ix) {
+            Some(Leaf::ModelGroup(key)) => state.begin_model_group_rename(&key),
+            Some(Leaf::Op(name)) => super::tree_menu::rename(state, &name),
+            _ => {}
+        },
         // #5887: opens the Issues card at the row of its operation (and
         // selects the operation, as a click on the row does).
         // #6955: stops the generation of that operation (the Jobs tab's rule).
@@ -177,25 +168,23 @@ fn run(ctx: &egui::Context, state: &mut State, leaves: &[Leaf], act: Act) {
     }
 }
 
-/// A secondary click opened row `ix`'s menu (the kit draws it,
-/// `browser_menu`): note its target, and activate the setup of a setup's
-/// Operations or Fixtures row first, so the menu works on the row that was
-/// clicked (Paste, the entry adds). Model rows offer Use / Stop using as
-/// fixture, a setup's Fixtures node Import fixture… (#339 slice 4).
-fn menu(state: &mut State, leaves: &[Leaf], ix: usize) {
-    if let Some(Leaf::SetupOps(setup) | Leaf::Page(setup, SetupPage::Fixtures)) = leaves.get(ix) {
-        focus(state, setup);
-    }
-    state.tree_menu = super::browser_menu::target_of(leaves, ix);
-}
-
-/// Make `setup` the active setup (one undoable `ActivateSetup`) unless it
-/// already is, or it is the implicit setup of a setup-free document.
+/// Make `setup` the active setup unless it already is, or it is the
+/// implicit setup of a setup-free document. Since slice 43 activation is
+/// view state (`state_active_setup`): no undo step, no dirty flag.
 pub(super) fn focus(state: &mut State, name: &str) {
     if name.is_empty() || setup::active(&state.world).as_deref() == Some(name) {
         return;
     }
     state.pending.push_back(CommandKind::ActivateSetup(Some(name.to_owned())));
+}
+
+/// Activate the setup of the operation or program entry `name` (slice 43).
+fn focus_owner(state: &mut State, name: &str) {
+    let owner = model::find_by_name(&state.world, name)
+        .and_then(|e| camcraft_app::program_entry::effective_setup(&state.world, &e));
+    if let Some(setup) = owner {
+        focus(state, &setup);
+    }
 }
 
 /// The View door's contents: the same switches the inline block used to
@@ -276,25 +265,23 @@ fn close_view_door(ui: &mut Ui) {
     ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
 }
 
-fn ctx(name: &str) -> Option<&str> {
-    (!name.is_empty()).then_some(name)
-}
-
 pub(super) fn eye(state: &mut State, leaf: &Leaf) {
     match leaf {
         Leaf::Model(n) | Leaf::Sketch(_, n) => State::toggle_visibility(&mut state.hidden_models, n),
         Leaf::ModelGroup(key) => state.toggle_model_group_visibility(key),
-        Leaf::Stock(s) => {
-            let name = setup::stock_entity_name(&state.world, ctx(s));
-            State::toggle_visibility(&mut state.hidden_stocks, &name);
-        }
-        Leaf::Wcs(s) => {
-            let name = setup::wcs_entity_name(&state.world, ctx(s));
-            State::toggle_visibility(&mut state.hidden_offsets, &name);
-        }
         Leaf::Op(n) => State::toggle_visibility(&mut state.hidden_paths, n),
         Leaf::Setup(n) => state.toggle_setup_display(n),
         _ => {}
+    }
+}
+
+/// Open the Stock group of `setup`'s page with its block selected.
+pub(super) fn open_stock(state: &mut State, setup: &str) {
+    focus(state, setup);
+    actions::target(state, UiTarget::Stock);
+    let name = setup::stock_entity_name(&state.world, Some(setup).filter(|n| !n.is_empty()));
+    if model::find_by_name(&state.world, &name).is_some() {
+        state.pending.push_back(CommandKind::Select(Some(name)));
     }
 }
 
@@ -302,30 +289,10 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
     match leaf {
         // A section header folds through the kit (`click_folds`).
         Leaf::Section | Leaf::Parent(_) => {}
-        // Target-only: browsing setups never arms Del.
-        Leaf::Setups => actions::target(state, UiTarget::Setups),
-        Leaf::Setup(name) => actions::target(state, UiTarget::SetupNode(name, SetupPage::Settings)),
-        Leaf::Stock(s) => {
-            focus(state, &s);
-            actions::target(state, UiTarget::Stock);
-            let name = setup::stock_entity_name(&state.world, ctx(&s));
-            if model::find_by_name(&state.world, &name).is_some() {
-                state.pending.push_back(CommandKind::Select(Some(name)));
-            }
+        Leaf::Setup(name) => {
+            focus(state, &name);
+            actions::target(state, UiTarget::SetupNode(name, SetupPage::Settings));
         }
-        Leaf::Wcs(s) => {
-            focus(state, &s);
-            actions::target(state, UiTarget::Wcs);
-            let name = setup::wcs_entity_name(&state.world, ctx(&s));
-            if model::find_by_name(&state.world, &name).is_some() {
-                state.pending.push_back(CommandKind::Select(Some(name)));
-            }
-        }
-        Leaf::Page(s, page) => {
-            focus(state, &s);
-            actions::target(state, UiTarget::SetupNode(s, page));
-        }
-        Leaf::SetupOps(s) => focus(state, &s),
         Leaf::Model(n) => {
             actions::target(state, UiTarget::Model(n.clone()));
             state.pending.push_back(CommandKind::Select(Some(n)));
@@ -341,11 +308,22 @@ pub(super) fn click(state: &mut State, leaf: Leaf) {
             actions::target(state, UiTarget::Stock);
             state.pending.push_back(CommandKind::Select(Some(n)));
         }
+        // Slice 43 (flow v2 4.2): the active setup follows the selection.
         Leaf::Op(n) => {
+            focus_owner(state, &n);
             actions::target(state, UiTarget::Operation(n.clone()));
             state.pending.push_back(CommandKind::Select(Some(n)));
         }
         // #155: selected, so Del deletes it (undoable); no page of its own.
-        Leaf::Entry(n) => state.pending.push_back(CommandKind::Select(Some(n))),
+        Leaf::Entry(n) => {
+            focus_owner(state, &n);
+            state.pending.push_back(CommandKind::Select(Some(n)));
+        }
+        // D2 fallback: a setup's row opens the matching group of its page.
+        Leaf::Prop(setup, p) => {
+            focus(state, &setup);
+            actions::target(state, p.target(&setup));
+        }
+        Leaf::Tool(_, n) => super::tool_library_dialog::leave::open_tool(state, &n),
     }
 }

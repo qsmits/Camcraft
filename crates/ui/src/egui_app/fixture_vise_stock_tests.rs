@@ -108,10 +108,10 @@ fn a_refused_fit_from_the_queue_is_named_in_the_dialog_in_plain_english() {
 }
 
 #[test]
-fn the_browsers_stock_row_reads_not_set_until_the_stock_has_a_body() {
+fn the_tip_of_the_setup_reads_not_set_until_the_stock_has_a_body() {
     let row = |state: &State| {
         let (rows, _) = super::panes::browser_rows(state);
-        rows.iter().find(|r| r.label == "Stock").map(|r| r.suffix.clone())
+        rows.iter().flat_map(|r| r.suffix.lines()).find_map(|l| l.strip_prefix("Stock: ").map(str::to_owned))
     };
     assert_eq!(row(&State::new()).as_deref(), Some("not set"));
     // #7018: a stock with a body shows its size (X x Y x Z) in the document units.

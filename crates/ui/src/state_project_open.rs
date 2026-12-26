@@ -69,6 +69,7 @@ impl State {
         self.post_last_dir = None; self.post_last_name = None;
         self.rename_draft = None;
         self.operation_clipboard = None; // #8880: nor the places of its operation
+        self.setup_groups.restart();
         self.selection.clear(); self.selection_undo = None; // #6894: ids do not cross worlds
         self.live_approval.new_document(); // #7033: no approval of the old document applies
         self.hole_scan = HoleScan::default();

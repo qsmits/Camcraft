@@ -19,7 +19,7 @@ pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'stati
         C::ExportAgieInspection(_) | C::SetupSheetDialog | C::SetupSheetFile(_) | C::ToolListExportDialog(_) | C::ToolListExportFile { .. } | C::SheetReportExport { .. } => "not exported",
         C::ExportStockDialog | C::ExportStockFile(_) => "not exported",
         C::GenerateOperation(name) | C::GenerateOperationDraft(name) if name == page => "not generated",
-        C::RegenerateAll | C::RegenerateProgram => "not regenerated",
+        C::RegenerateAll | C::RegenerateSetup(_) | C::RegenerateProgram => "not regenerated",
         C::NewDocument | C::OpenProjectDialog | C::OpenProjectFile(_) | C::OpenProjectReadOnly(_) | C::OpenPicked(_) | C::OpenRecent(..) => "the document stays open",
         C::ActivateDocument(_) | C::CloseDocument(_) | C::Quit => "the document stays open",
         C::ChangeOperationKind { name, .. } if name == page => "the kind is not changed",
