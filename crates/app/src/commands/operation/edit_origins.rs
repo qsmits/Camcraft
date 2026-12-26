@@ -100,10 +100,7 @@ impl EditOperationParams {
             self.next.origins.set(*n, if by_tool { Origin::Given } else { Origin::Typed });
             self.next.origins.drop_intent(n.name());
         }
-        if let Some(tool) = tool_named(world, &self.next.tool) {
-            let cut = Cut::of(world, self.next.setup.as_deref(), &self.next.tool, &tool);
-            numbers::settle(&mut self.next, &cut);
-        }
+        self.next = numbers::settled(world, self.next);
         self
     }
 }

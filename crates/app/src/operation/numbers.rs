@@ -158,15 +158,16 @@ pub(crate) fn given(op: &Operation, cut: &Cut<'_>) -> OpParams {
 #[must_use]
 pub(crate) fn after_edit(world: &World, before: &Operation, mut next: Operation) -> Operation {
     let Some(tool) = tool_of(world, &next.tool) else { return next };
-    let cut = Cut::of(world, next.setup.as_deref(), &next.tool, &tool);
+    let cut = Cut::of(world, next.setup.as_deref(), "", &tool);
     let stood = feeds(&before.params);
     let fresh: Vec<&str> = feeds(&next.params).into_iter().filter(|(what, v)| !stood.iter().any(|(w, was)| w == what && origins::close(*was, *v))).map(|(what, _)| what).collect();
     let retimed = before.spindle_rpm != next.spindle_rpm;
     if retimed || !fresh.is_empty() {
         let mut was = before.clone();
         fill(&mut was, &cut);
-        for (what, _) in stood.iter().filter(|(what, _)| next.origins.intent(&key(what)).is_none() && !fresh.contains(what) && !is_given(&next, what)) {
-            if let Some(i) = was.origins.intent(&key(what)) {
+        for (what, _) in &stood {
+            let old = next.origins.intent(&key(what)).is_none() && !fresh.contains(what) && !is_given(&next, what);
+            if let Some(i) = was.origins.intent(&key(what)).filter(|_| old) {
                 next.origins.intend(&key(what), i.clone());
             }
         }
@@ -196,7 +197,8 @@ fn tool_of(world: &World, name: &str) -> Option<Tool> {
 #[must_use]
 pub(crate) fn settled(world: &World, mut op: Operation) -> Operation {
     if let Some(tool) = tool_of(world, &op.tool) {
-        settle(&mut op, &Cut::of(world, op.setup.as_deref(), &op.tool, &tool));
+        let cut = Cut::of(world, op.setup.as_deref(), "", &tool);
+        settle(&mut op, &cut);
     }
     op
 }

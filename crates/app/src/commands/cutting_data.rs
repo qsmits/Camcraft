@@ -220,7 +220,7 @@ impl ApplyCuttingData {
         // typed feed goes with the speed (`numbers::land`).
         let hole = s.hole.is_some();
         let stated: &[(Number, f64)] = if s.turning.is_some() { &[] } else { &[(Number::Feed, s.feed), (Number::Plunge, s.feed)][..if hole { 2 } else { 1 }] };
-        let edit = edit.map(|e| if stated.is_empty() && !override_rpm { e.by_tool() } else { e.suggested(world, !override_rpm, stated) }).filter(EditOperationParams::changes);
+        let edit = edit.map(|e| e.suggested(world, !override_rpm, stated)).filter(EditOperationParams::changes);
         // #7569: `judged`, not `new` - the suggestion reads the operation's
         // setup machine, and a hold here would read the active setup's
         // maximum. One machine judges the pair the suggestion states.

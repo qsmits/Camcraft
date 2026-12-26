@@ -132,7 +132,7 @@ pub(super) fn apply(world: &World, command: impl Command + 'static) -> Box<dyn C
     let operations: Vec<_> = stands(world)
         .into_iter()
         .filter_map(|(name, now)| {
-            let next = followed(before.get(&name)?, &now, command.lowers_speed(&name))?;
+            let next = followed(before.get(&name)?, &now)?;
             Some((name, now.op, next))
         })
         .collect();
