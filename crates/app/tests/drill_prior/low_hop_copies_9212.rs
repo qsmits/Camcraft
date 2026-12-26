@@ -142,15 +142,43 @@ fn two_copies_on_the_second_plate_stand_on_one_block() {
     assert!(!at([(-61.0, 31.0), (61.0, 31.0)], &[1, 2, 4]), "the same, 1 mm clear");
 }
 
-/// Setup2 has an old copy of the block, 100 wide, and takes the one of Setup1, which is 60 wide now. Copy 2 at X99 has a block of
-/// its own, and its holder is 2 mm over the side of it.
-#[test]
-fn an_old_copy_of_the_stock_does_not_hide_the_block_of_a_copy() {
+/// Setup2 has an unedited copy of the block of 100 x 40, and takes the one of Setup1, which is `dx` x `dy` at X `at` now.
+fn with_an_old_copy((dx, dy): (f64, f64), at: f64) -> Doc {
     let mut d = Doc::new(30.0, None);
     d.activate("Setup1");
-    d.declare(full(60.0, 40.0, 30.0));
+    d.declare_at(full(dx, dy, 30.0), Point3::new(at, 0.0, 0.0));
     d.activate("Setup2");
-    assert!(held(&folder(d, [(-45.0, 28.0), (45.0, 28.0)], (99.0, 0.0), Some(1))), "copy 2 goes through its own block");
+    d
+}
+
+/// The hop goes along the front of the block, past its two ends, with its holder 2 mm over the front side or 5 mm in front of it. A
+/// copy that is further away than the block is now has a block of its own, whatever the old one was.
+#[test]
+fn an_old_copy_of_the_stock_does_not_hide_the_block_of_a_copy() {
+    let row = |dir: [f64; 3], count: u32, spacing: f64| PatternKind::Linear { dir, count, spacing };
+    let (x, y) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let at = |size: (f64, f64), mid: f64, gap: f64, kind: PatternKind, off: &[u32]| {
+        let (end, front) = (0.5 * size.0 + 11.0, 0.5 * size.1 + 10.0 + gap);
+        held(&pattern(with_an_old_copy(size, mid), [(mid - end, front), (mid + end, front)], &kind, off))
+    };
+    let (small, wide, flat) = ((60.0, 40.0), (140.0, 40.0), (100.0, 20.0));
+    for (what, size, mid, kind, off) in [
+        ("2 copies, only copy 2", small, 0.0, row(x, 2, 99.0), &[1][..]),
+        ("3 copies, only copy 3", small, 0.0, row(x, 3, 49.5), &[1, 2]),
+        ("narrower along Y, only copy 2", flat, 0.0, row(y, 2, 39.0), &[1]),
+        ("3 copies, copies 2 and 3", small, 0.0, row(x, 3, 49.5), &[1]),
+        ("3 copies, all on", small, 0.0, row(x, 3, 49.5), &[]),
+        ("2 copies, all on", small, 0.0, row(x, 2, 99.0), &[]),
+        ("copy 2 just past the block", small, 0.0, row(x, 2, 61.0), &[1]),
+        ("a wider block", wide, 0.0, row(x, 2, 145.0), &[1]),
+        ("the block was moved", (100.0, 40.0), 40.0, row(x, 2, 110.0), &[1]),
+        ("not changed", (100.0, 40.0), 0.0, row(x, 2, 100.0), &[1]),
+    ] {
+        assert!(at(size, mid, -2.0, kind, off), "{what}: a holder goes through a block");
+    }
+    for (count, spacing, off) in [(2, 99.0, &[1][..]), (2, 99.0, &[]), (3, 49.5, &[1])] {
+        assert!(!at(small, 0.0, 5.0, row(x, count, spacing), off), "{count} copies, off {off:?}: clear of each block");
+    }
 }
 
 /// The source of the stock is gone, so its mesh proves nothing: at a copy the box round it stands, as at the first place. Copy 2
