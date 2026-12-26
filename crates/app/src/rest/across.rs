@@ -39,6 +39,8 @@ pub use steps::{suppressed_cuts_ahead, suppressed_cuts_carried_in};
 use steps::{all_segments, passed, skip_before, steps_of};
 
 use super::ahead::{all_ahead, Ahead};
+use super::copies::Credited;
+use super::highest::body_of_copies;
 use crate::stock_sim::carry::{self, Entry};
 use crate::geometry::Point3;
 use crate::stock_sim::{Body, CarryTurn, Dexel, SimOp};
@@ -323,7 +325,12 @@ pub fn carried_stock_body(
     tool_r: f64,
     block: (Point3, Point3),
 ) -> Result<Option<(Bounds, Dexel)>, String> {
-    let chain = chain_of(world, name, setup, true)?;
+    let tool_r = super::alone::least_radius(world, name, setup, tool_r);
+    // #9212: the body as each copy of a pattern folder has it.
+    let chain = match super::copies::credited(world, name, setup, true)? {
+        Credited::Whole(chain) => chain,
+        Credited::Copies(common, seen) => return Ok(body_of_copies(world, &common, &seen, tool_r)?.and_then(|dex| bounds_in(&dex, block).map(|b| (b, dex)))),
+    };
     if !chain.crosses() {
         return Ok(None);
     }

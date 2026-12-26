@@ -9,7 +9,7 @@
 //! app::posting (posting_pattern: plan, pattern_problems), app::mcp::job.
 
 use super::pattern_folder::{face_params, linear, names, three_faces};
-use super::pattern_folder_post::{folder, has_word, post_fanuc, tool_changes};
+use super::pattern_folder_post::{regenerate, folder, has_word, post_fanuc, tool_changes};
 use super::Client;
 use camcraft_app::commands::{
     AddTool, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation, History, LoadMachine,
@@ -99,6 +99,7 @@ fn two_folders_that_name_one_operation_refuse_the_post_by_name() {
     let mut def = pattern_of(&world, &e).expect("def");
     def.members = names(&["Face2", "Face3"]);
     e.entity_view(&world).set(def);
+    regenerate(&world, &mut h);
     let err = posting::stream_records(&world).expect_err("Face2 has two shifts");
     assert!(err.contains("Pattern1") && err.contains("Pattern2") && err.contains("Face2"), "{err}");
     assert!(err.contains("one folder only"), "{err}");

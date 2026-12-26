@@ -32,9 +32,14 @@
 //!   that top again is lost inside the outline of the lower one. After a turn
 //!   of the part, that top can stand beside the lower block or under it, so
 //!   then the whole stated block must be covered.
+//! - **A laid bar is read by its round section** (#9264), as the lower block and
+//!   as the later stock. The clip to it takes the shoulders at its sides away,
+//!   and the material under its round underside is in no check of its setup.
 //! - **A model that is not proved to fill its bounds** cannot show that a block
-//!   is inside it, so the post is held. A mesh that is not closed proves nothing
-//!   (#9252).
+//!   is inside it, so the post is held. This is so for the stock that the
+//!   simulation started on, and for the later stock (#9264). A later stock that
+//!   is the stated model itself, at the same place, does cover it.
+//!   A mesh that is not closed proves nothing (#9252).
 //!
 //! Provenance: our own design; plain re-clamp practice and standard geometry.
 //! No vendor material consulted.
@@ -51,7 +56,7 @@ use crate::setup_relative::transform_between;
 use crate::setup_stock::{self, StockSource};
 use crate::setup_stock_copy::{length, missing, stands_on};
 use crate::stock::StockShape;
-use crate::stock_sim::{Cut, cut_of, route};
+use crate::stock_sim::{Cut, LaidBar, cut_of, route};
 
 /// The least length that holds the post, mm: as the check of #8078.
 const TOL: f64 = 1e-3;
@@ -207,6 +212,8 @@ struct Block {
     at: Location,
     facets: Vec<Triangle>,
     bounds: Aabb,
+    /// The stock as a round bar that lies on its side in the setup `seen`.
+    bar: Option<LaidBar>,
 }
 
 impl Block {
@@ -223,7 +230,12 @@ impl Block {
             return Err(format!("a point of the stock of '{name}' is not a finite number"));
         }
         let bounds = setup_align::bounds(points(&facets)).ok_or_else(none)?;
-        Ok(Self { shape, at, facets, bounds })
+        let end = |z: f64| p(transform_point(Point3::new(0.0, 0.0, z), at.pos, at.rot));
+        let bar = match shape {
+            StockShape::Cylinder { diameter, height } => LaidBar::between(end(0.0), end(height), diameter * 0.5),
+            _ => None,
+        };
+        Ok(Self { shape, at, facets, bounds, bar })
     }
 
     /// Is the solid the full block of its bounds? Each facet must lie in a side
@@ -264,6 +276,16 @@ impl Block {
         !read.bodies.is_empty() && read.bodies.iter().all(|b| matches!(b, BodyWinding::Outward | BodyWinding::InsideOut))
     }
 
+    /// Is `other` the same body at the same place? The facets are compared in
+    /// their order, as one model gives them. A different order reads `false`:
+    /// the safe side.
+    fn is_same(&self, other: &Self) -> bool {
+        self.facets.len() == other.facets.len()
+            && points(&self.facets)
+                .zip(points(&other.facets))
+                .all(|(p, q)| (p.x - q.x).abs() <= TOL && (p.y - q.y).abs() <= TOL && (p.z - q.z).abs() <= TOL)
+    }
+
     /// How far `p` stands outside the outline of this own stock, seen from +Z.
     /// A standing bar is round; each other stock that the clip accepts is
     /// square to the setup.
@@ -301,11 +323,23 @@ fn stands_past(world: &World, origin: &str, stated: &str) -> Option<String> {
 }
 
 /// Where the block of `stated` stands over the block of `low`, in words. The
-/// clip to `low` ended the stock at its top, inside its outline.
+/// clip to `low` ended the stock at its top, inside its outline. The top of a
+/// laid bar is round.
 fn stands_over(world: &World, low: &str, stated: &str) -> Option<String> {
     let read = || -> Result<Option<String>, String> {
-        let there = Block::of(world, low, low)?.bounds;
-        let block = Block::of(world, stated, low)?.bounds;
+        let there = Block::of(world, low, low)?;
+        let block = Block::of(world, stated, low)?;
+        if let Some(bar) = &there.bar {
+            let out = bar.out_over(&block.facets);
+            if out > TOL {
+                return Ok(Some(format!(
+                    "stands {} out from the round side of the stock of setup '{low}', where the stock ends since then",
+                    length(out)
+                )));
+            }
+        }
+        // For a bar too: the bounds hold a body that is only beside it.
+        let (there, block) = (there.bounds, block.bounds);
         let apart = |lo: f64, hi: f64, l: f64, h: f64| hi.min(h) - lo.max(l) <= TOL;
         let up = block.max.z - there.max.z;
         if up <= TOL
@@ -338,8 +372,20 @@ fn not_covered(world: &World, lost: &Lost, stands: &str) -> Option<String> {
         if out(&block) && low.as_ref().is_none_or(out) {
             return Ok(Some("is smaller than that block, seen from +Z".to_owned()));
         }
-        let from = low.map_or(block.bounds.min.z, |low| low.bounds.max.z.max(block.bounds.min.z));
-        Ok((own.bounds.min.z > from + TOL).then(|| "starts over a part of that material".to_owned()))
+        if matches!(own.shape, StockShape::FromModel { .. }) && !own.fills_its_bounds() && !own.is_same(&block) {
+            return Ok(Some("is a model that is not a plain full block, so it is not sure that it covers that block".to_owned()));
+        }
+        // The round top of a bar can only make the lost part start lower.
+        let over = |low: &Block| {
+            let flat = low.bounds.max.z.max(block.bounds.min.z);
+            low.bar.as_ref().map_or(flat, |bar| bar.lost_from(&block.facets).map_or(block.bounds.min.z, |z| z.min(flat)))
+        };
+        let from = low.as_ref().map_or(block.bounds.min.z, over);
+        let under = match &own.bar {
+            Some(bar) => bar.out_under(&block.facets, from) > TOL,
+            None => false,
+        };
+        Ok((under || own.bounds.min.z > from + TOL).then(|| "starts over a part of that material".to_owned()))
     };
     if not_before(world, &lost.setup, stands) {
         return None;

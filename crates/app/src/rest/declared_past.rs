@@ -17,6 +17,7 @@
 
 use flecs_ecs::prelude::World;
 
+use super::copies::{V, shifts};
 use super::across::{self, Chain};
 use super::ahead::Ahead;
 use super::declared_over::cut_by;
@@ -36,6 +37,8 @@ const BOTTOM_TOL: f64 = 1e-5;
 pub(super) struct DeclaredPast {
     declared: Vec<Triangle>,
     carried: Vec<Triangle>,
+    /// The other places of the path: a copy can stand over a gap that the first place does not have (#9212).
+    copies: Vec<V>,
 }
 
 impl DeclaredPast {
@@ -45,13 +48,37 @@ impl DeclaredPast {
     ///
     /// # Errors
     /// A stock with no geometry.
-    pub(super) fn of(world: &World, chain: &Chain, setup: Option<&str>) -> Result<Option<Self>, String> {
-        if !can_leave_gaps(world, chain, setup) {
+    pub(super) fn of(world: &World, chain: &Chain, setup: Option<&str>, copies: &[V]) -> Result<Option<Self>, String> {
+        if !can_leave_gaps(world, chain, setup) && (copies.is_empty() || !is_wider(world, chain, setup)) {
             return Ok(None);
         }
         let origin = crate::setup::effective(world, chain.origin());
         let carried = turned_facets(world, chain, origin.as_deref())?;
-        Ok(Some(Self { declared: stock_facets(world, setup)?, carried }))
+        Ok(Some(Self { declared: stock_facets(world, setup)?, carried, copies: copies.to_vec() }))
+    }
+
+    /// Is there declared material that the carried stock does not have, on the lattice of `dex`?
+    ///
+    /// # Errors
+    /// A stock that cannot be read.
+    pub(super) fn fills(&self, dex: &Dexel) -> Result<bool, String> {
+        Ok(self.gaps(dex)?.is_some())
+    }
+
+    /// The gaps at each place of the path, in the frame of the first one.
+    fn gaps(&self, dex: &Dexel) -> Result<Option<DeclaredGaps>, String> {
+        let mut all = DeclaredGaps::of(dex, &self.declared, &self.carried)?;
+        for c in &self.copies {
+            camcraft_motion::cancel::check_inner().map_err(|e| e.to_string())?;
+            let to = |p: Point3| Point3::new(p.x - c[0], p.y - c[1], p.z - c[2]);
+            let seen = |f: &[Triangle]| f.iter().map(|f| Triangle::new(to(f.a), to(f.b), to(f.c))).collect::<Vec<_>>();
+            let here = DeclaredGaps::of(dex, &seen(&self.declared), &seen(&self.carried))?;
+            all = match (all, here) {
+                (Some(all), Some(here)) => Some(all.and(&here)?),
+                (all, here) => all.or(here),
+            };
+        }
+        Ok(all)
     }
 
     /// `left`, what the whole program ahead leaves of the carried stock, with
@@ -60,7 +87,7 @@ impl DeclaredPast {
     /// # Errors
     /// A stock that cannot be read, or a cut that the column grid refuses.
     pub(super) fn grid(&self, left: Dexel, own: &[Ahead]) -> Result<Dexel, String> {
-        match DeclaredGaps::of(&left, &self.declared, &self.carried)? {
+        match self.gaps(&left)? {
             Some(gaps) => gaps.fill(&left, |dex| cut_by(dex, own)),
             None => Ok(left),
         }
@@ -133,6 +160,15 @@ fn is_square_box(world: &World, setup: Option<&str>) -> bool {
     (bounds - dx * dy * dz).abs() <= 1e-9 * bounds
 }
 
+/// Does the declared block of `setup` stand past a side of the uncut carried block? The grid ends there, and a copy can stand on it.
+fn is_wider(world: &World, chain: &Chain, setup: Option<&str>) -> bool {
+    if !chain.crosses() || !crate::setup_stock::has_declared_stock(world, setup) {
+        return false;
+    }
+    let bounds = (crate::model::stock_world_aabb_for(world, setup), across::carried_block(world, chain));
+    !matches!(bounds, (Some(d), Ok(Some((lo, hi)))) if d.min.x >= lo.x - BAR_TOL && d.min.y >= lo.y - BAR_TOL && d.max.x <= hi.x + BAR_TOL && d.max.y <= hi.y + BAR_TOL)
+}
+
 /// The stock that the setup of `name` takes from an earlier one is inside these
 /// solids together, in the frame of `setup`: the uncut stock of the origin setup
 /// after the turns, and the block that `setup` declares (#9001). With them, the
@@ -177,7 +213,7 @@ fn stock_facets(world: &World, setup: Option<&str>) -> Result<Vec<Triangle>, Str
 /// A refused carry, or a stock that cannot be read.
 pub(crate) fn declared_gaps(world: &World, name: &str, setup: Option<&str>) -> Result<bool, String> {
     let chain = across::chain_of(world, name, setup, false)?;
-    match DeclaredPast::of(world, &chain, setup)? {
+    match DeclaredPast::of(world, &chain, setup, &shifts(world, name))? {
         Some(past) => stands_past(&past.declared, &past.carried),
         None => Ok(false),
     }

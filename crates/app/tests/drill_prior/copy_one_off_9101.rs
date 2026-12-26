@@ -218,6 +218,7 @@ fn a_rapid_through_a_wall_that_only_the_other_copies_cut_holds_the_post() {
     for kind in [ROW, GRID] {
         let mut on = Job::wells(true);
         on.folder(&kind, &["Slot3"]);
+        on.generate("Slot3"); // #9212: the two wells are cut at their own place only.
         on.drill();
         on.posts("each copy on");
 
@@ -237,6 +238,7 @@ fn a_rapid_through_a_wall_that_only_the_other_copies_cut_holds_the_post() {
 fn a_path_made_before_copy_1_was_switched_off_is_stale() {
     let mut job = Job::wells(true);
     let folder = job.folder(&ROW, &["Slot3"]);
+    job.generate("Slot3");
     job.drill();
     job.posts("before");
     job.copy_one(&folder, false);

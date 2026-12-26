@@ -17,7 +17,7 @@ pub fn generate(
     let job = collect_job(world, op, op_name).inspect_err(|e| {
         tracing::warn!(op = op_name, kind = %op.params.kind(), "generation refused before it ran: {e}");
     })?;
-    run_job(job)
+    super::run_job(job)
 }
 
 mod rotary_parallel_arm; // #7472: the Rotary Parallel run choice (ladder or one pass).
@@ -28,7 +28,7 @@ use shank::shank_of;
 pub(super) mod v2;
 mod leave;
 pub(crate) use leave::stock_to_leave_of;
-pub use run_job::run_job;
+pub(super) use run_job::run_one;
 // #6509 review: the depth law of each kind, and the edge-follow Trace's
 // door, live in their own files (the 400-line law).
 mod depth_law;
@@ -87,7 +87,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         prior_staged: _,
         verify_prior, stock_doubt,
         mut drills_ahead,
-        turned_ahead, tap_pair, thread_walls,
+        turned_ahead, tap_pair, thread_walls, copy_gap: _, alone: _, leave_ahead,
         is_mill,
         machine_kind,
         machine_rotaries,
@@ -268,7 +268,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
         return Ok((path, warnings));
     }
     // #5680: the thickest skin the program ahead may have left on a wall.
-    let prior_leave = verify_prior.as_ref().map_or(0.0, crate::rest::PriorPlan::leave);
+    let prior_leave = verify_prior.as_ref().map_or(0.0, crate::rest::PriorPlan::leave).max(leave_ahead);
     // The skin law of a 3D Pocket that keeps less (its arm sets it).
     let mut skin_law: Option<verify::LeaveLaw> = None;
     // The program ahead, cut only when a law asks (#89, #96 review).
@@ -299,7 +299,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 &mut drive_chains,
                 &mut slot_bound,
                 &mut prior,
-                &mut drills_ahead,
+                &mut drills_ahead.common,
                 &mut keep_parts,
                 &mut neighbour_parts,
                 &mut area,
@@ -5045,7 +5045,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             super::clearance_stock::acquit(&path, mode, &reread, Some(&mut verify_prior), &mut warns);
             let clearance_note = super::clearance_stock::note(&path, hl.clearance, stock_top_z, false, &warns);
             // #9001: the shank and the holder over a cutter that is in air.
-            super::rapid_stack::judge(&path, &ctx, &material.bodies, &super::rapid_stack::RawStock { solid: super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets), known: stock_fidelity_known, excess: stack_excess, carried: stack_carried.as_ref() }, Some(&mut verify_prior), &mut warns);
+            super::rapid_stack::judge(&path, &ctx, &material.bodies, &super::rapid_stack::RawStock { solid: super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets), known: stock_fidelity_known, excess: stack_excess, carried: &stack_carried }, Some(&mut verify_prior), &mut warns);
             // #5680: a vertical rapid through the skin the program ahead
             // left on a wall is a rapid in stock; no prior grid acquits it
             // (the skin is thinner than its cell), so it is judged last.
@@ -5442,8 +5442,8 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             let clearance_note = super::clearance_stock::note(&path, hl.clearance, st_local, true, &warns);
             // #9001: the same in the plane's frame, on the raw stock.
             let stack_stock = super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t));
-            let carried = stack_carried.as_ref().map(|c| c.in_plane(f));
-            super::rapid_stack::judge(&path, &ctx_plane, &m_gen.bodies, &super::rapid_stack::RawStock { solid: stack_stock.as_deref(), known: stock_fidelity_known, excess: stack_excess, carried: carried.as_ref() }, None, &mut warns);
+            let carried = stack_carried.in_plane(f);
+            super::rapid_stack::judge(&path, &ctx_plane, &m_gen.bodies, &super::rapid_stack::RawStock { solid: stack_stock.as_deref(), known: stock_fidelity_known, excess: stack_excess, carried: &carried }, None, &mut warns);
             // #2901: the first traverse, read along the plane's tool axis.
             // #2987: the table read where the tool can meet it.
             let over = super::first_traverse::Over { stock_top: st_local, fixtures: &fixture_boxes, names: &fixture_names, rotaries: super::first_traverse::rotaries_of(machine_rotaries.as_ref()), turned, clearance: hl.clearance, z_stroke };

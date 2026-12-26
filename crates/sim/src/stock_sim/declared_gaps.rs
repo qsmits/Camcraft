@@ -101,6 +101,19 @@ impl DeclaredGaps {
         Ok(any.then_some(Self { tops }))
     }
 
+    /// These gaps and those of `other`, the higher top in each column (#9212: a
+    /// path that is cut at more than one place).
+    ///
+    /// # Errors
+    /// Gaps of a different grid.
+    pub fn and(mut self, other: &Self) -> Result<Self, String> {
+        if self.tops.len() != other.tops.len() {
+            return Err("the gaps are on different grids".into());
+        }
+        self.tops.iter_mut().zip(&other.tops).for_each(|(t, o)| *t = t.max(*o));
+        Ok(self)
+    }
+
     /// `left` (what all the operations ahead leave of the carried stock) with
     /// the declared material in the gaps. `cut` takes the operations of the
     /// setup itself from that material: no earlier setup had it.

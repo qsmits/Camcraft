@@ -67,8 +67,8 @@ pub struct GenJob {
     pub(super) stock_fidelity_known: bool,
     /// #9001: the excess of the holder law, without the mark of an unknown chord (`material::judged_excess`).
     pub(super) stack_excess: f64,
-    /// #9001: the true shape of a carried stock that is judged as a box, for the holder law.
-    pub(super) stack_carried: Option<super::rapid_stack::Carried>,
+    /// #9001: the true shape of a carried stock that is judged as a box, for the holder law; #9212: and the copies of the path.
+    pub(super) stack_carried: super::rapid_stack::TrueStock,
     pub(super) section_z: Option<Result<f64, GenError>>,
     pub(super) picked_region: Option<Result<Region, GenError>>,
     pub(super) contour_sel:
@@ -105,12 +105,12 @@ pub struct GenJob {
     pub(super) stock_doubt: Option<crate::stock_sim::Unproven>,
     /// The Drill ops ahead, for the turned family's rapid law (#103)
     /// and the pilot and tap bore check (#7454).
-    pub(super) drills_ahead: Vec<crate::rest::DrillAhead>,
+    pub(super) drills_ahead: crate::rest::DrillsAhead,
     /// The turning ops ahead, for the same law (#159).
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
     /// The tap and its tap-drill partner on one axis (#6125): `tap_pair::pair_of`.
     pub(super) tap_pair: Option<super::tap_pair::TapPair>,
-    pub(super) thread_walls: crate::thread_callout_ops::ThreadWalls, // #6374: the bores of the callouts
+    pub(super) thread_walls: crate::thread_callout_ops::ThreadWalls, pub(super) copy_gap: Option<crate::rest::CopyGap>, pub(super) alone: Option<Box<GenJob>>, pub(super) leave_ahead: f64, // #6374: the bores of the callouts; #9212
     pub(super) is_mill: bool,
     /// The document's machine kind (M13.5): the lathe routes the Drill
     /// kind down the spindle axis, and the rotary kinds read their
@@ -239,7 +239,7 @@ pub(super) fn unreached(what: &str) -> GenError {
 /// the tilt refusals) refuses HERE, exactly as the old head refused;
 /// everything an arm used to refuse at lives on as a stored `Result`
 /// for `run_job` to take at that exact statement.
-pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
+pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
     // Raw operations can reach generation without the Create/Edit doors:
     // refuse picked Chamfer combinations before a machining frame is built,
     // and (#4855) a loaded swarf tolerance past its bound, by name.
@@ -468,7 +468,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         stock_cover_allowance = allowance;
         stock_cover_carried = facets.filter(|_| matches!(op.params, OpParams::Contour { .. }));
     }
-    let mut stack_carried = carried.stock.as_ref().and_then(|_| super::rapid_stack::Carried::of(world, op_name, setup));
+    let mut stack_carried = super::rapid_stack::TrueStock::of(world, op_name, setup, carried.stock.is_some());
     if let Some((facets, aabb)) = carried.stock {
         if matches!(op.src, SrcRef::Stock) {
             material.facets = facets.clone();
@@ -530,7 +530,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         && op.params.links().is_some_and(|l| l.approach.predrilled);
     let bore = matches!(op.params, OpParams::Drill { .. });
     let drills_ahead =
-        if turned || predrilled || bore { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
+        if turned || predrilled || bore { crate::rest::DrillsAhead::of(world, op_name, setup) } else { crate::rest::DrillsAhead::none() };
     let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
     let area = area_ctx(world, op, tool.diameter * 0.5, &material, part_solid);
     // #5185: a picked 2D Pocket passes its open edges.
@@ -619,7 +619,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         let hi = Point3::new(hi.x, hi.y, top);
         material.facets = crate::geometry::cube(lo, hi).facets.to_vec();
         material.top = top;
-        stack_carried = None;
+        stack_carried.carried = None;
         stock_facets = Some(material.facets.clone());
         stock_aabb = Some((lo, hi));
         analytic_stock = true;
@@ -664,7 +664,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         drills_ahead,
         turned_ahead,
         tap_pair: super::tap_pair::pair_of(world, op_name, &op.tool, &op.params, setup),
-        thread_walls: crate::thread_callout_ops::ThreadWalls::of(world, &op.src, setup, &op.params),
+        thread_walls: crate::thread_callout_ops::ThreadWalls::of(world, &op.src, setup, &op.params), copy_gap: crate::rest::copy_gap(world, op_name, setup), alone: None, leave_ahead: crate::rest::leave_ahead(world, op_name, setup),
         is_mill,
         machine_kind,
         machine_rotaries,

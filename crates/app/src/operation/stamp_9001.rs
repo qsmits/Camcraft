@@ -74,7 +74,7 @@ fn lowest_and_top(world: &World, setup: Option<&str>, src: &SrcRef, params: &OpP
 /// Write the salt into `h` where [`applies`] holds.
 pub(in crate::operation) fn write(
     world: &World,
-    tool_name: &str,
+    (op_name, tool_name): (&str, &str),
     setup: Option<&str>,
     src: &SrcRef,
     params: &OpParams,
@@ -84,6 +84,11 @@ pub(in crate::operation) fn write(
         // #9049 changed the text: a verdict of the law before it can miss a
         // contact at the corner of a cell.
         h.write(b"rapid-stack-standing-stock-9049");
+        // #9212: the stock is read as each copy of a pattern folder has it.
+        let places = crate::rest::places(world, op_name);
+        if places != [[0.0; 3]] {
+            places.iter().flatten().for_each(|v| h.write_u64(v.to_bits()));
+        }
     }
 }
 

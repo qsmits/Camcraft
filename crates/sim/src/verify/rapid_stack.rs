@@ -128,6 +128,12 @@ pub fn rapid_stack_unproved(path: &Toolpath, cx: &VerifyContext, solids: &[Vec<T
     suspects.iter().copied().filter(|&i| !clear(i)).collect()
 }
 
+/// Whether each of `solids` is a closed shell, so that it bounds its stock.
+#[must_use]
+pub fn closed_solids(solids: &[Vec<Triangle>]) -> bool {
+    solids.iter().all(|s| closed_shell(s))
+}
+
 /// No column stands over the stock top.
 fn over_the_top(cx: &VerifyContext, (_, _, low): (Point2, Point2, f64), (above, _): WideBand) -> bool {
     low - cx.model_excess.max(0.0) + above >= cx.stock_top_z - cx.z_tol

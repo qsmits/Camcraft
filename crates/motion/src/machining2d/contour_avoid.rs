@@ -107,9 +107,9 @@ fn contour_impl_avoid(
     let lad = match part {
         None => Ladder::uniform(&flat, band.loops.len()),
         Some((f, bodies, true)) => {
-            ladder_picked(&band.plan, f, bodies, &flat, p.top_z, r, p.stock_to_leave, &mut sink.lead_notes)
+            ladder_picked(&band.plan, f, bodies, &flat, p.top_z, r, p.stock_to_leave, &mut sink.lead_notes)?
         }
-        Some((f, bodies, false)) => ladder(&band.plan, f, bodies, &flat, p.top_z, r, p.stock_to_leave, &mut sink.lead_notes),
+        Some((f, bodies, false)) => ladder(&band.plan, f, bodies, &flat, p.top_z, r, p.stock_to_leave, &mut sink.lead_notes)?,
     };
     match part {
         Some((f, _, true)) => picked_law(&band.plan, f, &flat, &lad, d, p.side)?,

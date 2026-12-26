@@ -174,6 +174,10 @@ fn a_simultaneous_section_posted_as_pattern_copies_is_named_not_judged() {
         let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 10.0 };
         let mut h = History::default();
         h.execute(&world, CreatePatternFolder::new(&world, &kind, mode, &["FIVE2".to_string()]).expect("folder"));
+        // #9212: the copies are in the stamp of FIVE2. Its path is set by hand here, so it gets its stamp in the same way.
+        let (e, mut op, _) = op_of(&world, "FIVE2");
+        op.stamp = camcraft_app::operation::op_stamp(&world, &op, "FIVE2");
+        e.entity_view(&world).set(op);
         let (e1, op1, p1) = op_of(&world, "FIVE1");
         camcraft_app::fixture::turning_chain_of(&world, &e1, &op1, &p1).expect("FIVE1 is judged").expect("rides the chain");
         for (name, says) in [("FIVE2", "posted as pattern copies"), ("FIVE3", "starts after pattern copies")] {

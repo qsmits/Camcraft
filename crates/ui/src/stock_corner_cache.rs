@@ -371,3 +371,8 @@ mod tests {
         assert!(!crate::egui_app::issues_card::stock_corner_row::ticked(&state, "S2"));
     }
 }
+
+// #8731: the changed-input test of the `origin_words` cache (kept out of
+// this file for the 400-line rule).
+#[cfg(test)]
+mod words_tests;

@@ -17,12 +17,13 @@ use flecs_ecs::prelude::World;
 /// One operation ahead of the consumer: name and the hash of its
 /// recorded path signature (both digest terms), its tool atom (the grid depends
 /// on it), and the cached moves themselves when it has cut anything.
+#[derive(Clone, PartialEq)]
 pub(super) struct Ahead {
     pub(super) name: String,
     /// The operation's kind: on a lathe only the Facing kind is read
     /// ([`super::prior_plan`], #89 review).
     pub(super) kind: crate::operation::OpType,
-    path: u64,
+    pub(super) path: u64,
     /// The surely removed radius ([`credit::of`]).
     pub(super) radius: f64,
     /// How far the surely removed column ends above the tool's tip (#7441);
@@ -289,7 +290,11 @@ pub(crate) use prior_cuts::posted;
 /// cuts are not read.
 #[must_use]
 pub fn wall_passes(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Vec<WallPass> {
-    let ahead = ahead_of(world, name, setup, true);
+    let mut ahead = ahead_of(world, name, setup, true);
+    // #9212: a pass that not each copy of a pattern folder has clears no wall.
+    if let Some(p) = super::copies::Placing::of(world, name) {
+        ahead.retain(|a| p.covers(a));
+    }
     let flat = |op_name: &str| {
         crate::model::find_by_name(world, op_name)
             .and_then(|e| crate::model::operation_of(world, &e))

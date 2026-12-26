@@ -5,8 +5,12 @@
 //! 400-line limit (#318); twist drill point geometry from machine-tool
 //! handbooks. No vendor implementation inspected.
 
-use super::{ahead::ahead_of, credit};
-use crate::cl::Move;
+use std::collections::HashMap;
+
+use super::ahead::{Ahead, ahead_of};
+use super::copies::{MOST_MOVES, Placing, ROUNDING, V, moved, sub};
+use super::credit;
+use crate::cl::{Move, MoveKind};
 use flecs_ecs::prelude::World;
 
 /// A drill ahead in the setup, as the turned family's rapid law and
@@ -54,34 +58,161 @@ pub(crate) const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
 /// the meridian law reads it without the column grid (the prior plan's
 /// facing-only rule is unchanged).
 pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<DrillAhead> {
-    ahead_of(world, name, setup, true)
-        .into_iter()
-        .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0)
-        .map(|a| {
-            // The meridian reader takes a cylinder or cone. An oversize nose reaches full width at its rim;
-            // a corner steeper than the standard drill point uses the convex nose secant `corner / radius` (#7659).
-            // A tapered tip (#3371) states its face or ball in `corner`, which is no nose: it keeps its pointed
-            // cone here, which lies inside the tool.
-            let nose = a.corner.filter(|_| a.tip.is_none());
-            let oversize = nose.filter(|&c| c > a.radius);
-            let cone = if oversize.is_some() {
-                None
-            } else if let Some(c) = nose {
-                let base = if a.flat_bottom { 0.0 } else { a.cone.unwrap_or(STANDARD_POINT_COT) };
-                Some(base.max(c / a.radius))
-            } else if a.flat_bottom {
-                None
-            } else {
-                a.cone.or(Some(STANDARD_POINT_COT))
-            };
-            DrillAhead {
-                radius: a.radius,
-                cone,
-                moves: match oversize {
-                    Some(c) => credit::raised(&a.moves, c).into_owned(),
-                    None => a.moves,
-                },
+    // #9212: a hole counts when each copy of a pattern folder has it.
+    at_each_copy(world, name, ahead_in(world, name, setup))
+}
+
+/// One drill as its readers credit it.
+fn credited(a: Ahead) -> DrillAhead {
+    // The meridian reader takes a cylinder or cone. An oversize nose reaches full width at its rim;
+    // a corner steeper than the standard drill point uses the convex nose secant `corner / radius` (#7659).
+    // A tapered tip (#3371) states its face or ball in `corner`, which is no nose: it keeps its pointed
+    // cone here, which lies inside the tool.
+    let nose = a.corner.filter(|_| a.tip.is_none());
+    let oversize = nose.filter(|&c| c > a.radius);
+    let cone = if oversize.is_some() {
+        None
+    } else if let Some(c) = nose {
+        let base = if a.flat_bottom { 0.0 } else { a.cone.unwrap_or(STANDARD_POINT_COT) };
+        Some(base.max(c / a.radius))
+    } else if a.flat_bottom {
+        None
+    } else {
+        a.cone.or(Some(STANDARD_POINT_COT))
+    };
+    DrillAhead {
+        radius: a.radius,
+        cone,
+        moves: match oversize {
+            Some(c) => credit::raised(&a.moves, c).into_owned(),
+            None => a.moves,
+        },
+    }
+}
+
+/// Two hole centres nearer than this (mm) are one hole, as for the readers of a drilled hole.
+const SAME_HOLE: f64 = 1e-3;
+
+/// The straight way down of a drill: x, y, z.
+fn descent(m: &Move) -> Option<V> {
+    let down = m.kind != MoveKind::Rapid && m.arc.is_none() && (m.to.x - m.from.x).hypot(m.to.y - m.from.y) <= 1e-9 && m.to.z < m.from.z;
+    (down && m.to.x.is_finite() && m.to.y.is_finite() && m.to.z.is_finite()).then_some([m.to.x, m.to.y, m.to.z])
+}
+
+/// Ways down by the cell of their place: the lowest point, the radius and the cot of the point.
+type Holes = HashMap<(i64, i64), Vec<(V, f64, f64)>>;
+
+/// The drills ahead of an operation, and what each copy of a pattern folder has of them (#9212).
+pub struct DrillsAhead {
+    /// The holes that each place has: all the drills for an operation in no folder.
+    pub(crate) common: Vec<DrillAhead>,
+    /// The drills as each copy sees them, the first place first: that one has the list of an operation in no folder.
+    copies: Vec<Vec<DrillAhead>>,
+}
+
+impl std::ops::Deref for DrillsAhead {
+    type Target = [DrillAhead];
+    fn deref(&self) -> &[DrillAhead] {
+        &self.common
+    }
+}
+
+impl DrillsAhead {
+    pub(crate) fn of(world: &World, name: &str, setup: Option<&str>) -> Self {
+        Self { common: drills_ahead(world, name, setup), copies: at_places(world, name, setup).unwrap_or_default() }
+    }
+
+    pub(crate) fn none() -> Self {
+        Self { common: Vec::new(), copies: Vec::new() }
+    }
+
+    /// One list for each place that a hole must be right at.
+    pub(crate) fn each(&self) -> impl Iterator<Item = &[DrillAhead]> {
+        let one = self.copies.is_empty().then_some(&self.common[..]);
+        one.into_iter().chain(self.copies.iter().map(|c| &c[..]))
+    }
+}
+
+/// The drills of the setup ahead of `name`.
+fn ahead_in(world: &World, name: &str, setup: Option<&str>) -> Vec<Ahead> {
+    ahead_of(world, name, setup, true).into_iter().filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0).collect()
+}
+
+/// The drills as the place at `c` sees them. The first place has them as an operation in no folder: what another copy of a drill makes
+/// there does not count.
+fn seen_from(p: &Placing, drills: &[Ahead], c: V) -> Vec<DrillAhead> {
+    let first = c == [0.0; 3];
+    let places = |a: &Ahead| if first || p.with(a) { vec![c] } else { p.places(a) };
+    drills.iter().flat_map(|a| places(a).into_iter().filter_map(|s| moved(a, sub(s, c))).collect::<Vec<_>>()).map(credited).collect()
+}
+
+/// One list for each place; none for an operation in no folder. With too much to read, the copies have no hole.
+fn at_places(world: &World, name: &str, setup: Option<&str>) -> Option<Vec<Vec<DrillAhead>>> {
+    let p = Placing::of(world, name)?;
+    let drills = ahead_in(world, name, setup);
+    let work: usize = drills.iter().map(|a| a.moves.len() * p.places(a).len()).sum();
+    let read = work.saturating_mul(p.own.len()) <= MOST_MOVES;
+    Some(p.own.iter().map(|(_, c)| if read || *c == [0.0; 3] { seen_from(&p, &drills, *c) } else { Vec::new() }).collect())
+}
+
+/// The holes that each copy of `name` has (#9212): each drill whole that cuts each copy in the same way, and of the others each way
+/// down that every copy has as wide and as deep, from these drills or others.
+fn at_each_copy(world: &World, name: &str, ahead: Vec<Ahead>) -> Vec<DrillAhead> {
+    let Some(p) = Placing::of(world, name) else { return ahead.into_iter().map(credited).collect() };
+    let mut out: Vec<DrillAhead> = ahead.iter().filter(|a| p.covers(a)).cloned().map(credited).collect();
+    if out.len() == ahead.len() {
+        return out;
+    }
+    // Also a drill that cuts them all in one way: another of its holes can be the one that a copy needs.
+    let others: Vec<Ahead> = ahead.into_iter().filter(|a| !p.with(a)).collect();
+    let work: usize = others.iter().map(|a| a.moves.len() * p.places(a).len()).sum();
+    if work.saturating_mul(p.own.len()) > MOST_MOVES {
+        return out;
+    }
+    let cell = |v: f64| (v / 0.01).floor() as i64;
+    let cot = |d: &DrillAhead| d.cone.unwrap_or(0.0);
+    let seen: Vec<Vec<DrillAhead>> = p.own.iter().map(|(_, c)| seen_from(&p, &others, *c)).collect();
+    let maps: Vec<Holes> = seen.iter()
+        .map(|drills| {
+            let mut map = Holes::new();
+            for d in drills {
+                for q in d.moves.iter().filter_map(descent) {
+                    map.entry((cell(q[0]), cell(q[1]))).or_default().push((q, d.radius, cot(d)));
+                }
             }
+            map
         })
-        .collect()
+        .collect();
+    let has = |map: &Holes, q: V, r: f64, k: f64| {
+        let (i, j) = (cell(q[0]), cell(q[1]));
+        (i - 1..=i + 1).flat_map(|i| (j - 1..=j + 1).map(move |j| (i, j))).filter_map(|key| map.get(&key)).flatten().any(|(o, or, ok)| {
+            (o[0] - q[0]).hypot(o[1] - q[1]) <= SAME_HOLE && o[2] <= q[2] + ROUNDING && *or >= r - 2.0 * ROUNDING && *ok <= k + 1e-9
+        })
+    };
+    for mut d in seen.into_iter().flatten() {
+        let (r, k) = (d.radius, cot(&d));
+        d.moves.retain(|m| descent(m).is_some_and(|q| maps.iter().all(|map| has(map, q, r, k))));
+        if !d.moves.is_empty() {
+            out.push(d);
+        }
+    }
+    out
+}
+
+/// The first copy with a hole of `name` that no drill of the setup makes there, where another copy has it.
+pub(super) fn copy_without_hole(world: &World, name: &str, setup: Option<&str>, p: &Placing) -> Option<u32> {
+    use crate::operation::OpParams;
+    let op = crate::model::operation_of(world, &crate::model::find_by_name(world, name)?)?;
+    let (OpParams::Drill { holes, .. } | OpParams::Thread { holes, .. }) = &op.params else { return None };
+    let drills: Vec<Ahead> = ahead_of(world, name, setup, true).into_iter().filter(|a| a.cut && a.drill && !p.with(a)).collect();
+    let made = |c: V, x: f64, y: f64| {
+        drills.iter().any(|a| {
+            let places: Vec<V> = p.places(a).into_iter().map(|s| sub(s, c)).collect();
+            a.moves.iter().filter_map(descent).any(|q| places.iter().any(|s| (q[0] + s[0] - x).hypot(q[1] + s[1] - y) <= SAME_HOLE))
+        })
+    };
+    holes.iter().find_map(|hole| {
+        let (has, not): (Vec<_>, Vec<_>) = p.own.iter().partition(|(_, c)| made(*c, hole.xy.x, hole.xy.y));
+        not.first().filter(|_| !has.is_empty()).map(|(n, _)| *n)
+    })
 }
