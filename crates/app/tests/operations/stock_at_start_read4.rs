@@ -261,7 +261,7 @@ fn contours(tag: &str, s: &str, before: T, t: T, rim: f64, seed: u64, per: usize
     let clear = leaves[leaves.len() - 1] + before.d;
     if rim > 0.0 { leaves.push(clear + rim); }
     for (k, leave) in leaves.iter().enumerate() {
-        let mut p = contour();
+        let mut p = ahead_contour();
         if let OpParams::Contour { top_z, bottom_z, stepdown, stock_to_leave, side, .. } = &mut p { (*top_z, *bottom_z, *stepdown, *stock_to_leave, *side) = (Height::fixed(47.0), Height::fixed(36.5), 20.0, *leave, Side::Outside); }
         let Some(path) = go(&world, &mut h, &format!("R{k}"), before, src.clone(), p) else { println!("\nSKIP|{tag}|ring {k}"); return };
         stock.cut(&path.moves, before, 47.0, 99.0);
@@ -366,7 +366,7 @@ fn turned(tag: &str, s: &str, before: T, t: T, through: bool, seed: u64, per: us
     let mut l = 0.0;
     let mut k = 0;
     loop {
-        let mut p = contour();
+        let mut p = ahead_contour();
         if let OpParams::Contour { top_z, bottom_z, stepdown, stock_to_leave, side, .. } = &mut p { (*top_z, *bottom_z, *stepdown, *stock_to_leave, *side) = (Height::fixed(47.0), Height::fixed(if through { -10.5 } else { -0.4 }), 60.0, l, Side::Outside); }
         if go(&world, &mut h, &format!("R{k}"), before, src.clone(), p).is_none() { println!("\nSKIP|{tag}|ring"); return }
         k += 1;
@@ -387,7 +387,7 @@ fn turned(tag: &str, s: &str, before: T, t: T, through: bool, seed: u64, per: us
     let mut l = 0.0;
     let mut k = 0;
     loop {
-        let mut p = contour();
+        let mut p = ahead_contour();
         if let OpParams::Contour { clearance_z, retract_z, top_z, bottom_z, stepdown, stock_to_leave, side, .. } = &mut p { (*clearance_z, *retract_z, *top_z, *bottom_z, *stepdown, *stock_to_leave, *side) = (Height::fixed(top + 23.5), Height::fixed(top + 15.5), Height::fixed(bb.max.z), Height::fixed(top), 60.0, l, Side::Outside); }
         if go(&world, &mut h, &format!("S{k}"), before, src.clone(), p).is_none() { println!("\nSKIP|{tag}|ring 2"); return }
         k += 1;
@@ -701,4 +701,11 @@ fn profile(id: &str, moves: &[camcraft_app::cl::Move], t: T, stock: &Grid, top: 
     let _ = run;
     run = hit.len() as f64 * 0.25;
     println!("\nPROFILEL|{id}|{which}|positions (0.25 mm apart, along move {mi}) with a bite above {thr:.2} within +-0.05 mm of the cell's offset: {} (about {run:.2} mm of path); first {:?} last {:?}", hit.len(), hit.first(), hit.last());
+}
+
+/// The Contour of an operation AHEAD of the one that is measured; AHEADTOL sets its tolerance (mm).
+fn ahead_contour() -> OpParams {
+    let mut p = contour();
+    if let (Some(v), OpParams::Contour { tolerance, .. }) = (std::env::var("AHEADTOL").ok().and_then(|v| v.parse::<f64>().ok()), &mut p) { *tolerance = v; }
+    p
 }
