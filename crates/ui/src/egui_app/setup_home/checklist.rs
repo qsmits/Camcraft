@@ -6,7 +6,7 @@
 
 use camcraft_app::machine::Kind;
 use camcraft_app::stock::StockShape;
-use camcraft_app::{fixture, model, posting, setup, setup_mount, setup_origin, setup_stock, stock_fit, stock_proposal, tool_numbers, units};
+use camcraft_app::{fixture, model, posting, setup, setup_mount, setup_stock, stock_fit, stock_proposal, tool_numbers, units};
 
 use crate::state::State;
 
@@ -88,7 +88,7 @@ pub(in crate::egui_app) fn work_zero(state: &State, ctx: Option<&str>) -> (Check
     // An offset that two setups share, or a zero that a later cut left beside the
     // stock: no tick over an Issues row.
     let asked = rows.iter().any(|r| matches!(&r.fix, Fix::ChooseOffset(n) | Fix::SetWorkZero(n) if n == ctx.unwrap_or_default()));
-    let point = crate::lathe_zero::placed_words(state, ctx).map_or_else(|| setup_origin::origin_words(w, ctx, &|v| units::len(v, u, 2)), str::to_owned);
+    let point = crate::lathe_zero::placed_words(state, ctx).map_or_else(|| crate::stock_corner_cache::origin_words(state, ctx, u, &|v| units::len(v, u, 2)), str::to_owned);
     (if asked { Check::Issue } else { Check::Set }, format!("{offset} \u{b7} {point}"))
 }
 

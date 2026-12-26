@@ -240,3 +240,21 @@ fn tools_in_the_job_that_no_operation_uses_are_counted() {
     st.history.execute(world, camcraft_app::commands::AddTool::new(world, name, tool).expect("tool"));
     assert_eq!(checklist::tools(st, Some("Setup1")), (Check::Open, "1 tool, none used yet".to_owned()));
 }
+
+/// The headers read the stock through the caches: a still page computes nothing
+/// (the stock of a later setup costs a run of the simulation).
+#[test]
+fn a_still_setup_page_computes_no_stock() {
+    let mut h = home(ShellUi::seeded());
+    crate::actions::target(&mut h.state_mut().state, UiTarget::Wcs);
+    h.run_steps(4);
+    let st = &h.state().state;
+    let ctx = camcraft_app::setup::active(&st.world);
+    let first = checklist::work_zero(st, ctx.as_deref());
+    assert_eq!(first.0, Check::Set, "{first:?}");
+    let n = crate::stock_corner_cache::computes(st);
+    assert!(n > 0, "the page did read the stock");
+    assert_eq!(checklist::work_zero(st, ctx.as_deref()), first);
+    h.run_steps(5);
+    assert_eq!(crate::stock_corner_cache::computes(&h.state().state), n);
+}
