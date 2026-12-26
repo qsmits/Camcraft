@@ -106,7 +106,15 @@ fn the_feed_per_tooth_of_a_drill_writes_both_feeds() {
 #[test]
 fn a_tap_shows_the_feed_of_its_pitch_and_no_field_that_posts_nothing() {
     for cycle in [CycleChoice::Tap, CycleChoice::FloatingTap, CycleChoice::ChipBreakTap, CycleChoice::Auto] {
-        let h = of(OpType::Drill, ToolKind::Tap, SEC_FEEDS, |p| drill(p, |c, _, _, feed, plunge| (*c, *feed, *plunge) = (cycle, 777.0, 777.0)));
+        let mut h = of(OpType::Drill, ToolKind::Tap, SEC_FEEDS, |_| {});
+        // The stored feeds are another number too: the page of a tap goes back
+        // to them (`settle_tap_feeds`).
+        let s = &mut h.state_mut().state;
+        let set = |p: &mut OpParams| drill(p, |c, _, _, feed, plunge| (*c, *feed, *plunge) = (cycle, 777.0, 777.0));
+        set(&mut s.op_ui.params);
+        set(&mut s.op_ui.base.as_mut().expect("a stored operation").params);
+        h.run_steps(3);
+        assert_eq!(drill_feeds(&h), (777.0, 777.0), "{cycle:?}");
         let s = &h.state().state;
         let t = model::find_by_name(&s.world, &s.op_ui.tool).and_then(|e| model::tool_of(&s.world, &e)).expect("the tap");
         let derived = camcraft_app::units::feed(t.pitch * t.rpm, s.units());
