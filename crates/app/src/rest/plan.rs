@@ -144,4 +144,3 @@ fn plan_of(world: &World, setup: Option<&str>, tool_r: f64, (chain, full): (Chai
     let carried_grid = full.filter(|_| over.is_none()).and_then(|full| carried_cache::prior_key(world, &full, min_r)).map(|k| stock_state::keyed(world, k));
     Ok(Some(PriorPlan { source, ahead: first, carried, box_xy, entry_top, carried_grid, over, past, copies: Vec::new(), kept: Vec::new(), plate: None, top: None, in_folder: false }))
 }
-

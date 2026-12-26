@@ -9,13 +9,17 @@ use camcraft_app::schema::PatternKind;
 use super::*;
 
 /// The hop of `d` at `holes` in a folder with a second copy at `by`, and the copy `off`.
-fn folder(mut d: Doc, holes: [Hole; 2], by: Hole, off: Option<u32>) -> Doc {
+fn folder(d: Doc, holes: [Hole; 2], by: Hole, off: Option<u32>) -> Doc {
+    let kind = PatternKind::Linear { dir: [by.0, by.1, 0.0], count: 2, spacing: by.0.hypot(by.1) };
+    pattern(d, holes, &kind, off.as_slice())
+}
+
+fn pattern(mut d: Doc, holes: [Hole; 2], kind: &PatternKind, off: &[u32]) -> Doc {
     let _ = hop(&mut d, holes);
     let w = &d.world;
-    let kind = PatternKind::Linear { dir: [by.0, by.1, 0.0], count: 2, spacing: by.0.hypot(by.1) };
-    d.history.execute(w, CreatePatternFolder::new(w, &kind, Default::default(), &["Drill1".to_owned()]).expect("folder"));
-    if let Some(n) = off {
-        switch(&mut d, n, false);
+    d.history.execute(w, CreatePatternFolder::new(w, kind, Default::default(), &["Drill1".to_owned()]).expect("folder"));
+    for n in off {
+        switch(&mut d, *n, false);
     }
     d.generate("Drill1");
     d
@@ -51,6 +55,8 @@ fn a_hop_is_clear_only_when_each_copy_clears_the_round() {
         assert!(held(&folder(doc(), front(0.5), (0.0, 100.0), Some(1))), "{what}: copy 2 goes through its own round");
         assert!(held(&folder(doc(), corner(1.0), (-100.0, 0.0), None)), "{what}: copy 2 goes 3.2 mm into the first round");
         assert!(!held(&folder(doc(), corner(1.0), (120.0, 120.0), None)), "{what}: the two are clear of the two rounds");
+        // The boxes round two such rounds overlap, but the rounds do not: copy 2 can have one of its own.
+        assert!(held(&folder(round(), front(0.5), (80.0, 80.0), Some(1))), "{what}: copy 2 goes through its own round");
         for by in [-99.9, -100.0] {
             assert!(held(&folder(doc(), front(-2.0), (0.0, by), None)), "{what}: copy 2 at {by} goes through the middle of the first round");
         }
@@ -122,4 +128,43 @@ fn a_tilted_path_in_a_folder_is_held() {
     d.generate("Disc");
     let why = posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")).expect_err("in a folder");
     assert!(why.contains("a tilted (A/B) move"), "{why}");
+}
+
+/// Two plates of 100 x 40 x 30, at Y0 and at Y200, and two copies on each.
+#[test]
+fn two_copies_on_the_second_plate_stand_on_one_block() {
+    let grid = PatternKind::Grid { dir1: [1.0, 0.0, 0.0], count1: 2, spacing1: 50.0, dir2: [0.0, 1.0, 0.0], count2: 2, spacing2: 200.0 };
+    let at = |holes: [Hole; 2], off: &[u32]| held(&pattern(Doc::new(30.0, None), holes, &grid, off));
+    assert!(!at([(62.0, -12.0), (62.0, 12.0)], &[]), "beside the plate, 2 mm clear of it");
+    let over_the_side = [(-61.0, 28.0), (61.0, 28.0)];
+    assert!(at(over_the_side, &[]), "2 mm over the side of the plate");
+    assert!(at(over_the_side, &[1, 2, 4]), "only the copy at X0 Y200 is on, over the side of its own plate");
+    assert!(!at([(-61.0, 31.0), (61.0, 31.0)], &[1, 2, 4]), "the same, 1 mm clear");
+}
+
+/// Setup2 has an old copy of the block, 100 wide, and takes the one of Setup1, which is 60 wide now. Copy 2 at X99 has a block of
+/// its own, and its holder is 2 mm over the side of it.
+#[test]
+fn an_old_copy_of_the_stock_does_not_hide_the_block_of_a_copy() {
+    let mut d = Doc::new(30.0, None);
+    d.activate("Setup1");
+    d.declare(full(60.0, 40.0, 30.0));
+    d.activate("Setup2");
+    assert!(held(&folder(d, [(-45.0, 28.0), (45.0, 28.0)], (99.0, 0.0), Some(1))), "copy 2 goes through its own block");
+}
+
+/// The source of the stock is gone, so its mesh proves nothing: at a copy the box round it stands, as at the first place. Copy 2
+/// at X-20 is over the low half of the step. No shape proves that a copy stands on the first block, so at X20 it can have one of its
+/// own, and copy 1 goes through that.
+#[test]
+fn a_stock_of_unknown_shape_is_read_as_its_box_at_a_copy() {
+    for (gone, by, holds) in [(false, -20.0, false), (false, 20.0, false), (true, -20.0, true), (true, 20.0, true), (true, 150.0, false)] {
+        let mut d = from_step();
+        d.activate("Setup1");
+        if gone {
+            let w = &d.world;
+            d.history.execute(w, DeleteEntity::new(w, "blank").expect("delete"));
+        }
+        assert_eq!(held(&folder(d, [(65.0, -12.0), (65.0, 12.0)], (by, 0.0), None)), holds, "gone {gone}, copy 2 at X{by}");
+    }
 }

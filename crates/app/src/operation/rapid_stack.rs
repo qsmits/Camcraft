@@ -17,7 +17,7 @@ pub(super) struct RawStock<'a> {
     pub known: bool,
     /// `material::judged_excess`.
     pub excess: f64,
-    /// The true shape of a carried stock, and the copies.
+    /// The true shape of a carried stock, and the places of the copies.
     pub carried: &'a TrueStock,
 }
 
@@ -25,12 +25,11 @@ pub(super) struct RawStock<'a> {
 pub(super) struct TrueStock {
     /// The true shape of a carried stock, where it is proved.
     pub carried: Option<Carried>,
-    /// How a path that a pattern folder posts at more than its own place sees
-    /// the stock (#9212): the shift of each such place from each block. The
-    /// block of the first place always stands. A copy that is as far away as
-    /// the stock is wide has a block of its own too. Empty for a path that is
-    /// read at the first place only.
-    copies: Vec<[f64; 3]>,
+    /// Its stock is judged as the box round it.
+    boxed: bool,
+    /// The places of a path that a pattern folder posts at more than its own
+    /// one (#9212). Empty for a path that is read at the first place only.
+    places: Vec<[f64; 3]>,
     /// There are more copies than are read one by one.
     too_many: bool,
     /// What the operations ahead cut at each copy in the same way.
@@ -47,19 +46,11 @@ impl TrueStock {
     pub(super) fn of(world: &flecs_ecs::prelude::World, op_name: &str, setup: Option<&str>, boxed: bool) -> Self {
         let carried = boxed.then(|| Carried::of(world, op_name, setup)).flatten();
         let places = crate::rest::places(world, op_name);
-        if places == [[0.0; 3]] || places.len() > MOST_COPIES {
-            return Self { carried, copies: Vec::new(), too_many: places.len() > MOST_COPIES, cuts: None };
+        let too_many = places.len() > MOST_COPIES;
+        if places == [[0.0; 3]] || too_many {
+            return Self { carried, boxed, places: Vec::new(), too_many, cuts: None };
         }
-        let stocks = [crate::setup_stock::effective_stock_aabb(world, setup), crate::model::stock_world_aabb_for(world, setup)];
-        let (lo, hi) = stocks.iter().flatten().fold(([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]), |(lo, hi), b| {
-            ([lo[0].min(b.min.x), lo[1].min(b.min.y)], [hi[0].max(b.max.x), hi[1].max(b.max.y)])
-        });
-        let far = |c: &&[f64; 3]| c[0].abs() >= hi[0] - lo[0] || c[1].abs() >= hi[1] - lo[1];
-        let blocks = std::iter::once(&[0.0; 3]).chain(places.iter().filter(far));
-        let mut copies: Vec<[f64; 3]> = blocks.flat_map(|b| places.iter().map(|c| [c[0] - b[0], c[1] - b[1], c[2] - b[2]])).collect();
-        copies.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        copies.dedup_by(|a, b| a.iter().zip(b.iter()).all(|(a, b)| (a - b).abs() < SAME));
-        Self { carried, copies, too_many: false, cuts: crate::rest::SharedCuts::of(world, op_name, setup).ok() }
+        Self { carried, boxed, places, too_many, cuts: crate::rest::SharedCuts::of(world, op_name, setup).ok() }
     }
 
     /// The same in the frame of a 3+2 plane, without the cuts: they are upright.
@@ -69,16 +60,44 @@ impl TrueStock {
             let p = frame.to_local(Point3::new(c[0], c[1], c[2]));
             [p.x - zero.x, p.y - zero.y, p.z - zero.z]
         };
-        Self { carried: self.carried.as_ref().map(|c| c.in_plane(frame)), copies: self.copies.iter().map(turned).collect(), too_many: self.too_many, cuts: None }
+        Self { carried: self.carried.as_ref().map(|c| c.in_plane(frame)), boxed: self.boxed, places: self.places.iter().map(turned).collect(), too_many: self.too_many, cuts: None }
+    }
+
+    /// How the places see the blocks: the shift of each place from each block.
+    /// The block of the first place always stands. Two blocks cannot be in one
+    /// place, so a copy stands on a block before it when a point of the stock is
+    /// in the two (`shared`). Without that proof it has a block of its own, and
+    /// the path is read there too, as at the first place: no width of the stock
+    /// decides, so a wrong one can hide no block.
+    fn shifts(&self, shared: impl Fn([f64; 3]) -> bool) -> Vec<[f64; 3]> {
+        let from = |c: &[f64; 3], b: &[f64; 3]| [c[0] - b[0], c[1] - b[1], c[2] - b[2]];
+        let mut blocks = vec![[0.0; 3]];
+        let mut own = false;
+        for c in &self.places {
+            own |= !shared(*c);
+            if blocks.iter().all(|b| !shared(from(c, b))) {
+                blocks.push(*c);
+            }
+        }
+        let mut out: Vec<[f64; 3]> = blocks.iter().flat_map(|b| self.places.iter().map(|c| from(c, b))).collect();
+        out.extend(own.then_some([0.0; 3]));
+        out.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        out.dedup_by(|a, b| a.iter().zip(b.iter()).all(|(a, b)| (a - b).abs() < SAME));
+        out
     }
 
     /// `solids` as the copies have them, in the frame of the path, where they
-    /// come into `reach`. `None` when that is too much to read.
-    fn at_copies(&self, solids: &[&[Triangle]], reach: Span) -> Option<Vec<Vec<Triangle>>> {
+    /// come into `reach`. `None` when that is too much to read. `true_shape`:
+    /// the solids are the stock and not a box round it.
+    fn at_copies(&self, solids: &[&[Triangle]], true_shape: bool, reach: Span) -> Option<Vec<Vec<Triangle>>> {
+        if self.too_many {
+            return None;
+        }
+        let shifts = self.shifts(|v| true_shape && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v))));
         let mut out = Vec::new();
         for f in solids {
             let own = Span::of(f.iter().flat_map(|t| [t.a, t.b, t.c]));
-            for c in &self.copies {
+            for c in &shifts {
                 if !own.moved([-c[0], -c[1]]).meets(reach) {
                     continue;
                 }
@@ -86,8 +105,49 @@ impl TrueStock {
                 out.push(f.iter().map(|t| Triangle::new(to(t.a), to(t.b), to(t.c))).collect());
             }
         }
-        (!self.too_many && out.len() <= MOST_COPIES).then_some(out)
+        (out.len() <= MOST_COPIES).then_some(out)
     }
+}
+
+/// Is a point found that is in the solid `a` and in `b` moved by `v`? `false`
+/// is no proof that there is none.
+fn share_a_point(a: &[Triangle], b: &[Triangle], v: [f64; 3]) -> bool {
+    let ends = |f: &[Triangle]| crate::setup_align::bounds(f.iter().flat_map(|t| [t.a, t.b, t.c]));
+    let (Some(p), Some(q)) = (ends(a), ends(b)) else { return false };
+    let lo = [p.min.x.max(q.min.x + v[0]), p.min.y.max(q.min.y + v[1]), p.min.z.max(q.min.z + v[2])];
+    let hi = [p.max.x.min(q.max.x + v[0]), p.max.y.min(q.max.y + v[1]), p.max.z.min(q.max.z + v[2])];
+    if (0..3).any(|k| lo[k] + SAME >= hi[k]) {
+        return false;
+    }
+    // The middle first; no point is on a plane of symmetry.
+    const PARTS: [f64; 5] = [0.503, 0.307, 0.709, 0.103, 0.911];
+    let at = |k: usize, f: f64| lo[k] + f * (hi[k] - lo[k]);
+    PARTS.iter().any(|z| PARTS.iter().any(|y| PARTS.iter().any(|x| {
+        let p = Point3::new(at(0, *x), at(1, *y), at(2, *z));
+        inside(a, p) && inside(b, Point3::new(p.x - v[0], p.y - v[1], p.z - v[2]))
+    })))
+}
+
+/// Is `p` in the closed shell `f`? The line along Z through it goes out through
+/// an odd count of facets, up and down. A line through an edge proves nothing.
+fn inside(f: &[Triangle], p: Point3) -> bool {
+    let (mut up, mut down) = (0usize, 0usize);
+    for t in f {
+        let side = |a: Point3, b: Point3| (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+        let (u, v, w) = (side(t.b, t.c), side(t.c, t.a), side(t.a, t.b));
+        if (u < 0.0 || v < 0.0 || w < 0.0) && (u > 0.0 || v > 0.0 || w > 0.0) {
+            continue;
+        }
+        let all = u + v + w;
+        if all == 0.0 {
+            continue; // a facet along the line
+        }
+        if u == 0.0 || v == 0.0 || w == 0.0 {
+            return false;
+        }
+        if (u * t.a.z + v * t.b.z + w * t.c.z) / all > p.z { up += 1 } else { down += 1 }
+    }
+    up % 2 == 1 && down % 2 == 1
 }
 
 /// A box in XY: x0, y0, x1, y1.
@@ -152,6 +212,12 @@ fn past_the_first(path: &Toolpath, cx: &VerifyContext, at: &[usize], (solids, fi
         Some(cuts) => cuts.cut(dex),
         None => Ok(dex),
     })).transpose()
+}
+
+/// The box round `facets`.
+fn box_round(facets: &[Triangle]) -> Option<Vec<Triangle>> {
+    let b = crate::setup_align::bounds(facets.iter().flat_map(|t| [t.a, t.b, t.c]))?;
+    Some(crate::geometry::cube(b.min, b.max).facets.to_vec())
 }
 
 /// The largest radius of a shank or a holder that the law reads.
@@ -222,16 +288,21 @@ pub(super) fn judge(
     let cx = &VerifyContext { model_excess: raw.excess, ..cx.clone() };
     let solid = stock.filter(|_| raw.known);
     let mut suspects = verify::rapid_stack_suspects(path, cx, solid);
-    let TrueStock { carried, copies, .. } = raw.carried;
-    if copies.is_empty() && !raw.carried.too_many {
+    let TrueStock { carried, boxed, places, too_many, .. } = raw.carried;
+    if places.is_empty() && !too_many {
         if let Some(carried) = carried {
             suspects = verify::rapid_stack_unproved(path, cx, &carried.solids, carried.error, &suspects);
         }
     } else if let Some(first) = stock {
         let (solids, error) = carried.as_ref().map_or_else(|| (vec![first], 0.0), |c| (c.solids.iter().map(Vec::as_slice).collect(), c.error));
         let cx = &VerifyContext { model_excess: cx.model_excess.max(0.0) + error, ..cx.clone() };
+        // A mesh of unknown fidelity gives its outline, as at the first place: the box round it.
+        let known = raw.known || carried.is_some();
+        let round: Vec<Vec<Triangle>> = if known { Vec::new() } else { solids.iter().filter_map(|s| box_round(s)).collect() };
+        let solids = if known { solids } else { round.iter().map(Vec::as_slice).collect() };
+        let true_shape = carried.is_some() || known && !boxed;
         let reach = Span::of(path.moves.iter().flat_map(|m| [m.from, m.to])).grown(widest(cx) + 1.0);
-        let solids = raw.carried.at_copies(&solids, reach);
+        let solids = raw.carried.at_copies(&solids, true_shape, reach);
         // Along a tilted tool a copy can stand lower than the first place.
         let tops = solids.iter().flatten().flatten().flat_map(|t| [t.a.z, t.b.z, t.c.z]);
         let cx = &VerifyContext { stock_top_z: tops.fold(cx.stock_top_z, f64::max), ..cx.clone() };
@@ -253,7 +324,7 @@ pub(super) fn judge(
             }
         }
         // A mesh of unknown fidelity clears nothing.
-        if raw.known || carried.is_some() {
+        if known {
             suspects = unproved(&suspects);
         }
     }
