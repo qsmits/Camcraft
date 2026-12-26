@@ -46,15 +46,17 @@
 //! below the feature's top - every move in the bore or beside the boss
 //! is a feed; a mill too wide for the hole, a stepped hole, an unstated
 //! pitch, an infeed past the thread depth, a run-out above the link
-//! plane or an R plane under a feature's top (#1212: the rapid stops at
-//! the R plane and the feed starts there, as on a drill cycle) is
-//! refused by name.
+//! plane, an R plane under a feature's top (#1212: the rapid stops at
+//! the R plane and the feed starts there, as on a drill cycle) or a
+//! thread too shallow for a turn below its top (#9122,
+//! `thread_depth_law`) is refused by name.
 
 use crate::cl::ThreadHand;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
 
 use super::face::GenError;
+use super::thread_depth_law::{lead_z, tip_floor};
 pub use super::thread_passes::{PassSchedule, ThreadPasses, MAX_SPRING_PASSES, MAX_THREAD_STARTS};
 
 pub use camcraft_tools::thread_mill::{
@@ -259,7 +261,7 @@ impl ThreadParams {
             // #987: the lead arcs keep the form of the lead they ride.
             let depths = self.passes.depths(h, self.infeed);
             let lead = super::boss_lead_refusal(self.form, self.pitch, self.passes.starts, self.tool_diameter, x.xy, x.radius, &depths);
-            return lead.map_or(Ok(()), at);
+            return lead.map_or_else(|| super::thread_depth_law::deep_enough(self, x), at);
         }
         if x.stepped {
             return at(format!(
@@ -280,7 +282,7 @@ impl ThreadParams {
                 x.xy.y
             ));
         }
-        Ok(())
+        super::thread_depth_law::deep_enough(self, x)
     }
 }
 
@@ -323,21 +325,18 @@ impl HolePlan {
             .depths(h, p.infeed)
             .into_iter()
             .map(|d| {
-                let (rho, lead_z, scale) = if p.external {
+                let (rho, scale) = if p.external {
                     let rho = x.radius + r - d;
-                    // A quarter arc of the tool's own radius: its axial
-                    // travel at the helix's rate per unit of path.
-                    (rho, lead * r / (4.0 * rho), rho / (rho - r))
+                    (rho, rho / (rho - r))
                 } else {
                     let rho = x.radius - r + d;
-                    // The semicircle from the axis: a quarter lead.
-                    (rho, lead * 0.25, rho / (rho + r))
+                    (rho, rho / (rho + r))
                 };
-                Pass { rho, lead_z, feed: (p.feed * scale * 1000.0).round() / 1000.0 }
+                Pass { rho, lead_z: lead_z(p, rho), feed: (p.feed * scale * 1000.0).round() / 1000.0 }
             })
             .collect();
         let lead_max = passes.iter().map(|q| q.lead_z).fold(0.0, f64::max);
-        let floor = if x.through { x.floor_z - p.through_run.unwrap_or(p.pitch) } else { x.floor_z };
+        let floor = tip_floor(p, x);
         let span = x.top_z - floor - lead_max;
         let per_level = f64::from(p.rows) * p.pitch;
         let (turns, levels) = if p.rows == 1 {

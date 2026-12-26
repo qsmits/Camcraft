@@ -9,7 +9,7 @@ Date: 2026-12-25
 - The plane goes to the kernel as its own input for each hole (`machining2d::bore_carried`). It is not `stock_top`: that value is the input of the level law and moves no upright rapid (#4131). The cut levels do not move.
 - A helical bore keeps its plan. It starts above the top of the whole stock already.
 - Where the kernel refuses the raised plan, the plain plan stays with a `Carried stock:` note that gives the reason, and the rapid law blocks the post by name.
-- A scoped salt (`stamp_9019`) makes each saved rings bore read Stale once.
+- A scoped salt (`stamp_9019`) makes each saved rings bore read Stale once. The stamp of the Bore in the example `2d/hole-work` is renewed (#9186); its program is the same.
 
 **Why:** The first descent of a rings bore makes a rapid move to the mouth plus the plunge height. With the mouth at Z20, stock to Z25 and the default 2 mm, it stops at Z22, 3 mm inside the stock. The first version of this change wrote the stock over the holes to `stock_top`. That one value also sets the start of the helix, the cut levels and the entry of each other hole. So a helical bore beside a boss was blocked, and a bore in a hole that an operation ahead had cleared was refused for a cutter that is not centre-cutting. The two jobs post on `main`.
 

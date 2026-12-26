@@ -157,9 +157,11 @@ pub fn thread_mill(p: &ThreadParams) -> Result<Toolpath, GenError> {
     }
     let end = b.at();
     b.push(MoveKind::Rapid, Point3::new(end.x, end.y, lattice(p.clearance_z)), None);
-    let path = b.finish();
+    let mut path = b.finish();
     if !path.all_finite() {
         return Err(GenError::Invalid("path left the finite horizon".into()));
     }
+    // #9122: a thread with less than one whole turn says so.
+    path.notes.extend(super::thread_depth_law::short_note(p));
     Ok(path)
 }

@@ -44,6 +44,7 @@ mod chamfer_side;
 mod chamfer_wall;
 mod circular;
 mod circular_helix;
+mod thread_depth_law;
 mod thread_lead_law;
 mod thread_mill;
 mod thread_passes;
@@ -253,6 +254,8 @@ mod thread_pass_tests;
 mod thread_starts_tests;
 #[cfg(test)]
 mod thread_lead_tests;
+#[cfg(test)]
+mod thread_depth_tests;
 
 pub use arcs::{fit_arcs, fit_arcs_sided, Seg, ARC_FIT_TOL};
 pub(crate) use arc_side::area_left;
