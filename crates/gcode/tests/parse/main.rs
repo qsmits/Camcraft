@@ -3,6 +3,8 @@
 //! Gate map: covers camcraft_gcode::{types, lexer, block, block_codes, arc, cycle, cycle_expand, dialect, domain, frame, motion, section, tooling, interp, subprogram, error}.
 
 // #5091: an indexed A axis.
+// #9060: the Z places of reference moves.
+mod machine_z;
 mod a_index;
 mod codes_and_dwell;
 mod comp_reading;

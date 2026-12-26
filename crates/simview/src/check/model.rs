@@ -1,5 +1,6 @@
 //! The machine-part collision of `camcraft-sim check` (#2586): the model
-//! is posed at its machine position (work position + origin), and along
+//! is posed at its machine position (work position + origin, with the
+//! spindle nose one tool length over the tip, #9060), and along
 //! each move the spindle and the parts that carry it must not meet the
 //! table and the parts that carry the work. Each straight piece of a
 //! move (an arc's chords) is judged as a sweep: the driven joints are
@@ -26,6 +27,7 @@ use camcraft_sim::machine_model::{
 };
 
 use super::frames::span;
+use super::gauge;
 use super::inputs::MachineFile;
 use super::program::Program;
 use super::report::{Frame, Position, Report};
@@ -90,7 +92,7 @@ pub struct Posable<'a> {
 }
 
 impl Posable<'_> {
-    /// The bodies with the tool tip at machine position `at`.
+    /// The bodies with the spindle nose at machine position `at`.
     ///
     /// # Errors
     /// The refusal of [`MachineModel::pose`].
@@ -180,8 +182,7 @@ enum Hit {
     Hull(usize, usize),
 }
 
-/// The pose of `p` with the tool tip at work position `w`, the origin `o`
-/// added.
+/// The pose of `p` at work position `w`, the origin `o` added.
 fn pose_at(p: &Posable, o: [f64; 3], w: Point3) -> Result<(Vec<Body>, [f64; 3]), String> {
     let at = [w.x + o[0], w.y + o[1], w.z + o[2]];
     Ok((p.pose(at)?, at))
@@ -219,7 +220,7 @@ fn bulge(mv: &Move, a: Point3, b: Point3) -> f64 {
     4.0 * sagitta
 }
 
-/// Judge `mv` (in the frame of origin `o`): each head-side body swept
+/// Judge `mv` (in the frame of origin `o`, raised by the tool's length): each head-side body swept
 /// along each chord of the move, against each work-side body. The first
 /// proved meeting wins; else the first meeting of convex hulls.
 fn judge_move(p: &Posable, convex: &[bool], mv: &Move, o: [f64; 3]) -> Result<Option<Hit>, String> {
@@ -297,6 +298,11 @@ fn sweep(program: &Program, m: &MachineFile, p: &Posable, report: &mut Report) {
             report.not_judged(CHECK, &format!("lines {first}-{last}: no machine position is given for G{} (--wcs)", 53 + s.offset));
             continue;
         };
+        let Some(length) = s.lift() else {
+            report.not_judged(CHECK, &format!("lines {first}-{last}: {}", gauge::unknown(s.tool)));
+            continue;
+        };
+        let o = [o[0], o[1], o[2] + length];
         for ((mv, line), skip) in s.moves.iter().zip(&s.lines).zip(&s.skip) {
             if *skip {
                 continue;

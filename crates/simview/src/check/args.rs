@@ -37,7 +37,9 @@ USAGE:
     --dialect  rs274, linuxcnc, fanuc, haas, tormach, grblhal, tinyg or carvera (overrides the post's)
     --machine  the machine file: travel limits and the machine model (its URDF model
                where the file states kinematics.default.urdf, else a generated one)
-    --wcs      the machine position of a work offset (one for each offset)
+    --wcs      the machine position of a work offset (one for each offset): where the
+               spindle nose is when it is at the zero of the offset. The run adds the
+               whole length of each tool (flute, shank and holder of --tools) in Z
     --fixture  a fixture box, in the frame of the stock
     --cell     the stock grid cell in mm (default: from the smallest tool)
     --start    the tool tip before the first move, in mm, in the frame of its work offset;

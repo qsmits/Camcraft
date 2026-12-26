@@ -284,6 +284,10 @@ pub struct ParsedSection {
     pub toolpath: Toolpath,
     /// 1-based NC line number aligned 1-to-1 with `toolpath.moves`.
     pub move_lines: Vec<usize>,
+    /// For each move, whether the Z of its start and of its end is a place that `G28`, `G30` or
+    /// `G53` gave (#9060), or an increment from one. The length compensation (`G43`) does not act
+    /// on these codes: such a Z is the place of the spindle nose, each other Z is one of the tip.
+    pub machine_z: Vec<[bool; 2]>,
     /// The A index (degrees) of an indexed 4th axis (#5091) while the section ran, when it is
     /// not 0. Its moves are then stated in the part frame, with `Move::axis` set.
     pub index_a: Option<f64>,

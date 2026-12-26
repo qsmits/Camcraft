@@ -26,7 +26,8 @@ const NESTED: &[(&str, &str)] = &[
 fn run(mch: &str, z: &str) -> (Option<i32>, String) {
     let nc = tmp(&format!("nested-{mch}-{z}.nc"), &program(""));
     let (post, mch) = (at("assets/posts/fanuc.cps"), at(&format!("assets/machines/{mch}")));
-    let wcs = format!("G54=0,0,{z}");
+    // `z` is where the nose of the 70 mm tool is at work Z0 (#9060).
+    let wcs = format!("G54=0,0,{}", z.parse::<f64>().expect("a height") - 70.0);
     let o = check(&[
         &nc, "--post", &post, "--machine", &mch, "--stock", STOCK, "--tools", TOOLS, "--wcs", &wcs, "--start", "0,0,50",
     ]);
@@ -36,7 +37,7 @@ fn run(mch: &str, z: &str) -> (Option<i32>, String) {
 #[test]
 fn the_nested_shipped_machines_are_judged_and_clear_at_a_working_offset() {
     for (mch, _) in NESTED {
-        // G54 at machine Z200: the slot at work Z-2 runs at machine Z198,
+        // The nose over work Z0 is at machine Z200: the slot runs at Z198,
         // above the table top at machine Z0.
         let (code, out) = run(mch, "200");
         assert!(!out.contains("NOT JUDGED  machine model"), "{mch}:\n{out}");
@@ -51,7 +52,7 @@ fn the_nested_shipped_machines_are_judged_and_clear_at_a_working_offset() {
 #[test]
 fn the_nested_shipped_machines_fail_with_the_nose_under_the_table() {
     for (mch, hit) in NESTED {
-        // G54 at machine Z-150: the start (work Z50) is at machine Z-100,
+        // The nose over work Z0 is at machine Z-150: the start (work Z50) is at Z-100,
         // under the table top at machine Z0; line 9 (G0 Z2.) starts at
         // machine Z-140 over X-30 and lowers the nose further.
         let (code, out) = run(mch, "-150");

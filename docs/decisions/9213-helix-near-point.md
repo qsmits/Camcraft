@@ -22,8 +22,9 @@ one stepdown.
 - To snap the start of the lead-in too. The lead begins there, so the helix
   would need a link move of less than a micron.
 - To change `helix_about`. Pocket, Circular and the 3D ladder fly it too, and
-  their near points could move by 0.5 micron. Each would need a stamp, and no
-  deep cut is known there.
+  their near points could move by 0.5 micron. Each would need a stamp. (When
+  this was written, no deep cut was known there. A Circular vault has one:
+  #9231 repairs it with its own stamp.)
 - To widen the touch distance of the crossing law (1e-9 mm). The verifier uses
   the same distance, and a wider one can hide a crossing that is real.
 
