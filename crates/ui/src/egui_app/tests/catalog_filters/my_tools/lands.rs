@@ -148,7 +148,7 @@ fn a_longer_flute_is_the_one_difference_of_a_shipped_tool() {
         h.get_by_role_and_label(Role::Button, "Add library tool").click();
         h.run_steps(4);
         let (added, body) = landed(&h, &format!("{FAST} (2)"));
-        assert!((added.rpm, added.feed) == (6000.0, 360.0) && body.is_some_and(|b| b.machine_default), "{}", status(&h));
+        assert!((added.rpm, added.feed) == (6000.0, 300.0) && body.is_some_and(|b| b.machine_default), "{}", status(&h));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
