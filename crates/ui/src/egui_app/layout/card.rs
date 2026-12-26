@@ -55,7 +55,7 @@ pub(super) fn fills(ui: &Ui) -> bool {
 /// How a number stands in its field: at the left, half way up, in a card, also
 /// where the ui draws downward. Elsewhere it is `other`.
 pub fn number_layout(ui: &Ui, other: Layout) -> Layout {
-    if in_card(ui) { Layout::left_to_right(Align::Center).with_main_justify(true).with_cross_justify(true) } else { other }
+    if in_card(ui) { Layout::left_to_right(Align::Center).with_main_align(Align::Min).with_main_justify(true).with_cross_justify(true) } else { other }
 }
 
 /// The size of a number field that fills the rest of a card's row but for

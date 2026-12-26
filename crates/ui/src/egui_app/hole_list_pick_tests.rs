@@ -154,27 +154,28 @@ fn a_wall_click_toggles_one_recognised_hole_and_each_pick_is_one_undo_step() {
 fn a_pick_on_a_page_with_unapplied_edits_is_refused_and_commits_nothing() {
     let mut h = part_page("Drill");
     let found = recognised(h.state());
-    let feed_of = |p: &OpParams| match p {
-        OpParams::Drill { feed, .. } => *feed,
+    // The dwell: this drill page mounts a tap, whose feed is no field.
+    let dwell_of = |p: &OpParams| match p {
+        OpParams::Drill { dwell, .. } => *dwell,
         _ => f64::NAN,
     };
-    let stored_feed = {
+    let stored_dwell = {
         let st = h.state();
         let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("Op");
-        feed_of(&op.params)
+        dwell_of(&op.params)
     };
     h.get_by_label(PICK_HOLES).click();
     h.run();
-    if let OpParams::Drill { feed, .. } = &mut h.state_mut().op_ui.params {
-        *feed += 7.0;
+    if let OpParams::Drill { dwell, .. } = &mut h.state_mut().op_ui.params {
+        *dwell += 7.0;
     }
     click(&mut h, PART, wall(&found[0]));
     let st = h.state();
     assert!(st.status.contains("edits that are not applied"), "{}", st.status);
     assert!(stored(st).is_empty(), "no hole is stored");
     let op = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("Op");
-    assert_eq!(feed_of(&op.params), stored_feed, "the stored feed is unchanged");
-    assert_eq!(feed_of(&st.op_ui.params), stored_feed + 7.0, "the typed feed stays on the page");
+    assert_eq!(dwell_of(&op.params), stored_dwell, "the stored dwell is unchanged");
+    assert_eq!(dwell_of(&st.op_ui.params), stored_dwell + 7.0, "the typed dwell stays on the page");
 }
 
 /// Review of #8857: a Source or a speed that is only on the page is an edit
@@ -309,11 +310,20 @@ fn the_pick_holes_button_is_reached_by_keyboard_and_shows_on_the_geometry_tab_on
     assert_eq!(h.get_by_label(PICK_HOLES).accesskit_node().toggled(), Some(Toggled::False));
 
     let mut other = part_page("Drill");
+    // The shell asks after each frame whether the page drew the button.
+    let ask = |h: &mut Harness<'static, State>| {
+        let ctx = h.ctx.clone();
+        crate::pick_home::end_undrawn(&ctx, h.state_mut());
+    };
     hole_pick::arm(other.state_mut());
+    other.run();
+    ask(&mut other);
+    assert!(other.state().op_ui.picks.holes, "its button is drawn");
     other.state_mut().op_tab = crate::egui_app::op_tabs::SEC_HEIGHTS;
     let k = other.state().op_ui.params.kind();
     other.state_mut().op_groups.show_only(k, crate::egui_app::op_tabs::SEC_HEIGHTS);
     other.run();
+    ask(&mut other);
     assert!(other.query_by_label(PICK_HOLES).is_none(), "no Pick holes off the Geometry tab");
     assert!(!other.state().op_ui.picks.holes, "leaving the Geometry tab stops the pick");
 

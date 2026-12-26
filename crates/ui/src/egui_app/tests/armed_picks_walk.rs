@@ -375,6 +375,7 @@ fn three_points_of_an_inactive_setup_start_after_its_activate_button() {
     assert!(h.query_by_label("Axes").is_none(), "no way to turn a setup that is not active");
     press(&mut h, "Activate Setup2");
     assert_eq!(setup::active(&h.state().state.world).as_deref(), Some("Setup2"));
+    open(&mut h, UiTarget::Wcs);
     choose(&mut h, "Axes", "Points");
     crate::points_pick::arm(st(&mut h), "Setup2");
     h.run_steps(4);

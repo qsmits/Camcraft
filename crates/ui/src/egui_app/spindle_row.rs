@@ -104,7 +104,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, tool: &Tool, op: &
         // or focus loss, and focus without typing writes nothing.
         let unit = if as_vc { "surface" } else { "rpm" };
         // In a card the field leaves the unit switch its room.
-        let switch = ui.painter().layout_no_wrap(unit.to_owned(), egui::TextStyle::Button.resolve(ui.style()), egui::Color32::WHITE).size().x;
+        let switch = ui.painter().layout_no_wrap(unit.to_owned(), egui::TextStyle::Button.resolve(ui.style()), ui.visuals().text_color()).size().x;
         let after = switch.ceil() + 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x;
         let size = super::layout::number_size(ui, after);
         let field = super::fields::numeric::Field { suffix, max_decimals: Some(1), size, ..super::fields::numeric::Field::new(10.0) };
