@@ -38,6 +38,9 @@ mod copies;
 // #9212: copies on a stock that an earlier setup cut.
 #[path = "cut_carry_copies_9212.rs"]
 mod cut_carry;
+// #9281: each rapid of the whole tool at each copy.
+#[path = "plunge_copies_9281.rs"]
+mod plunges;
 
 /// In front of the round: the holder is `deep` mm in it at the middle of the hop.
 fn front(deep: f64) -> [Hole; 2] {

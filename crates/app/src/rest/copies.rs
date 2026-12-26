@@ -114,7 +114,12 @@ pub(super) fn shifts(world: &World, name: &str) -> Vec<V> {
 
 /// The places where the path of `name` is cut: its own one, or the enabled copies of its folder.
 pub(crate) fn places(world: &World, name: &str) -> Vec<V> {
-    Placing::of(world, name).map_or_else(|| vec![[0.0; 3]], |p| p.own.into_iter().skip(usize::from(p.first_off)).map(|(_, c)| c).collect())
+    numbered_places(world, name).into_iter().map(|(_, c)| c).collect()
+}
+
+/// [`places`] with the number of each copy.
+pub(crate) fn numbered_places(world: &World, name: &str) -> Vec<(u32, V)> {
+    Placing::of(world, name).map_or_else(|| vec![(1, [0.0; 3])], |p| p.own.into_iter().skip(usize::from(p.first_off)).collect())
 }
 
 /// The setup that the chain leads to, when it crosses one and declares a block of its own.

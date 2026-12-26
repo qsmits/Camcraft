@@ -46,7 +46,7 @@ fn held(trim: bool, y: f64, (count, by): (u32, f64), off: &[u32]) -> bool {
     let _ = hop(&mut d, [(-61.0, y), (61.0, y)]);
     folder(&mut d, "Drill1", ([0.0, -1.0, 0.0], count, by), off);
     let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Drill1").expect("op")).expect("path");
-    let named = tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. }));
+    let named = tp.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. } | Warning::RapidInStock { .. }));
     assert_eq!(named, posting::post_setup_unwritten(&d.world).is_err(), "{:?}", tp.warnings);
     named
 }

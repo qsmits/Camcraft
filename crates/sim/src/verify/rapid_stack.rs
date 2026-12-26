@@ -65,38 +65,53 @@ pub struct StandingStock<'a> {
     pub prior: Option<&'a Columns<'a>>,
 }
 
-/// The trace of `m` and the height of its low end, when this law reads it.
-fn trace(m: &Move, z_tol: f64) -> Option<(Point2, Point2, f64)> {
+/// What a reading takes of a path.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reads {
+    /// The shank and the holder on a lateral rapid; other laws read the rest.
+    Stack,
+    /// The cutter too, and a rapid straight down: for a place of the path that
+    /// no other law reads (#9281, a copy of a pattern folder).
+    Whole,
+}
+
+/// The trace of `m` and the height of its low end, when this law reads it. A
+/// rapid straight up starts where the move before it ended: nothing is new.
+fn trace(m: &Move, z_tol: f64, reads: Reads) -> Option<(Point2, Point2, f64)> {
     if m.kind != MoveKind::Rapid || !m.axis.is_none_or(|a| is_upright(&a)) || !(m.from.is_finite() && m.to.is_finite()) {
         return None;
     }
     let (a, b) = (Point2::new(m.from.x, m.from.y), Point2::new(m.to.x, m.to.y));
     let (dx, dy) = (b.x - a.x, b.y - a.y);
-    (dx * dx + dy * dy > z_tol * z_tol).then(|| (a, b, m.from.z.min(m.to.z)))
+    let read = dx * dx + dy * dy > z_tol * z_tol || reads == Reads::Whole && m.to.z < m.from.z;
+    read.then(|| (a, b, m.from.z.min(m.to.z)))
 }
 
 /// The bands this law reads: `(bottom over the tip, radius)`, the radius
 /// grown by the model excess and less the gouge tolerance, as law (d)
-/// reads the cutter's disc. None in a mode whose bands other laws own.
-fn bands(cx: &VerifyContext) -> Vec<WideBand> {
-    if matches!(cx.mode, Mode::Undercut | Mode::Radial | Mode::Rotary | Mode::Revolve)
+/// reads the cutter's disc. The cutter is the first one of [`Reads::Whole`].
+/// None in a mode whose bands other laws own: a copy of an undercut has none.
+fn bands(cx: &VerifyContext, reads: Reads) -> Vec<WideBand> {
+    if matches!(cx.mode, Mode::Radial | Mode::Rotary | Mode::Revolve)
+        || cx.mode == Mode::Undercut && reads == Reads::Stack
         || (cx.tool.nose_radius.is_finite() && cx.tool.nose_radius > 0.0)
     {
         return Vec::new();
     }
-    wide_bands(cx.tool, cx.cutter, cx.model_excess).into_iter().map(|(above, r)| (above, r - cx.gouge_tol)).collect()
+    let cutter = (reads == Reads::Whole).then(|| (0.0, cx.tool.radius + cx.model_excess.max(0.0)));
+    cutter.into_iter().chain(wide_bands(cx.tool, cx.cutter, cx.model_excess)).map(|(above, r)| (above, r - cx.gouge_tol)).collect()
 }
 
 /// The rapids of `path` with a band that the solid of the raw stock does
 /// not clear (the module doc's first reading). Cheap: it reads no grid and
 /// no cut, so the caller cuts the program ahead only when a rapid is left.
 #[must_use]
-pub fn rapid_stack_suspects(path: &Toolpath, cx: &VerifyContext, solid: Option<&[Triangle]>) -> Vec<usize> {
-    let bands = bands(cx);
+pub fn rapid_stack_suspects(path: &Toolpath, cx: &VerifyContext, solid: Option<&[Triangle]>, reads: Reads) -> Vec<usize> {
+    let bands = bands(cx, reads);
     let mut shell: Option<bool> = None;
     let mut out = Vec::new();
     for (i, m) in path.moves.iter().enumerate() {
-        let Some(at) = trace(m, cx.z_tol) else { continue };
+        let Some(at) = trace(m, cx.z_tol, reads) else { continue };
         let clear = bands.iter().all(|&band| {
             over_the_top(cx, at, band)
                 || solid.filter(|s| *shell.get_or_insert_with(|| closed_shell(s))).is_some_and(|s| clears(cx, at, band, s))
@@ -114,14 +129,14 @@ pub fn rapid_stack_suspects(path: &Toolpath, cx: &VerifyContext, solid: Option<&
 /// stock. A solid that is no closed shell, no solid at all, and an error that
 /// is no number prove nothing: each suspect stays.
 #[must_use]
-pub fn rapid_stack_unproved(path: &Toolpath, cx: &VerifyContext, solids: &[Vec<Triangle>], error: f64, suspects: &[usize]) -> Vec<usize> {
+pub fn rapid_stack_unproved(path: &Toolpath, cx: &VerifyContext, solids: &[Vec<Triangle>], error: f64, suspects: &[usize], reads: Reads) -> Vec<usize> {
     if suspects.is_empty() || solids.is_empty() || !(error.is_finite() && error >= 0.0) || !solids.iter().all(|s| closed_shell(s)) {
         return suspects.to_vec();
     }
     let cx = &VerifyContext { model_excess: cx.model_excess.max(0.0) + error, ..cx.clone() };
-    let bands = bands(cx);
+    let bands = bands(cx, reads);
     let clear = |i: usize| {
-        path.moves.get(i).and_then(|m| trace(m, cx.z_tol)).is_some_and(|at| {
+        path.moves.get(i).and_then(|m| trace(m, cx.z_tol, reads)).is_some_and(|at| {
             bands.iter().all(|&band| over_the_top(cx, at, band) || solids.iter().all(|s| clears(cx, at, band, s)))
         })
     };
@@ -163,7 +178,7 @@ pub fn rapid_stack_hits(
     path: &Toolpath,
     cx: &VerifyContext,
     bodies: &[std::ops::Range<usize>],
-    suspects: &[usize],
+    (suspects, reads): (&[usize], Reads),
     stock: &StandingStock<'_>,
     warns: &mut Vec<Warning>,
 ) {
@@ -178,15 +193,16 @@ pub fn rapid_stack_hits(
     if open.is_empty() {
         return;
     }
-    let bands = bands(cx);
+    let bands = bands(cx, reads);
     let rest = Rest::new(path, cx, cx.gouge_tol, bodies);
     // An open shell bounds nothing: the raw stock then stands to its cap.
     let stock = &StandingStock { solid: stock.solid.filter(|s| stock.prior.is_none() && closed_shell(s)), ..*stock };
     for i in open {
-        let Some((a, b, low)) = path.moves.get(i).and_then(|m| trace(m, cx.z_tol)) else { continue };
+        let Some((a, b, low)) = path.moves.get(i).and_then(|m| trace(m, cx.z_tol, reads)) else { continue };
         let tip = low - cx.model_excess.max(0.0);
-        if bands.iter().any(|&(above, r)| meets(&rest, stock, i, (a, b), (tip + above, r))) {
-            warns.push(Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 });
+        if let Some(n) = bands.iter().position(|&(above, r)| meets(&rest, stock, i, (a, b), (tip + above, r))) {
+            let cutter = reads == Reads::Whole && n == 0;
+            warns.push(if cutter { Warning::RapidInStock { at: i } } else { Warning::ShankHit { at: i, part: false, point: None, short_mm: 0.0 } });
         }
     }
 }
