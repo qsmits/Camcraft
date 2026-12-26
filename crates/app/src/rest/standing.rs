@@ -16,7 +16,7 @@ use std::hash::Hasher;
 use flecs_ecs::prelude::World;
 
 use super::{Entry, Segment, all_ahead, carry, passed};
-use crate::rest::ahead::{at_own_place, digest_of};
+use crate::rest::ahead::digest_of;
 use crate::stock_sim::route::blocks_differ;
 use crate::stock_sim::{Dexel, plan_ops, refuse_unjudged};
 
@@ -31,9 +31,7 @@ use crate::stock_sim::{Dexel, plan_ops, refuse_unjudged};
 fn cuts_behind_a_clip(world: &World, name: &str, setup: Option<&str>) -> Result<Option<Vec<Segment>>, String> {
     let in_program = |n: &str| crate::model::find_by_name(world, n).is_some_and(|e| !crate::active_program::is_suppressed(world, &e));
     let consumer = crate::setup::effective(world, setup);
-    let mut ahead = all_ahead(world, name, false);
-    at_own_place(world, name, ahead.iter_mut()); // #9212: this reads the first place, also for a member of a folder
-    let ahead = ahead.into_iter().filter(|a| a.cut && a.setup != consumer && in_program(&a.name)).collect();
+    let ahead = all_ahead(world, name, false).into_iter().filter(|a| a.cut && a.setup != consumer && in_program(&a.name)).collect();
     let mut segments = passed(world, ahead, consumer);
     // While no clip counts, the own block of `start` is what stands.
     let (mut start, mut cut, mut behind_clip, mut refused) = (0, false, false, None);

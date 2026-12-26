@@ -106,6 +106,7 @@ pub(super) fn same_setup_held(world: &World, setup: Option<&str>, min_r: f64) ->
 /// refusals; the same-setup simulation is left to [`StagedPrior::simulate`].
 /// A carried chain (#318) stays whole here: its body is cached per thread.
 pub fn stage(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Result<StagedPrior, GenError> {
+    let tool_r = super::alone::least_radius(world, name, setup, tool_r);
     let chain = match credited(world, name, setup, false).map_err(GenError::Invalid)? {
         Credited::Whole(chain) => chain,
         // #9212: the stock as each copy of a pattern folder has it.

@@ -89,13 +89,14 @@ fn the_point_of_the_drill_is_read_at_each_copy() {
 #[test]
 fn a_folder_of_an_earlier_setup_is_read_through_the_turn() {
     for (dir, open) in [([0.0, -1.0, 0.0], true), ([0.0, 1.0, 0.0], false)] {
-        let (w, mut h) = world(PLATE, part());
+        let (w, mut h) = world(PLATE, beside());
         h.execute(&w, CreateSetup::new(&w, None, None).expect("Setup1"));
         add(&w, &mut h, AHEAD, &drill(5.0, &[0.0], (TOP, TOP, -3.0))).expect("the first setup");
         folder(&w, &mut h, &row([0.0, 1.0, 0.0], 12.0), &[AHEAD]);
         h.execute(&w, CreateSetup::new(&w, None, Some("Setup1")).expect("Setup2"));
         h.execute(&w, AlignPartToSetup::preset(&w, "Setup2", AlignPreset::FlipX).expect("flip"));
         add(&w, &mut h, OP, &tap()).expect("alone");
+        clean(&w);
         folder(&w, &mut h, &row(dir, 12.0), &[OP]);
         let got = generate(&w, &mut h, OP);
         assert_eq!(got.is_ok(), open, "{dir:?}: {:?}", got.err());
@@ -113,13 +114,14 @@ fn a_hole_that_a_mill_made_in_an_earlier_setup_is_read_too() {
         o
     };
     for (bottom, open) in [(-1.0, true), (0.3, false)] {
-        let (w, mut h) = world(PLATE, part());
+        let (w, mut h) = world(PLATE, beside());
         h.execute(&w, CreateSetup::new(&w, None, None).expect("Setup1"));
         add(&w, &mut h, AHEAD, &drill(5.0, &[0.0], (TOP, TOP, -3.0))).expect("the first place");
         add(&w, &mut h, "A2", &bore(APART, bottom)).expect("the second place");
         h.execute(&w, CreateSetup::new(&w, None, Some("Setup1")).expect("Setup2"));
         h.execute(&w, AlignPartToSetup::preset(&w, "Setup2", AlignPreset::FlipX).expect("flip"));
         let alone = add(&w, &mut h, OP, &tap()).expect("alone");
+        clean(&w);
         folder(&w, &mut h, &ROW, &[OP]);
         let got = generate(&w, &mut h, OP);
         assert_eq!(got.is_ok(), open, "down to Z{bottom}: {:?}", got.err());

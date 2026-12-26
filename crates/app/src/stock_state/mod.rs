@@ -23,6 +23,11 @@ use store::{ChainStore, State};
 pub(super) use stage::{load_moves, stage, stage_rest};
 pub(crate) use store::reset;
 
+/// The exact cuts of `ops`: tools, moves and poses, for the key of a grid that they alone make (#9212).
+pub(super) fn key_of(ops: &[super::ahead::Ahead]) -> u64 {
+    ops.iter().filter(|a| a.cut).fold(0, |key, a| key::next(key, a, a.nose.map_or(a.path, |n| a.path ^ n.to_bits().rotate_left(1)), &a.moves))
+}
+
 /// Number of operations swept by this world's column prefix cache.
 #[must_use]
 pub fn op_sweeps(world: &World) -> usize {

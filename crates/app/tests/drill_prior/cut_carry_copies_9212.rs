@@ -3,6 +3,7 @@
 //! Provenance: our own synthetic fixtures, with the rows of a probe of this change.
 
 use camcraft_app::commands::{CreateOperation, CreatePatternFolder, GenerateOperation, ImportModel, SetPatternInstanceEnabled};
+use camcraft_app::operation::{OpType, seed_params};
 use camcraft_app::pattern_folder::folder_of_member;
 use camcraft_app::schema::PatternKind;
 
@@ -71,10 +72,10 @@ fn the_part_of_copy_2_is_read_from_copy_3() {
     assert!(held(true, -35.0, (3, 30.0), &[]), "the holder of copy 1 reaches Y-25, 0 to 20 mm in the part of copy 2");
 }
 
-/// Setup1 also cuts a room at the first place only. The copies do not have it, so the path of a mill in the room starts over the uncut
-/// top, also where the stock was cut narrower.
+/// Setup1 cuts a room, at the first place only or at each copy. In a setup with a carried stock the rapid of a mill in the room goes under
+/// the uncut top, and the post holds it. In a folder the answer is the same path with the same findings, whatever the copies have.
 #[test]
-fn a_path_in_a_room_that_a_copy_has_not_starts_over_the_uncut_top() {
+fn a_path_that_is_held_in_no_folder_is_the_answer_in_a_folder() {
     let mill = |radius: f64, top: f64, bottom: f64| {
         let mut p = disc_at(-20.0, -8.0);
         if let OpParams::Circular { radius: r, top_z, bottom_z, clearance_z, retract_z, .. } = &mut p {
@@ -82,18 +83,24 @@ fn a_path_in_a_room_that_a_copy_has_not_starts_over_the_uncut_top() {
         }
         p
     };
-    for trim in [false, true] {
+    let row = ([1.0, 0.0, 0.0], 2, 30.0);
+    for (trim, each) in [(false, false), (true, false), (true, true)] {
         let mut d = trimmed(trim);
         d.activate("Setup1");
         d.add("Room", "Mill", SrcRef::Stock, mill(10.0, 30.0, 16.0));
+        if each {
+            folder(&mut d, "Room", row, &[]);
+        }
         d.activate("Setup2");
         d.add("Inside", "Mill", SrcRef::Stock, mill(6.0, 16.0, 12.0));
-        folder(&mut d, "Inside", ([1.0, 0.0, 0.0], 2, 30.0), &[]);
-        let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Inside").expect("op")).expect("path");
-        let down = tp.path.moves.iter().filter(|m| m.kind == MoveKind::Rapid).map(|m| m.from.z.min(m.to.z)).fold(f64::INFINITY, f64::min);
-        let first_feed = tp.path.moves.iter().find(|m| m.kind != MoveKind::Rapid).map(|m| m.from.z);
-        assert!(first_feed.is_some_and(|z| z >= 30.0) || posting::post_setup_unwritten(&d.world).is_err(), "trim {trim}: a feed from {first_feed:?}, the lowest rapid {down}");
-        posting::post_setup_unwritten(&d.world).map(|_| ()).unwrap_or_else(|e| panic!("trim {trim}: {e:?}"));
+        let read = |d: &Doc| {
+            let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, "Inside").expect("op")).expect("path");
+            (tp.path.moves.clone(), tp.warnings.clone(), posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}")))
+        };
+        let alone = read(&d);
+        assert!(alone.2.is_err(), "trim {trim}: held in no folder");
+        folder(&mut d, "Inside", row, &[]);
+        assert_eq!(read(&d), alone, "trim {trim}, the room at each copy {each}");
     }
 }
 
@@ -201,4 +208,51 @@ fn a_drill_whose_first_place_is_refused_stays_refused_at_the_other_copies() {
         d.history.execute(w, SetPatternInstanceEnabled::new(w, &key, n, false).expect("copy"));
     }
     assert!(GenerateOperation::new(w, "Drill1").is_err(), "the holder sinks into the block of the first place");
+}
+
+/// Setup1 has a Face down to Z10 with only its copy 2 on, 1 mm beside copy 1: the program clears the whole block. #9101 does not count it
+/// for an operation in no folder, and so not for a member of another folder. Setup2 takes that stock and has the drill at X `x`.
+fn after_a_face_that_does_not_count(declared: Option<f64>, x: f64, (r, clear): (f64, f64)) -> Doc {
+    let mut d = Doc::new(30.0, None);
+    d.activate("Setup1");
+    let mut face = seed_params(OpType::Face.ordinal());
+    if let OpParams::Face { clearance_z, cut_z, top_z, stepdown, stepover, .. } = &mut face {
+        (*clearance_z, *cut_z, *top_z) = (Height::fixed(55.0), Height::fixed(10.0), Some(Height::fixed(30.0)));
+        (*stepdown, *stepover) = (Some(4.0), 2.4);
+    }
+    d.add("Face", "Mill", SrcRef::Stock, face);
+    folder(&mut d, "Face", ([1.0, 0.0, 0.0], 2, 1.0), &[1]);
+    d.activate("Setup2");
+    if let Some(top) = declared {
+        d.declare(full(100.0, 40.0, top));
+    }
+    let w = &d.world;
+    let tool = Tool { diameter: 4.0, flute_len: 40.0, shank_d: 4.0, shank_len: 30.0, holder_d: 4.0, holder_len: 25.0, ..catalog_tool("DR-0600") };
+    d.history.execute(w, AddTool::new(w, "Drill", tool).expect("tool"));
+    let mut params = drill(0.0, clear, 2.0);
+    if let OpParams::Drill { holes, clearance_z, retract_z, top_z, .. } = &mut params {
+        holes.truncate(1);
+        holes[0].xy.x = x;
+        (*clearance_z, *retract_z, *top_z) = (Height::fixed(clear), None, Height::fixed(r));
+    }
+    d.add("Drill1", "Drill", SrcRef::Entity("part".into()), params);
+    d
+}
+
+/// The post holds the first job by a note (the drill cuts carried stock over the declared one) and the second one by a check that reads the
+/// stock again at the post (the first traverse is under the top of the block). In a folder the two are held too.
+#[test]
+fn a_hold_that_is_no_finding_of_the_path_stays_in_a_folder() {
+    for (what, declared, x, heights, words) in [
+        ("a note", Some(12.0), 0.0, (31.0, 55.0), "outside this setup's declared stock"),
+        ("the first traverse", None, 80.0, (14.0, 15.0), "comes from an unknown X/Y"),
+    ] {
+        let mut d = after_a_face_that_does_not_count(declared, x, heights);
+        let post = |d: &Doc| posting::post_setup_unwritten(&d.world).map(|_| ()).map_err(|e| format!("{e:?}"));
+        let alone = post(&d).expect_err(what);
+        assert!(alone.contains(words), "{what}: {alone}");
+        folder(&mut d, "Drill1", ([1.0, 0.0, 0.0], 2, 60.0), &[]);
+        let inside = post(&d).expect_err(what);
+        assert!(inside.contains(words), "{what}: {inside}");
+    }
 }

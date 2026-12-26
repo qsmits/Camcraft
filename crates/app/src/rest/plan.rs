@@ -17,6 +17,7 @@ use crate::stock_sim::{self, CarryTurn, Dexel, SimOp, carry::Held};
 /// IS the prior), an error when the stock grid cannot be built (the
 /// caller treats that as an unknown prior - raw stock).
 pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Result<Option<PriorPlan>, String> {
+    let tool_r = super::alone::least_radius(world, name, setup, tool_r);
     let at = &shifts(world, name)[..];
     match credited(world, name, setup, false)? {
         Credited::Whole(chain) => {
@@ -30,15 +31,16 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
         }
         // #9212: what cuts each copy in the same way, and the rest of the program ahead as each of them sees it.
         Credited::Copies(common, seen) => {
-            // One lattice for all: it resolves each tool that a copy meets.
-            let radii = common.ops().filter(|a| a.cut).chain(seen.iter().flat_map(|(c, _)| c.ops())).map(|a| a.nose.unwrap_or(a.radius));
-            let min_r = radii.filter(|r| *r > 0.0).fold(tool_r, f64::min);
+            // One lattice for all: it resolves each tool ahead.
+            let min_r = tool_r;
             let kept = highest::kept(world, setup, min_r, &seen, at);
             let mut copies = Vec::with_capacity(seen.len());
             for (chain, plate) in seen {
                 let plan = seen_plan(world, setup, min_r, chain, at)?;
                 let box_xy = plan.box_xy.map(|b| plate.map_or(b, |p| p.shared()));
-                copies.push(PriorPlan { box_xy, plate, in_folder: true, ..plan }.proved());
+                let plan = PriorPlan { box_xy, plate, in_folder: true, ..plan };
+                // The first place is read as it is in no folder.
+                copies.push(if copies.is_empty() { plan } else { plan.proved() });
             }
             let bare = Chain { segments: common.segments.iter().map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: Vec::new() }).collect() };
             let plan = match plan_of(world, setup, min_r, (common, None), at)? {

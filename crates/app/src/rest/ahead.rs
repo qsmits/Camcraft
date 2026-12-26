@@ -95,15 +95,6 @@ pub(super) fn all_ahead(world: &World, name: &str, with_moves: bool) -> Vec<Ahea
     collect(world, name, with_moves, |_| true)
 }
 
-/// #9101, #9212: `ops` as they cut the block at the place of `name` itself, for a reader of that block and not of the copies.
-pub(super) fn at_own_place<'a>(world: &World, name: &str, ops: impl Iterator<Item = &'a mut Ahead>) {
-    let off = crate::pattern_folder::off_their_place(world, Some(name));
-    for a in ops.filter(|a| off.contains(&a.name)) {
-        (a.cut, a.path) = (false, 0);
-        a.moves.clear();
-    }
-}
-
 /// The walk both readings share: the program in order up to `name`,
 /// keeping the operations whose effective setup `keep` accepts.
 fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<String>) -> bool) -> Vec<Ahead> {
@@ -116,11 +107,7 @@ fn collect(world: &World, name: &str, with_moves: bool, keep: impl Fn(&Option<St
     };
     // #9101: a member of a pattern folder with copy 1 off is posted at the
     // other copies only. Its cached moves are at copy 1, so they prove no air.
-    // #9212: a member of a folder with copies reads where each one ahead cuts (`super::copies`).
-    let mut off = crate::pattern_folder::off_their_place(world, Some(name));
-    if !off.is_empty() && super::copies::Placing::of(world, name).is_some() {
-        off.clear();
-    }
+    let off = crate::pattern_folder::off_their_place(world, Some(name));
     let mut out = Vec::with_capacity(self_ix);
     for (n, e) in &ops[..self_ix] {
         let Some(op) = model::operation_of(world, e) else {

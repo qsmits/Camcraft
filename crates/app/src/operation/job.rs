@@ -105,7 +105,7 @@ pub struct GenJob {
     pub(super) stock_doubt: Option<crate::stock_sim::Unproven>,
     /// The Drill ops ahead, for the turned family's rapid law (#103)
     /// and the pilot and tap bore check (#7454).
-    pub(super) drills_ahead: Vec<crate::rest::DrillAhead>,
+    pub(super) drills_ahead: crate::rest::DrillsAhead,
     /// The turning ops ahead, for the same law (#159).
     pub(super) turned_ahead: Vec<crate::rest::TurnedAhead>,
     /// The tap and its tap-drill partner on one axis (#6125): `tap_pair::pair_of`.
@@ -239,7 +239,7 @@ pub(super) fn unreached(what: &str) -> GenError {
 /// the tilt refusals) refuses HERE, exactly as the old head refused;
 /// everything an arm used to refuse at lives on as a stored `Result`
 /// for `run_job` to take at that exact statement.
-pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
+pub(super) fn collect_one(world: &World, op: &Operation, op_name: &str) -> Result<GenJob, GenError> {
     // Raw operations can reach generation without the Create/Edit doors:
     // refuse picked Chamfer combinations before a machining frame is built,
     // and (#4855) a loaded swarf tolerance past its bound, by name.
@@ -530,7 +530,7 @@ pub fn collect_job(world: &World, op: &Operation, op_name: &str) -> Result<GenJo
         && op.params.links().is_some_and(|l| l.approach.predrilled);
     let bore = matches!(op.params, OpParams::Drill { .. });
     let drills_ahead =
-        if turned || predrilled || bore { crate::rest::drills_ahead(world, op_name, setup) } else { Vec::new() };
+        if turned || predrilled || bore { crate::rest::DrillsAhead::of(world, op_name, setup) } else { crate::rest::DrillsAhead::none() };
     let turned_ahead = if turned { crate::rest::turned_ahead(world, op_name, setup) } else { Vec::new() };
     let area = area_ctx(world, op, tool.diameter * 0.5, &material, part_solid);
     // #5185: a picked 2D Pocket passes its open edges.

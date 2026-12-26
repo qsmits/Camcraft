@@ -13,7 +13,7 @@
 //!   highest stock of all copies counts. A drilled hole counts when each
 //!   copy has it, as wide and as deep.
 //! - Where a copy meets nothing of them, or the work is too much to read,
-//!   they count as not there.
+//!   they count as not there. The first place always counts (`rest::alone`).
 //!
 //! The raw stock of a copy is the raw stock of the first one. On one plate
 //! (a shift inside the stock) nothing stands past the edge of the plate.
@@ -76,9 +76,7 @@ impl Placing {
             return None;
         }
         let first_off = !own.iter().any(|(_, o)| near(*o, [0.0; 3]));
-        if first_off {
-            own.insert(0, (1, [0.0; 3]));
-        }
+        if first_off { own.insert(0, (1, [0.0; 3])) }
         let shifts = |def| enabled_offsets(def).into_iter().map(|(_, o)| o).collect::<Vec<_>>();
         let others = active.iter().flat_map(|(_, def)| def.members.iter().map(|m| (m.clone(), shifts(def)))).collect();
         Some(Self { folder, own, first_off, same: def.members.into_iter().collect(), others })
@@ -194,11 +192,6 @@ impl Plate {
         (x0.max(x0 - self.at[0]), x1.min(x1 - self.at[0]), y0.max(y0 - self.at[1]), y1.min(y1 - self.at[1]))
     }
 
-    /// The copy at the first place.
-    pub(super) fn is_first(&self) -> bool {
-        near(self.at, [0.0; 3])
-    }
-
     /// Its numbers, for a key.
     pub(super) fn numbers(&self) -> impl Iterator<Item = f64> {
         self.at.into_iter().chain(self.block).chain([self.bottom])
@@ -214,7 +207,7 @@ pub(super) enum Credited {
 }
 
 /// What one copy sees of the operations that do not cut them all in the same way, and of the other places of the ones that
-/// do; and the plate that it stands on with the first place.
+/// do; and the plate that it stands on with the first place. The first place has the whole program ahead, at its own place.
 pub(super) type Seen = (Chain, Option<Plate>);
 
 /// The program ahead of `name` as each copy of it has it.
@@ -236,7 +229,8 @@ pub(super) fn credited(world: &World, name: &str, setup: Option<&str>, with_move
     let seen = seen_by_each(world, &p, &chain)?;
     let turns = turns_after(&chain);
     for (s, t) in chain.segments.iter_mut().zip(&turns) {
-        s.ops.retain(|a| !a.cut || p.lacks(a, t).is_none());
+        // A tilted one stays: a grid that cannot be read is refused, as for an operation in no folder.
+        s.ops.retain(|a| !a.cut || p.lacks(a, t).is_none() || stock_sim::first_posed(&a.moves).is_some());
     }
     Ok(match seen {
         Some(seen) => Credited::Copies(chain, seen),
@@ -275,6 +269,15 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
     }
     let (mut out, mut work) = (Vec::with_capacity(p.own.len()), 0usize);
     for (_, c) in &p.own {
+        // Two blocks beside each other are at least one block apart along an axis: a shorter shift stays on one plate.
+        let one_plate = square && c[0].abs() < block[1] - block[0] - SAME && c[1].abs() < block[3] - block[2] - SAME;
+        let plate = one_plate.then_some(Plate { at: *c, block, bottom: lo.z });
+        if near(*c, [0.0; 3]) {
+            // The first place: the program ahead as an operation in no folder reads it. So no grid of the copies is under that one.
+            let whole = chain.segments.iter().map(|s| Segment { setup: s.setup.clone(), turn: s.turn, ops: s.ops.iter().filter(|a| a.cut).cloned().collect() });
+            out.push((Chain { segments: whole.collect() }, plate));
+            continue;
+        }
         let mut met = false;
         let mut segments = Vec::with_capacity(chain.segments.len());
         for (s, t) in chain.segments.iter().zip(&turns) {
@@ -304,9 +307,7 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain) -> Result<Option<Vec<
         if !met {
             return Ok(None);
         }
-        // Two blocks beside each other are at least one block apart along an axis: a shorter shift stays on one plate.
-        let one_plate = square && c[0].abs() < block[1] - block[0] - SAME && c[1].abs() < block[3] - block[2] - SAME;
-        out.push((Chain { segments }, one_plate.then_some(Plate { at: *c, block, bottom: lo.z })));
+        out.push((Chain { segments }, plate));
     }
     Ok(Some(out))
 }
@@ -379,10 +380,6 @@ pub fn copy_gap(world: &World, name: &str, setup: Option<&str>) -> Option<CopyGa
     let (p, n, ahead) = first_gap(world, name, setup)?;
     let dropped = matches!(credited(world, name, setup, false), Ok(Credited::Whole(_)) | Err(_));
     let (folder, ahead) = (label(world, &p.folder), label(world, &ahead));
-    if n == 1 && p.first_off {
-        let (what, advice) = (format!("the first place of pattern folder '{folder}' is read too when copy 1 is off, and '{ahead}' does not cut there"), "switch copy 1 on, or cut the first place ahead".to_owned());
-        return Some(CopyGap { what, advice, dropped });
-    }
     let (what, advice) = if dropped {
         (format!("copy {n} of pattern folder '{folder}' does not have what '{ahead}' cuts at the first one, so that does not count"), format!("put '{ahead}' in the folder too, or cut each copy"))
     } else {

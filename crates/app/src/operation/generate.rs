@@ -14,7 +14,7 @@ pub fn generate(
     op: &Operation,
     op_name: &str,
 ) -> Result<(Toolpath, Vec<Warning>), GenError> {
-    let job = super::collect(world, op, op_name).inspect_err(|e| {
+    let job = collect_job(world, op, op_name).inspect_err(|e| {
         tracing::warn!(op = op_name, kind = %op.params.kind(), "generation refused before it ran: {e}");
     })?;
     super::run_job(job)
@@ -299,7 +299,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 &mut drive_chains,
                 &mut slot_bound,
                 &mut prior,
-                &mut drills_ahead,
+                &mut drills_ahead.common,
                 &mut keep_parts,
                 &mut neighbour_parts,
                 &mut area,

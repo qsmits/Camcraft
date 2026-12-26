@@ -155,12 +155,13 @@ fn the_first_place_is_read_too_when_copy_1_is_off() {
 #[test]
 fn a_hole_from_an_earlier_setup_counts_at_each_copy() {
     for (xs, open) in [(&[0.0, APART][..], true), (&[0.0][..], false)] {
-        let (w, mut h) = world(PLATE, part());
+        let (w, mut h) = world(PLATE, beside());
         h.execute(&w, CreateSetup::new(&w, None, None).expect("Setup1"));
         add(&w, &mut h, AHEAD, &drill(5.0, xs, (TOP, TOP, -3.0))).expect("the first setup");
         h.execute(&w, CreateSetup::new(&w, None, Some("Setup1")).expect("Setup2"));
         h.execute(&w, AlignPartToSetup::preset(&w, "Setup2", AlignPreset::FlipX).expect("flip"));
         let alone = add(&w, &mut h, OP, &tap()).expect("alone");
+        clean(&w);
         folder(&w, &mut h, &ROW, &[OP]);
         match generate(&w, &mut h, OP) {
             Ok(path) => assert!(open && path.moves == alone.moves, "holes at {xs:?}"),

@@ -31,6 +31,21 @@ fn a_pilot_that_is_too_narrow_stays_refused() {
     refused_in_both(&w, &mut h, |w, h| folder(w, h, &ROW, &[OP]));
 }
 
+/// The mill posts in the room of the first place, and copy 2 has no room. So the path is planned over the uncut stock: another path, that
+/// posts too and is the one that the mill has with no room at all.
+#[test]
+fn a_path_that_posts_in_no_folder_is_planned_over_the_stock_of_the_copies() {
+    let (what, top, ahead, o) = rows().into_iter().find(|r| r.0 == "Circular in a room").expect("the row");
+    let b = Block { top, ..BLOCK };
+    let (w, mut h, _, alone) = job(b, what, &ahead, &o);
+    folder(&w, &mut h, &ROW, &[OP]);
+    let path = generate(&w, &mut h, OP).expect("over the uncut stock");
+    post(&w).expect("it posts");
+    assert_ne!(path.moves, alone.moves);
+    let (bare, mut h) = world(b, part());
+    assert_eq!(path.moves, add(&bare, &mut h, OP, &o).expect("no room ahead").moves);
+}
+
 /// The drill has copy 1 off. Its other copies make the two holes of the tap. #9101 does not count them in no folder.
 #[test]
 fn a_hole_of_a_folder_with_copy_1_off_stays_refused() {
@@ -52,6 +67,21 @@ fn a_copy_beside_the_block_does_not_end_the_refusal_of_the_first_place() {
         folder(w, h, &ROW, &[OP]);
         change(w, OP, |d| d.disabled_instances = vec![1]);
     });
+}
+
+/// The two halves of Generate, which a caller can use without the command, give the same refusal.
+#[test]
+fn a_job_that_is_collected_and_run_by_hand_is_refused_too() {
+    let (w, mut h) = world(Block { long: 160.0, at: 0.0, top: TOP }, part());
+    add(&w, &mut h, AHEAD, &drill(5.0, &[-APART], (TOP, TOP, 4.0))).expect("the drill");
+    folder(&w, &mut h, &row(3, APART), &[AHEAD]);
+    change(&w, AHEAD, |d| d.disabled_instances = vec![1]);
+    generate(&w, &mut h, AHEAD).expect("copies 2 and 3");
+    let _ = add(&w, &mut h, OP, &tap());
+    folder(&w, &mut h, &ROW, &[OP]);
+    let op = model::operation_of(&w, &model::find_by_name(&w, OP).expect("op")).expect("operation");
+    let by_hand = operation::collect_job(&w, &op, OP).and_then(operation::run_job).map(|_| ()).expect_err("no hole that counts");
+    assert!(by_hand.to_string().contains("not drilled yet"), "{by_hand}");
 }
 
 /// The first hole of the tap is from a drill in no folder, and the one of its copy 2 is from copy 3 of a drill that also has copies at the

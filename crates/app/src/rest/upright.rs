@@ -30,7 +30,6 @@ pub fn entered_upright_body(
     tool_r: f64,
 ) -> Result<Option<(String, Arc<Body>)>, String> {
     let mut chain = chain_of(world, name, setup, true)?;
-    crate::rest::ahead::at_own_place(world, name, chain.segments.iter_mut().flat_map(|s| s.ops.iter_mut()));
     let before = chain.ops().count();
     for s in &mut chain.segments {
         s.ops.retain(|a| !a.cut || first_posed(&a.moves).is_none());

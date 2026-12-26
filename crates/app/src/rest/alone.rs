@@ -5,6 +5,9 @@
 //! copy 1 off (#9101). A member is made that way first, and a refusal there stands. Then it is made with its copies, which can
 //! refuse too. So a folder never ends a refusal, whatever is wrong in the reading of the copies.
 //!
+//! The reading with the door open credits no more than the closed one: the first place has the whole list of the closed one, and the
+//! copies only take from it. The tests here read both for many programs.
+//!
 //! Provenance: our own design notes.
 
 use std::cell::Cell;
@@ -45,6 +48,20 @@ pub(crate) fn same_as_alone(world: &World, name: &str, setup: Option<&str>) -> b
     declares(world, &open).is_none() && same(&open, &shut)
 }
 
+/// The tool that the cell of a grid for `name` must resolve, not larger than `tool_r`. For a member of a folder it is the least one of
+/// the whole program ahead, also of an operation that does not count: so the grid has the cell of an operation in no folder.
+pub(super) fn least_radius(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> f64 {
+    if Placing::of(world, name).is_none() {
+        return tool_r;
+    }
+    let Ok(chain) = chain_of(world, name, setup, false) else { return tool_r };
+    chain.ops().filter(|a| a.cut).map(|a| a.nose.unwrap_or(a.radius)).filter(|r| *r > 0.0).fold(tool_r, f64::min)
+}
+
 fn same(a: &Chain, b: &Chain) -> bool {
     a.segments.len() == b.segments.len() && a.segments.iter().zip(&b.segments).all(|(a, b)| a.setup == b.setup && a.turn == b.turn && a.ops == b.ops)
 }
+
+#[cfg(test)]
+#[path = "alone_tests.rs"]
+mod tests;

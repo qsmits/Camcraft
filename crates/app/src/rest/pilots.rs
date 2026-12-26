@@ -58,12 +58,8 @@ pub(crate) const STANDARD_POINT_COT: f64 = 0.600_860_619_027_560_4;
 /// the meridian law reads it without the column grid (the prior plan's
 /// facing-only rule is unchanged).
 pub fn drills_ahead(world: &World, name: &str, setup: Option<&str>) -> Vec<DrillAhead> {
-    let drills = ahead_of(world, name, setup, true)
-        .into_iter()
-        .filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0)
-        .collect();
     // #9212: a hole counts when each copy of a pattern folder has it.
-    at_each_copy(world, name, drills)
+    at_each_copy(world, name, ahead_in(world, name, setup))
 }
 
 /// One drill as its readers credit it.
@@ -106,6 +102,59 @@ fn descent(m: &Move) -> Option<V> {
 /// Ways down by the cell of their place: the lowest point, the radius and the cot of the point.
 type Holes = HashMap<(i64, i64), Vec<(V, f64, f64)>>;
 
+/// The drills ahead of an operation, and what each copy of a pattern folder has of them (#9212).
+pub struct DrillsAhead {
+    /// The holes that each place has: all the drills for an operation in no folder.
+    pub(crate) common: Vec<DrillAhead>,
+    /// The drills as each copy sees them, the first place first: that one has the list of an operation in no folder.
+    copies: Vec<Vec<DrillAhead>>,
+}
+
+impl std::ops::Deref for DrillsAhead {
+    type Target = [DrillAhead];
+    fn deref(&self) -> &[DrillAhead] {
+        &self.common
+    }
+}
+
+impl DrillsAhead {
+    pub(crate) fn of(world: &World, name: &str, setup: Option<&str>) -> Self {
+        Self { common: drills_ahead(world, name, setup), copies: at_places(world, name, setup).unwrap_or_default() }
+    }
+
+    pub(crate) fn none() -> Self {
+        Self { common: Vec::new(), copies: Vec::new() }
+    }
+
+    /// One list for each place that a hole must be right at.
+    pub(crate) fn each(&self) -> impl Iterator<Item = &[DrillAhead]> {
+        let one = self.copies.is_empty().then_some(&self.common[..]);
+        one.into_iter().chain(self.copies.iter().map(|c| &c[..]))
+    }
+}
+
+/// The drills of the setup ahead of `name`.
+fn ahead_in(world: &World, name: &str, setup: Option<&str>) -> Vec<Ahead> {
+    ahead_of(world, name, setup, true).into_iter().filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0).collect()
+}
+
+/// The drills as the place at `c` sees them. The first place has them as an operation in no folder: what another copy of a drill makes
+/// there does not count.
+fn seen_from(p: &Placing, drills: &[Ahead], c: V) -> Vec<DrillAhead> {
+    let first = c == [0.0; 3];
+    let places = |a: &Ahead| if first || p.with(a) { vec![c] } else { p.places(a) };
+    drills.iter().flat_map(|a| places(a).into_iter().filter_map(|s| moved(a, sub(s, c))).collect::<Vec<_>>()).map(credited).collect()
+}
+
+/// One list for each place; none for an operation in no folder. With too much to read, the copies have no hole.
+fn at_places(world: &World, name: &str, setup: Option<&str>) -> Option<Vec<Vec<DrillAhead>>> {
+    let p = Placing::of(world, name)?;
+    let drills = ahead_in(world, name, setup);
+    let work: usize = drills.iter().map(|a| a.moves.len() * p.places(a).len()).sum();
+    let read = work.saturating_mul(p.own.len()) <= MOST_MOVES;
+    Some(p.own.iter().map(|(_, c)| if read || *c == [0.0; 3] { seen_from(&p, &drills, *c) } else { Vec::new() }).collect())
+}
+
 /// The holes that each copy of `name` has (#9212): each drill whole that cuts each copy in the same way, and of the others each way
 /// down that every copy has as wide and as deep, from these drills or others.
 fn at_each_copy(world: &World, name: &str, ahead: Vec<Ahead>) -> Vec<DrillAhead> {
@@ -122,9 +171,7 @@ fn at_each_copy(world: &World, name: &str, ahead: Vec<Ahead>) -> Vec<DrillAhead>
     }
     let cell = |v: f64| (v / 0.01).floor() as i64;
     let cot = |d: &DrillAhead| d.cone.unwrap_or(0.0);
-    let seen: Vec<Vec<DrillAhead>> = p.own.iter()
-        .map(|(_, c)| others.iter().flat_map(|a| p.places(a).into_iter().filter_map(|s| moved(a, sub(s, *c))).map(credited).collect::<Vec<_>>()).collect())
-        .collect();
+    let seen: Vec<Vec<DrillAhead>> = p.own.iter().map(|(_, c)| seen_from(&p, &others, *c)).collect();
     let maps: Vec<Holes> = seen.iter()
         .map(|drills| {
             let mut map = Holes::new();
