@@ -49,8 +49,7 @@ pub(super) static FINISH3D: &[Group] = &[
         controls: &[
             param("pattern", "Pattern"),
             param("direction_angle", "Direction angle"),
-            // #8072: the draft carries the allowance. Its own row is deferred.
-            param("stock_to_leave", "Passes"),
+            param("stock_to_leave", "Stock to leave"),
             param("pass_start", "Pass starts at"),
             param("stepdown", "Stepdown"),
             param("stepover", "Stepover"),

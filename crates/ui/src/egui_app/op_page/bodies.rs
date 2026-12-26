@@ -73,6 +73,7 @@ pub(super) fn pick_groups(ui: &mut Ui, state: &mut State) {
     start_exit_rows::closed_loop_groups(ui, u, &mut state.op_ui.params);
     offset_pick_rows::offset_groups(ui, u, &mut state.op_ui.params);
     offset_pick_rows::circular_groups(ui, u, &mut state.op_ui.params);
+    offset_pick_rows::surface_groups(ui, u, &mut state.op_ui.params);
     start_exit_rows::not_taken_groups(ui, kind);
     turning_start_exit_rows::meridian_groups(ui, u, &mut state.op_ui.params);
 }

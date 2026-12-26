@@ -99,19 +99,18 @@ fn automatic_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str) -> bool 
     })
 }
 
-/// The row of a typed value in a card: the field, and inside its right end the
-/// way back to the automatic value (the switch `toggle`, off). Gives whether
-/// that was clicked, and its id.
-fn typed_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str, edit: impl FnOnce(&mut Ui)) -> (bool, egui::Id) {
+/// The row of a typed value in a card: the way back to the automatic value (the
+/// switch `toggle`, off), then the field, each in its own space. Gives whether
+/// the way back was clicked, and the place of the field.
+fn typed_row(ui: &mut Ui, label: &str, toggle: &str, derived: &str, edit: impl FnOnce(&mut Ui)) -> (bool, egui::Rect) {
     prop_row(ui, label, |ui| {
-        edit(ui);
-        let field = ui.min_rect();
-        // A ui of its own: the field stays the last control of the row.
-        let layout = egui::Layout::right_to_left(egui::Align::Center);
-        let mut end = ui.new_child(egui::UiBuilder::new().max_rect(field).layout(layout));
-        let r = solidcraft_ui_kit::text_button(&mut end, toggle, true).on_hover_text(format!("Back to automatic: {derived}"));
+        // Before the field: the field stays the last control of the row.
+        let r = solidcraft_ui_kit::text_button(ui, toggle, true).on_hover_text(format!("Back to automatic: {derived}"));
         switch(ui, r.id, toggle, derived, false);
-        (r.clicked(), r.id)
+        let left = ui.cursor().left();
+        edit(ui);
+        let row = ui.min_rect();
+        (r.clicked(), egui::Rect::from_min_max(egui::pos2(left, row.top()), row.max))
     })
 }
 
@@ -138,8 +137,10 @@ pub(super) fn card_value(ui: &mut Ui, label: &str, toggle: &str, v: &mut f64, de
             *v = seed;
         }
     } else {
-        let (back, id) = typed_row(ui, label, toggle, derived, |ui| edit(ui, v));
-        editing = !back && ui.memory(|m| m.focused()).is_some_and(|f| f != id);
+        let (back, field) = typed_row(ui, label, toggle, derived, |ui| edit(ui, v));
+        // The focus of this field, and of no other one of the page.
+        let focus = ui.memory(|m| m.focused()).and_then(|id| ui.ctx().read_response(id));
+        editing = !back && focus.is_some_and(|r| field.contains(r.rect.center()));
         if back {
             *v = 0.0;
         }

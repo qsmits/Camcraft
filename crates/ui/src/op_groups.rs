@@ -69,6 +69,12 @@ impl OpGroups {
         Some(tab)
     }
 
+    /// Open the group `sec` of `kind`, and scroll the page to it once.
+    pub fn reveal(&mut self, kind: OpType, sec: usize) {
+        self.set_open(kind, sec, true);
+        self.reveal = Some((kind, sec));
+    }
+
     /// Remember `tab` as synced for `kind` without a scroll (a header click
     /// opened it).
     pub fn mark_seen(&mut self, kind: OpType, tab: usize) {

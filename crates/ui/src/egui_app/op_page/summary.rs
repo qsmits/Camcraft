@@ -12,6 +12,7 @@ use camcraft_app::units;
 use crate::state::State;
 
 use super::super::heights_row::Reading;
+use super::super::holes_page::says;
 
 const DOT: &str = " \u{b7} ";
 
@@ -111,22 +112,21 @@ pub(super) fn face_geometry(state: &State) -> String {
 /// The Face's heights as program Z: the cut level, the first level when it
 /// stages down, and the clearance.
 pub(super) fn face_heights(state: &State) -> String {
-    let OpParams::Face { clearance_z, cut_z, top_z, tilt, .. } = &state.op_ui.params else { return String::new() };
+    let OpParams::Face { clearance_z, cut_z, top_z, stepdown, tilt, .. } = &state.op_ui.params else { return String::new() };
     match top_z {
         Some(top) => program_z(state, *tilt, &[("Clearance", clearance_z), ("From", top), ("Cut", cut_z)]),
+        // It stages from the top of the stock.
+        None if stepdown.is_some() => format!("{}{DOT}from the stock top", program_z(state, *tilt, &[("Clearance", clearance_z), ("Cut", cut_z)])),
         None => program_z(state, *tilt, &[("Clearance", clearance_z), ("Cut", cut_z)]),
     }
 }
 
 /// The Face's stepover, its levels and the holes rule.
 pub(super) fn face_passes(state: &State) -> String {
-    let OpParams::Face { stepover, stepdown, top_z, holes, .. } = &state.op_ui.params else { return String::new() };
+    let OpParams::Face { stepover, stepdown, holes, .. } = &state.op_ui.params else { return String::new() };
     let u = state.units();
     let len = |v: f64| units::len(v, u, 3);
-    let levels = match (top_z, stepdown) {
-        (Some(_), Some(d)) => format!("levels of {}", len(*d)),
-        _ => "one level".to_owned(),
-    };
+    let levels = stepdown.map_or_else(|| "one level".to_owned(), |d| format!("levels of {}", len(d)));
     let holes = match holes {
         FaceHoles::Lift => "lift over holes",
         FaceHoles::CutAir => "cut across air",
@@ -218,10 +218,10 @@ pub(super) fn pocket_leads(state: &State) -> String {
     format!("{} entry{DOT}start automatic", super::super::lead_page::entry_name(*entry))
 }
 
-/// The Drill's tool, feed and coolant.
+/// The Drill's tool, the feed that posts and the coolant.
 pub(super) fn drill_tool(state: &State) -> String {
-    let OpParams::Drill { feed, .. } = &state.op_ui.params else { return String::new() };
-    tool_line(state, *feed)
+    let OpParams::Drill { plunge_feed, .. } = &state.op_ui.params else { return String::new() };
+    tool_line(state, says::posted_feed(state, *plunge_feed))
 }
 
 /// How many holes the Drill cuts, and its order.
@@ -247,21 +247,16 @@ pub(super) fn drill_heights(state: &State) -> String {
     }
 }
 
-/// The Drill's cycle by name; Auto says what it picks for the tool and the
-/// first hole, as generation does (`drilling::auto_kind`).
+/// The Drill's cycle by name; Auto says what it picks, as generation does.
 pub(super) fn drill_passes(state: &State) -> String {
-    let OpParams::Drill { cycle, holes, cross, .. } = &state.op_ui.params else { return String::new() };
-    let name = crate::operations::cycle_names().get(crate::operations::cycle_index(cycle)).copied().unwrap_or("");
+    let OpParams::Drill { cycle, .. } = &state.op_ui.params else { return String::new() };
     if !matches!(cycle, camcraft_app::drilling::CycleChoice::Auto) {
+        let name = crate::operations::cycle_names().get(crate::operations::cycle_index(cycle)).copied().unwrap_or("");
         return format!("Cycle {name}");
     }
-    let tool = model::find_by_name(&state.world, &state.op_ui.tool).as_ref().and_then(|t| model::tool_of(&state.world, t));
-    match (tool, holes.first().filter(|_| cross.is_empty())) {
-        (Some(t), Some(h)) => {
-            let pick = camcraft_app::drilling::auto_kind(t.kind, h.entry_z - h.floor_z, t.diameter);
-            format!("Cycle Auto: {}", crate::operations::cycle_kind_name(pick))
-        }
-        _ => "Cycle Auto: from the tool and each hole's depth".to_owned(),
+    match says::auto_cycle(state) {
+        says::AutoCycle::One { name, .. } => format!("Cycle Auto: {name}"),
+        says::AutoCycle::EachHole => "Cycle Auto: from the tool and each hole's depth".to_owned(),
     }
 }
 

@@ -45,14 +45,16 @@ pub(super) struct Words<'a> {
     pub says: &'a str,
     /// The hover of the viewport Pick button; `None`: typed only.
     pub pick: Option<&'a str>,
+    /// `auto` is a place that the user can find: the row says it.
+    pub seen: bool,
 }
 
 pub(super) const fn start<'a>(auto: &'a str, says: &'a str, pick: Option<&'a str>) -> Words<'a> {
-    Words { role: StartExitRole::Start, x: "Start X", y: "Start Y", auto, says, pick }
+    Words { role: StartExitRole::Start, x: "Start X", y: "Start Y", auto, says, pick, seen: false }
 }
 
 pub(super) const fn exit<'a>(auto: &'a str, says: &'a str, pick: Option<&'a str>) -> Words<'a> {
-    Words { role: StartExitRole::Exit, x: "Exit X", y: "Exit Y", auto, says, pick }
+    Words { role: StartExitRole::Exit, x: "Exit X", y: "Exit Y", auto, says, pick, seen: false }
 }
 
 const VIEW_PICK: &str = "click a face, edge or corner in the viewport to place the point";
@@ -126,8 +128,8 @@ pub(super) fn raster_groups(ui: &mut Ui, u: Unit, picks: &mut PathPicks, auto: (
     ui.separator();
     list_row(ui, RichText::new(ENDS_HEADING).strong());
     let help = "click the part or the stock in the viewport; the raster snaps to the corner of the face nearest the click";
-    let s = start(auto_words.0, "the raster starts at the corner of the face nearest this point; the first row and the step direction follow from that corner", Some(help));
-    let e = exit(auto_words.1, "the last row ends on the side nearest this point; a side that the row count cannot reach from the start corner is refused by name", Some(help));
+    let s = Words { seen: true, ..start(auto_words.0, "the raster starts at the corner of the face nearest this point; the first row and the step direction follow from that corner", Some(help)) };
+    let e = Words { seen: true, ..exit(auto_words.1, "the last row ends on the side nearest this point; a side that the row count cannot reach from the start corner is refused by name", Some(help)) };
     point_rows(ui, u, &s, &mut picks.start, auto.0);
     point_rows(ui, u, &e, &mut picks.exit, auto.1);
 }
@@ -188,7 +190,11 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
             // F2: the planner's words describe a way, not a point the page
             // can show, so the row says "Automatic" plainly; the way is the hover.
             let which = if w.role == StartExitRole::Start { "start" } else { "exit" };
-            note(ui, format!("{AUTOMATIC}{AUTO_DOT}{OWN} {which}")).on_hover_text(w.auto);
+            if w.seen {
+                note(ui, format!("{AUTOMATIC}{AUTO_DOT}{}", w.auto));
+            } else {
+                note(ui, format!("{AUTOMATIC}{AUTO_DOT}{OWN} {which}")).on_hover_text(w.auto);
+            }
         }
         Some(p) => {
             prop_row(ui, w.x, |ui| num(ui, u, &mut p.xy.x));
@@ -200,7 +206,10 @@ fn point_rows(ui: &mut Ui, u: Unit, w: &Words<'_>, list: &mut Vec<PathPick>, see
     if typed {
         list.push(PathPick::xy(seed));
     }
-    let act = if auto {
+    let act = if typed {
+        // The pick of this row ends: a click in the view would move the point.
+        Some(StartExitAct::ClearIf(w.role))
+    } else if auto {
         list.clear();
         Some(StartExitAct::ClearIf(w.role))
     } else if arm {

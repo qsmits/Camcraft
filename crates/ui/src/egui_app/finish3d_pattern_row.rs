@@ -58,6 +58,13 @@ fn index(p: P) -> usize {
     }
 }
 
+/// Whether `p` fits lines or arcs in a tolerance (#4627, #5073). Pencil and
+/// Corner walk crease loci and Geodesic marches iso contours of the boundary's
+/// distance field: a tolerance does nothing there.
+pub(crate) fn fits_chords(p: P) -> bool {
+    !matches!(p, P::Pencil | P::Corner | P::Geodesic)
+}
+
 /// The name of `p` on the page.
 pub(crate) fn name(p: P) -> &'static str {
     FINISH_PATTERNS.get(index(p)).copied().unwrap_or("This pattern")

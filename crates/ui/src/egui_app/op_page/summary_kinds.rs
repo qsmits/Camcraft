@@ -260,7 +260,10 @@ pub(in super::super) fn finish3d_passes(state: &State) -> String {
 
 /// The 3D Finish's chord tolerance.
 pub(in super::super) fn finish3d_accuracy(state: &State) -> String {
-    let OpParams::Finish3D { chord_tolerance, .. } = &state.op_ui.params else { return String::new() };
+    let OpParams::Finish3D { chord_tolerance, pattern, .. } = &state.op_ui.params else { return String::new() };
+    if !super::super::super::mill3d_page::pattern_row::fits_chords(*pattern) {
+        return "no tolerance for this pattern".to_owned();
+    }
     let u = state.units();
     match chord_tolerance {
         Some(t) => format!("tolerance {}", units::len(*t, u, 4)),

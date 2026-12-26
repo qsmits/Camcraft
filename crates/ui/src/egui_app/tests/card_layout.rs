@@ -32,6 +32,9 @@ fn open(h: &H) -> Vec<usize> {
     (0..7).filter(|g| h.state().state.op_groups.is_open(OpType::Contour, *g)).collect()
 }
 
+#[path = "page_says_what_cuts.rs"]
+mod page_says_what_cuts;
+
 /// A window that holds two groups of a Contour, and one that does not.
 const TALL: Vec2 = Vec2::new(1280.0, 2400.0);
 const SMALL: Vec2 = Vec2::new(1280.0, 720.0);

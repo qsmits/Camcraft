@@ -52,3 +52,34 @@ pub(super) fn circular_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
     typed_group(ui, u, &s, &mut picks.start);
     typed_group(ui, u, &e, &mut picks.exit);
 }
+
+/// Both groups for the 3D kinds (#3329): typed only, the view has no pick for
+/// them.
+pub(super) fn surface_groups(ui: &mut Ui, u: Unit, params: &mut OpParams) {
+    let (picks, first, last, says_first, says_last) = match params {
+        OpParams::Finish3D { picks, .. } => (
+            picks,
+            "the first corner of the lines",
+            "where the last line ends",
+            "the lines start at their corner nearest this point; only the Parallel pattern takes it, another pattern is refused by name",
+            "the last line ends at the corner nearest this point; only the Parallel pattern takes it, another pattern is refused by name",
+        ),
+        OpParams::Pocket3D { picks, .. } => (
+            picks,
+            "the planner places the entry of each level",
+            "where the last pass ends",
+            "the first pass of each level goes down nearest this point; a point that a level cannot hold is refused by name",
+            "the last pass ends nearest this point; a point that it cannot reach is refused by name",
+        ),
+        OpParams::Deburr { picks, .. } => (
+            picks,
+            "the chains in the planner's order",
+            "where the last chain ends",
+            "the chain nearest this point is cut first; a point far from every chain is refused by name",
+            "the chain nearest this point is cut last; a point far from every chain is refused by name",
+        ),
+        _ => return,
+    };
+    typed_group(ui, u, &start(first, says_first, None), &mut picks.start);
+    typed_group(ui, u, &exit(last, says_last, None), &mut picks.exit);
+}

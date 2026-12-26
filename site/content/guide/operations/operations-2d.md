@@ -964,7 +964,7 @@ between them. The choice changes only the start side and the ring order:
 Each cut of the full tool width is named on the path. Read these notes
 before you post.
 
-**Start** and **Exit** (Lead in / Lead out group) set where each
+**Start** and **Exit** (Entry and exit group) set where each
 level enters and leaves. Click **Type X Y** and type model X and Y, or click
 **Pick start** or **Pick exit** and then click the viewport.
 

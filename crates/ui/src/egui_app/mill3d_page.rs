@@ -163,7 +163,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
             fill_openings,
             gap_link,
             waterlines,
-            chord_tolerance, stock_to_leave: _, stepdown, pass_start, picks: _, boundary_pass, boundary_feed, holder_tilt,
+            chord_tolerance, stock_to_leave, stepdown, pass_start, picks: _, boundary_pass, boundary_feed, holder_tilt,
         } => {
             if tab == SEC_HEIGHTS {
                 height_editor(
@@ -194,6 +194,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                     prop_row(ui, "Direction angle", |ui| num_unit_row(ui, direction_angle, "°"));
                     hint(ui, "Counterclockwise from work coordinate +X. Enter 0 or more and less than 360 degrees.");
                 }
+                // #8072: a ball grown by it is a ball; another cutter refuses it.
+                prop_row(ui, "Stock to leave", |ui| num(ui, u, stock_to_leave));
                 // #3362: the shared row; only Contour and Flat read it.
                 super::pass_start_row::pass_start_row(ui, "finish3d", pass_start);
                 if !camcraft_app::finishing3d::reads_pass_start(*pattern) {
@@ -329,24 +331,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 // boundary's distance field - none of them fits lines
                 // or arcs against this budget, so the row stays off
                 // there: a value the op ignores is not a control.
-                if matches!(
-                    pattern,
-                    camcraft_app::finishing3d::FinishPattern::Waterline
-                        | camcraft_app::finishing3d::FinishPattern::Parallel
-                        | camcraft_app::finishing3d::FinishPattern::ParallelMulti
-                        | camcraft_app::finishing3d::FinishPattern::Scallop
-                        | camcraft_app::finishing3d::FinishPattern::SteepShallow
-                        | camcraft_app::finishing3d::FinishPattern::Ramp
-                        | camcraft_app::finishing3d::FinishPattern::Radial
-                        | camcraft_app::finishing3d::FinishPattern::Spiral
-                        | camcraft_app::finishing3d::FinishPattern::MorphSpiral
-                        | camcraft_app::finishing3d::FinishPattern::Contour
-                        | camcraft_app::finishing3d::FinishPattern::Project
-                        | camcraft_app::finishing3d::FinishPattern::Flat
-                        | camcraft_app::finishing3d::FinishPattern::Blend
-                        | camcraft_app::finishing3d::FinishPattern::Morph
-                        | camcraft_app::finishing3d::FinishPattern::Flow
-                ) {
+                if pattern_row::fits_chords(*pattern) {
                     auto_opt(ui, "Chord tolerance", "Auto", chord_tolerance, "a quarter of cusp height", auto_seed(kind, AutoField::ChordTolerance, SeedInputs::new().tolerance(*tolerance)), |ui, c| num(ui, u, c));
                     hint(ui, "chord fit: the allowed chord error when fitted lines and arcs follow the model. Auto: a quarter of the cusp height, what every program posted before this field existed");
                 } else {

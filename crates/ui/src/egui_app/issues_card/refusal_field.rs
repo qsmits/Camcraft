@@ -33,7 +33,7 @@ const FIELDS: &[(&str, OpType, usize)] = &[("Side", OpType::Chamfer2D, SEC_GEO),
 /// section has its row. A new pair needs a row in `every_named_height_has_its_row`.
 const HEIGHT_FIELDS: &[(&str, &[OpType])] = &[
     (GenError::CLEARANCE_FIELD, &[OpType::Face, OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Trace, OpType::Chamfer2D, OpType::Circular, OpType::Bore]),
-    (GenError::RETRACT_FIELD, &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Trace, OpType::Chamfer2D, OpType::Circular, OpType::Bore]),
+    (GenError::RETRACT_FIELD, &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Trace, OpType::Chamfer2D, OpType::Circular, OpType::Bore]),
     (GenError::BOTTOM_FIELD, &[OpType::Contour, OpType::Pocket, OpType::Adaptive2D, OpType::Offset2D, OpType::Slot, OpType::Trace, OpType::Circular]),
     (GenError::STEPDOWN_FIELD, &[OpType::Face]),
     (field_mark::TOP, &[OpType::Face]),
@@ -179,7 +179,7 @@ mod tests {
         assert_eq!(find(OpType::Contour, "Side"), Some(("Side", SEC_GEO)));
         assert_eq!(find(OpType::Pocket, "Side"), None, "another kind");
         assert_eq!(find(OpType::Chamfer2D, "Stepdown"), None, "another key");
-        assert_eq!(find(OpType::Slot, "Retract Z"), None, "a Slot has no retract row");
+        assert_eq!(find(OpType::Face, "Retract Z"), None, "a Face has no retract row");
     }
 
     fn pass(ctx: &Context) {

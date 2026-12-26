@@ -56,8 +56,7 @@ pub(super) static SLOT: &[Group] = &[
         controls: &[
             param("tilt", "Tilted plane (3+2)"),
             param("clearance_z", "Clearance Z"),
-            // No row yet: the slot keeps the hop of its draft.
-            param("retract_z", "Clearance Z"),
+            param("retract_z", "Hop below clearance"),
             param("top_z", "Top Z"),
             param("bottom_z", "Bottom Z"),
             param("stepdown", "Stepdown"),

@@ -219,7 +219,11 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
             }
         });
     }
-    if let Some(plunge_mut) = plunge_feed_mut(&mut state.op_ui.params) {
+    // A tap feeds at its pitch: a feed per tooth would write a feed that does
+    // not post.
+    let taps = super::holes_page::says::tap_feed(state).is_some();
+    let mut typed = None;
+    if let Some(plunge_mut) = plunge_feed_mut(&mut state.op_ui.params).filter(|_| !taps) {
         let pfz = recipes_fill::feed_per_tooth(*plunge_mut, tool.rpm, tool.flutes).unwrap_or_default();
         let line = if let Some(why) = refusal {
             why.to_owned()
@@ -239,8 +243,13 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
             ) && let Ok(f) = recipes_speeds::feed_for(recipes_speeds::fz_metric(v, u), tool.rpm, tool.flutes)
             {
                 *plunge_mut = f;
+                typed = Some(f);
             }
         });
+    }
+    // A drill has one feed (`holes_page::says::feed_row`).
+    if let (Some(f), camcraft_app::operation::OpParams::Drill { feed, .. }) = (typed, &mut state.op_ui.params) {
+        *feed = f;
     }
 }
 

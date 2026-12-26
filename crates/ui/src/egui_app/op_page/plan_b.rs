@@ -118,6 +118,7 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
             d.insert_temp(act_id(), None::<StartExitAct>);
         });
         let marked = super::super::layout::field_mark::section(ui.ctx());
+        let edited = state.page_edits();
         let mut spans: Vec<(usize, std::ops::Range<f32>)> = Vec::new();
         for group in table::page_of(kind).into_iter().flat_map(table::Page::in_order) {
             let (sec, title) = (group.id.section(), group.id.title());
@@ -127,7 +128,12 @@ pub(super) fn page(ui: &mut Ui, state: &mut State, target: &str, label: &str, li
                 GroupId::Heights => unresolved.clone(),
                 _ => None,
             };
-            let text = (group.summary)(state);
+            // An edit that a folded group hides is still what Apply lands.
+            let edits = if open { 0 } else { edited.iter().filter(|m| m.section == Some(sec)).count() };
+            let mut text = (group.summary)(state);
+            if edits > 0 {
+                text = format!("{edits} not applied \u{b7} {text}");
+            }
             let r = groups::header(ui, pal, inks.warn, title, &text, &groups::Marks { warn: warn.as_deref(), field: marked == Some(sec) }, open);
             ui.ctx().accesskit_node_builder(r.id, |b| b.set_label(group.id.name()));
             if scroll_to == Some(sec) {

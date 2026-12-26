@@ -86,7 +86,7 @@ fn every_named_height_has_its_row() {
             match &mut st.op_ui.params {
                 OpParams::Pocket { retract_z, .. } | OpParams::Adaptive2D { retract_z, .. } | OpParams::Offset2D { retract_z, .. }
                 | OpParams::Trace { retract_z, .. } | OpParams::Chamfer2D { retract_z, .. } | OpParams::Circular { retract_z, .. }
-                | OpParams::Bore { retract_z, .. } => *retract_z = hop,
+                | OpParams::Bore { retract_z, .. } | OpParams::Slot { retract_z, .. } => *retract_z = hop,
                 OpParams::Face { top_z, stepdown, .. } => (*top_z, *stepdown) = (hop, Some(1.0)),
                 _ => {}
             }
@@ -98,7 +98,7 @@ fn every_named_height_has_its_row() {
             found += 1;
         }
     }
-    assert_eq!(found, 75, "the pairs of a kind and a height that a refusal or a finding names");
+    assert_eq!(found, 76, "the pairs of a kind and a height that a refusal or a finding names");
 }
 
 /// The inch number that the field showed first is the stored number
