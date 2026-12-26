@@ -93,7 +93,7 @@ fn a_group_that_does_not_fit_folds_the_ones_opened_before_it() {
 }
 
 #[test]
-fn a_group_with_an_edit_or_an_armed_pick_does_not_fold() {
+fn a_group_with_an_edit_an_armed_pick_or_the_focus_does_not_fold() {
     let mut h = page(SMALL, &[SEC_LEADS]);
     crate::start_exit_pick::arm(&mut h.state_mut().state, crate::start_exit_pick::StartExitRole::Start);
     h.run_steps(2);
@@ -101,6 +101,15 @@ fn a_group_with_an_edit_or_an_armed_pick_does_not_fold() {
     h.run_steps(4);
     assert_eq!(open(&h), [SEC_PASSES, SEC_LEADS], "the button of the armed pick stays");
     assert!(crate::start_exit_pick::collecting(&h.state().state));
+
+    // The group with the focus stays too.
+    let mut h = page(SMALL, &[SEC_FEEDS]);
+    h.get_by_role_and_label(Role::SpinButton, "Feed").focus();
+    h.run_steps(2);
+    h.state_mut().state.op_groups.set_open(OpType::Contour, SEC_LEADS, true);
+    h.state_mut().state.op_groups.set_open(OpType::Contour, SEC_PASSES, true);
+    h.run_steps(4);
+    assert_eq!(open(&h), [SEC_PASSES, SEC_FEEDS], "the leads fold, the group with the focus stays");
 
     let mut h = page(SMALL, &[SEC_HEIGHTS]);
     let s = &mut h.state_mut().state;
