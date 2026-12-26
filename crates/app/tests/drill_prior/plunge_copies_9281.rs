@@ -41,6 +41,10 @@ fn slot(y: f64, width: f64) -> OpParams {
     p
 }
 
+fn part() -> SrcRef {
+    SrcRef::Entity("part".into())
+}
+
 const BACK: [f64; 3] = [0.0, -1.0, 0.0];
 
 fn put_in_folder(d: &mut Doc, members: &[&str], (dir, count, spacing): ([f64; 3], u32, f64), order: PatternOrder, off: &[u32]) {
@@ -54,13 +58,8 @@ fn put_in_folder(d: &mut Doc, members: &[&str], (dir, count, spacing): ([f64; 3]
     members.iter().for_each(|m| d.generate(m));
 }
 
-fn places_of(d: &Doc, op: &str) -> Option<Vec<u32>> {
-    folder_of_member(&d.world, op).map(|(_, f)| f.disabled_instances.clone())
-}
-
 /// What holds the post: the rapids of `op` that are named for the cutter, and for the shank or the holder.
 fn named(d: &Doc, op: &str) -> (usize, usize) {
-    println!("DBG {:?} {:?}", places_of(d, op), model::toolpath_of(&d.world, &model::find_by_name(&d.world, op).expect("op")).map(|t| (t.warnings, t.path.notes, t.path.moves.iter().take(5).map(|m| (m.kind, m.from.x, m.from.y, m.from.z, m.to.x, m.to.y, m.to.z)).collect::<Vec<_>>())));
     let tp = model::toolpath_of(&d.world, &model::find_by_name(&d.world, op).expect("op")).expect("path");
     let cutter = tp.warnings.iter().filter(|w| matches!(w, Warning::RapidInStock { .. })).count();
     let stack = tp.warnings.iter().filter(|w| matches!(w, Warning::ShankHit { .. })).count();
@@ -72,7 +71,8 @@ fn named(d: &Doc, op: &str) -> (usize, usize) {
 
 fn one(setup: &str, tool: &str, op: OpParams, by: ([f64; 3], u32, f64), off: &[u32]) -> (usize, usize) {
     let mut d = block_in(setup);
-    d.add("Op", tool, SrcRef::Stock, op);
+    let src = if tool == "Short" { SrcRef::Stock } else { part() };
+    d.add("Op", tool, src, op);
     put_in_folder(&mut d, &["Op"], by, PatternOrder::ByTool, off);
     named(&d, "Op")
 }
@@ -122,7 +122,7 @@ fn a_copy_where_the_stock_is_cut_down_ahead_posts() {
         for (width, held) in [(26.0, false), (15.0, true)] {
             let mut d = block_in("Setup1");
             d.add("Slot", "Mill", SrcRef::Stock, slot(31.0, width));
-            d.add("Op", "Drill", SrcRef::Stock, holes(30.0, 31.0, 31.0));
+            d.add("Op", "Drill", part(), holes(30.0, 31.0, 31.0));
             put_in_folder(&mut d, &["Slot", "Op"], (BACK, 2, 30.0), order, &[]);
             assert_eq!(named(&d, "Op").1 > 0, held, "in one folder, {order:?}, {width} wide");
         }
@@ -133,7 +133,7 @@ fn a_copy_where_the_stock_is_cut_down_ahead_posts() {
         if folder {
             put_in_folder(&mut d, &["Slot"], (BACK, 2, 60.0), PatternOrder::ByTool, &[]);
         }
-        d.add("Op", "Drill", SrcRef::Stock, holes(30.0, 31.0, 31.0));
+        d.add("Op", "Drill", part(), holes(30.0, 31.0, 31.0));
         put_in_folder(&mut d, &["Op"], (BACK, 2, 30.0), PatternOrder::ByTool, &[]);
         assert_eq!(named(&d, "Op") != (0, 0), held, "the slot at Y{y}, {width} wide, folder {folder}");
     }
@@ -144,7 +144,7 @@ fn a_copy_where_the_stock_is_cut_down_ahead_posts() {
 fn a_folder_that_is_made_after_generate_makes_the_path_stale() {
     let mut d = block_in("Setup1");
     d.add("Slot", "Mill", SrcRef::Stock, slot(61.0, 26.0));
-    d.add("Op", "Drill", SrcRef::Stock, holes(30.0, 31.0, 31.0));
+    d.add("Op", "Drill", part(), holes(30.0, 31.0, 31.0));
     assert!(d.fresh("Op"));
     let row = |spacing: f64| PatternKind::Linear { dir: BACK, count: 2, spacing };
     let w = &d.world;

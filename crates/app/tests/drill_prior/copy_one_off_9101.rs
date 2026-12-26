@@ -272,8 +272,11 @@ fn a_reader_in_the_same_folder_still_meets_the_cut() {
     job.drill();
     let folder = job.folder(&ROW, &["Slot1", "Slot2", "Slot3", "Drill1"]);
     job.copy_one(&folder, false);
-    assert_eq!(job.status("Drill1").0, OpStatus::Ok);
-    job.generate("Drill1");
+    // #9281: each member is judged at each copy that is on, so all of them are out of date.
+    for name in ["Slot1", "Slot2", "Slot3", "Drill1"] {
+        assert_eq!(job.status(name).0, OpStatus::Stale, "{name}");
+        job.generate(name);
+    }
     job.posts("one folder");
 }
 
@@ -298,6 +301,7 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     let mut job = Job::new();
     job.add("Face1", "Mill", SrcRef::Stock, face());
     let folder = job.folder(&ROW, &["Face1"]);
+    job.generate("Face1"); // #9281: a member is judged at each copy that is on.
     job.setup2();
     job.history.execute(&job.world, ImportModel::from_mesh("Jaw", cube(Point3::new(-5.0, -5.0, 26.0), Point3::new(5.0, 5.0, 29.0))));
     job.history.execute(&job.world, TagFixture::new(&job.world, "Jaw", Some("Setup2")).expect("jaw"));
@@ -311,6 +315,7 @@ fn a_later_setup_takes_over_the_stock_that_copy_1_did_not_cut() {
     assert!((top(&job) - 26.0).abs() < 1e-6, "{}", top(&job));
 
     job.copy_one(&folder, false);
+    job.generate("Face1");
     assert_eq!(job.status("Drill1").0, OpStatus::Stale);
     assert!((top(&job) - 30.0).abs() < 1e-6, "{}", top(&job));
     job.generate("Drill1");
@@ -333,11 +338,13 @@ fn the_sheet_names_a_cut_of_copy_2_in_the_same_block() {
     job.add("Slot1", "Mill", SrcRef::Stock, slot(-30.0, 10.0));
     let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 60.0 };
     let folder = job.folder(&row, &["Slot1"]);
+    job.generate("Slot1");
     job.setup2();
     let sheet = |job: &Job| setup_sheet::render(&job.world, Some("Setup2")).expect("sheet");
     let said = "not in these numbers: what 'Slot1' cuts at the other copies of a pattern folder";
     assert!(!sheet(&job).contains("not in these numbers"), "each copy on: {}", sheet(&job));
     job.copy_one(&folder, false);
+    job.generate("Slot1");
     assert!(sheet(&job).contains(said) && sheet(&job).contains("  uncut    min"), "copy 1 off: {}", sheet(&job));
 
     job.history.execute(&job.world, ActivateSetup::new(&job.world, Some("Setup1")).expect("activate"));
@@ -355,6 +362,7 @@ fn a_sheet_with_no_size_names_the_cut_of_the_other_copies() {
     job.add("Slot1", "Mill", SrcRef::Stock, slot(-30.0, 10.0));
     let row = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 60.0 };
     let folder = job.folder(&row, &["Slot1"]);
+    job.generate("Slot1");
     job.history.execute(&job.world, CreateSetup::new(&job.world, Some("Setup2"), Some("Setup1")).expect("Setup2"));
     job.history.execute(&job.world, ActivateSetup::new(&job.world, Some("Setup2")).expect("activate"));
     let high = StockShape::Box { dx: 100.0, dy: 40.0, dz: 35.0 };
@@ -364,6 +372,7 @@ fn a_sheet_with_no_size_names_the_cut_of_the_other_copies() {
     let sheet = |job: &Job| setup_sheet::render(&job.world, Some("Setup3")).expect("sheet");
     assert!(!sheet(&job).contains("other copies"), "each copy on: {}", sheet(&job));
     job.copy_one(&folder, false);
+    job.generate("Slot1");
     let text = sheet(&job);
     assert!(text.contains("incoming not known: no cut is counted, and the simulation starts on the block of 'Setup1'"), "{text}");
     assert!(text.contains("  not counted: what 'Slot1' cuts at the other copies of a pattern folder"), "{text}");

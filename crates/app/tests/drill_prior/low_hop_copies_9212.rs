@@ -108,7 +108,8 @@ fn along_the_edge((y, width): (f64, f64), hop_z: f64, off: Option<u32>) -> bool 
 fn a_hop_over_the_edge_at_the_first_place_is_read_whole_at_the_next_one() {
     assert!(along_the_edge((20.5, 15.0), 12.0, None), "6 mm stand from Y-2 to Y4, under the holder of copy 2");
     assert!(!along_the_edge((20.5, 15.0), 12.0, Some(2)), "copy 2 is off");
-    assert!(!along_the_edge((20.5, 15.0), 31.0, None), "the holder hops over the block");
+    assert!(along_the_edge((20.5, 15.0), 31.0, None), "it hops over the block, and goes straight down into the 6 mm (#9281)");
+    assert!(!along_the_edge((24.0, 26.0), 31.0, None), "it hops over the block, and down into a wider slot");
     assert!(!along_the_edge((24.0, 26.0), 12.0, None), "the slot is wider than the holder at each copy");
 }
 
