@@ -210,7 +210,6 @@ fn flip_row(ui: &mut Ui, state: &mut State, size: Vec2) {
 // picker, restored after the M-g retirement). The third choice (#739)
 // anchors on a picked circle's centre instead.
 fn anchor_section(ui: &mut Ui, state: &mut State) {
-    let src = state.wcs_ui.anchor_source.min(CIRCLE);
     prop_row(ui, "Anchor on", |ui| combo(ui, "wcs_src", &mut state.wcs_ui.anchor_source, &SOURCES));
     // One armed viewport pick at a time: each choice disarms the other's.
     if state.wcs_ui.anchor_source.min(CIRCLE) == CIRCLE {

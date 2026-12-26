@@ -114,7 +114,7 @@ fn plane_side(ui: &mut Ui, state: &mut State, setup: &str) {
         let rows: Vec<_> = PlaneMethod::ALL.into_iter().map(|m| (m, m.label().to_string(), Some(m.hint()))).collect();
         let r = kit_choice(ui, id, &mut method, &rows, pick_width(ui));
         // #1119: the row's label is the combo's accessible name.
-        let _ = r.labelled_by(lab.id);
+        super::layout::name_by_row(ui, r);
     });
     ui.data_mut(|m| m.insert_temp(id, method));
     match method {
@@ -138,7 +138,7 @@ fn point_side(ui: &mut Ui, state: &mut State, setup: &str) {
                  the point only moves the origin, the rotation is kept.",
             );
         // #1119: the row's label is the combo's accessible name.
-        let _ = r.labelled_by(lab.id);
+        super::layout::name_by_row(ui, r);
     });
     ui.data_mut(|m| m.insert_temp(id, method));
     match method {
