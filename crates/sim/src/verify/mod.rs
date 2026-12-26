@@ -355,6 +355,8 @@ mod ramp_limit;
 mod upright;
 // The body length an upright ball reaches through (finish envelope, `scan_reach`).
 mod upright_reach;
+// #9000: law (c5), open stock under a band wider than the cutter.
+mod wide_reach;
 mod workholding;
 mod corner_relief;
 
@@ -384,7 +386,7 @@ pub use prior::{acquit_by_prior, acquit_plunge_by_prior, prior_ball_surface, pri
 pub use prior_mark::acquit_marks_by_prior;
 pub use ramp_limit::acquit_ramp_by_prior;
 pub use undercut::acquit_undercut_by_prior;
-pub use prior_traverse::{acquit_traverses_by_prior, prior_capsule_top, Traverse};
+pub use prior_traverse::{acquit_traverses_by_prior, prior_band_ceiling, prior_capsule_top, wide_bands, Traverse, WideBand};
 pub use prior_leave::{convict_rapids_through_leave, is_vertical_rapid, part_top_in_disc, LeaveLaw, FEED_NEAR, LEAVE_TOL, VERTICAL_TOL};
 pub use traverse_solids::acquit_traverses_by_solids;
 pub use stock_top::acquit_by_stock_top;

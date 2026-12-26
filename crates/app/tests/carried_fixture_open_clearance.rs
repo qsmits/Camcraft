@@ -9,7 +9,7 @@
 //! takes over through a tilted turn, a plain box included.
 //!
 //! Gate map (#8503): covers app::fixture_carried (carried_fixture_problems,
-//! fixture_depth's one-cell rule on the mesh), sim::stock_sim (carry_tilted).
+//! fixture_judge's one-cell rule on the mesh), sim::stock_sim (carry_tilted).
 //! Provenance: our own fixtures over the hat of `carried_fixture_shape` and
 //! a faced block; no vendor material consulted.
 

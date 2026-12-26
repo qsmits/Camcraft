@@ -13,6 +13,7 @@ use crate::finishing3d::{self, Finish3DParams};
 use crate::geo2d::{Point2, Region};
 use crate::geometry::Triangle;
 use crate::stock_sim::{Columns, Dexel};
+use crate::verify::WideBand;
 
 /// Written into the digest of a 3D Finish operation only: its links,
 /// plunges and under-plane retracts read the simulated prior stock (#5837),
@@ -33,6 +34,8 @@ pub(super) struct LinkCeiling<'a> {
     cols: Option<Columns<'a>>,
     r: f64,
     raw_top_z: f64,
+    /// The shank and holder bands wider than the cutter (#8959).
+    bands: Vec<WideBand>,
 }
 
 impl<'a> LinkCeiling<'a> {
@@ -45,7 +48,13 @@ impl<'a> LinkCeiling<'a> {
     }
 
     fn of_grid(prior: Option<&'a Dexel>, r: f64, raw_top_z: f64) -> Self {
-        Self { cols: prior.map(Columns::of_grid), r, raw_top_z }
+        Self { cols: prior.map(Columns::of_grid), r, raw_top_z, bands: Vec::new() }
+    }
+
+    /// The same ceiling under a tool stack with these wide `bands`: a hop
+    /// keeps the holder over the stock beside the cutter too (#8959).
+    pub(super) fn under(self, bands: Vec<WideBand>) -> Self {
+        Self { bands, ..self }
     }
 
     /// The rapid ceiling reads the same capsule as the verify's prior-grid
@@ -64,7 +73,9 @@ impl<'a> LinkCeiling<'a> {
     /// grid) too; an unreadable capsule is no proof (`None`).
     fn swept(&self, a: Point2, b: Point2) -> Option<f64> {
         let Some(c) = self.cols.as_ref() else { return Some(self.raw_top_z) };
-        crate::verify::prior_capsule_top(c, (a, b), self.r).map(|z| if z == f64::NEG_INFINITY { self.raw_top_z } else { z })
+        let tip = crate::verify::prior_capsule_top(c, (a, b), self.r)?;
+        let tip = if tip == f64::NEG_INFINITY { self.raw_top_z } else { tip };
+        crate::verify::prior_band_ceiling(c, (a, b), &self.bands).map(|z| tip.max(z))
     }
 
     fn ball(&self, q: Point2) -> Option<f64> {
@@ -226,12 +237,28 @@ mod tests {
                 .filter(|&at| lateral(&out.moves[at]))
                 .map(|at| crate::verify::Warning::RapidInStock { at })
                 .collect();
-            let tr = crate::verify::Traverse { part: &part, tool_r: 1.0, clearance_z: 47.0, z_tol: 1e-3, excess: 0.0, under_plane: true };
+            let tr = crate::verify::Traverse { part: &part, tool_r: 1.0, clearance_z: 47.0, z_tol: 1e-3, excess: 0.0, under_plane: true, bands: &[] };
             crate::verify::acquit_traverses_by_prior(&out, crate::verify::Mode::Area, &Columns::of_grid(&dex), &tr, &mut warns);
             assert!(warns.is_empty(), "rib at X{rib}: verify convicts the hop: {warns:?} in {:?}", out.moves);
             for m in out.moves.iter().filter(|m| lateral(m)) {
                 assert!(m.to.z > 16.0 || m.to.z >= 47.0, "rib at X{rib}: the hop at Z{} runs through the rib", m.to.z);
             }
         }
+    }
+
+    /// #8959: a hop along a trench as wide as the cutter. The cutter alone may
+    /// ride at the trench floor. A holder that starts 12 mm over the tip lifts
+    /// the hop until it clears the walls.
+    #[test]
+    fn a_hop_keeps_the_holder_over_the_walls_beside_the_cutter() {
+        use crate::geometry::Point3;
+        let mut dex = Dexel::block(-20.0, -20.0, 20.0, 20.0, 30.0, 0.25).expect("block");
+        dex.cut_chord(Point3::new(-30.0, 0.0, 10.0), Point3::new(30.0, 0.0, 10.0), 4.0);
+        let (a, b) = (Point2::new(-15.0, 0.0), Point2::new(15.0, 0.0));
+        let hop = |bands: Vec<WideBand>| LinkCeiling::of_grid(Some(&dex), 3.0, 30.0).under(bands).swept(a, b);
+        assert_eq!(hop(vec![]), Some(10.0));
+        assert_eq!(hop(vec![(12.0, 10.0)]), Some(18.0), "the walls' top less the holder's height");
+        assert_eq!(hop(vec![(25.0, 10.0)]), Some(10.0), "a holder over the walls changes nothing");
+        assert_eq!(hop(vec![(f64::NAN, 10.0)]), None, "no proof");
     }
 }

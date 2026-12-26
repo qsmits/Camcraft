@@ -116,3 +116,42 @@ fn boundary_containment_reads_each_closed_chains_own_side() {
         );
     }
 }
+
+/// #8185: under DEBUGGING V2 PATHS, a 2D Contour of a DXF sketch with one
+/// per-chain override row is refused by the name of the overrides, never
+/// planned with the row dropped (the plumbing at `v2/contour.rs`
+/// `chain_overrides: !chain_overrides.is_empty()`); without the row the
+/// same job gets the generic sketch refusal, so the row alone picks the text.
+#[test]
+fn v2_refuses_the_overrides_of_a_dxf_sketch_by_name() {
+    use camcraft_app::operation::planner_choice::{planner_env_override, set_planner_choice};
+    assert_eq!(planner_env_override(), None, "CAMCRAFT_PLANNER is set: unset it to run this pin");
+    let (_dir, world, _history) = sheet_world("v2_sketch_override");
+    let ids = plate_ids(&world);
+    let op = |rows: Vec<ChainOverride>| {
+        let mut params = stock_contour_params();
+        if let OpParams::Contour { chain_overrides, .. } = &mut params {
+            *chain_overrides = rows;
+        }
+        Operation {
+            tool: TOOL.into(),
+            src: SrcRef::Selection(vec![GeoSel { entity: "plate".into(), feature: FeatureSel::SketchChain(ids.big_circle) }]),
+            params,
+            stamp: None,
+            setup: None,
+            area: AreaControls::default(),
+            coolant: Default::default(),
+            after: Default::default(),
+            suppressed: false,
+            spindle_rpm: None,
+        }
+    };
+    let row = ChainOverride { entity: "plate".into(), chain: ids.big_circle, side: Some(ChainSide::Outside), reverse: false };
+    set_planner_choice(&world, true);
+    let Err(why) = operation::generate(&world, &op(vec![row]), "Cut") else { panic!("V2 plans a DXF sketch with an override row") };
+    let why = why.to_string();
+    assert!(why.contains("does not plan the per-chain overrides of a DXF sketch yet") && why.contains("DEBUGGING V2 PATHS"), "{why}");
+    let Err(plain) = operation::generate(&world, &op(Vec::new()), "Cut") else { panic!("V2 plans a DXF sketch source") };
+    let plain = plain.to_string();
+    assert!(plain.contains("does not plan a DXF sketch source yet") && !plain.contains("per-chain overrides"), "{plain}");
+}

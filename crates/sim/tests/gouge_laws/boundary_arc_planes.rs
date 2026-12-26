@@ -55,6 +55,7 @@ fn judge(t: &Toolpath, region: &Region, model: Option<&[Triangle]>) -> Vec<Warni
         lathe_axis: None,
         region,
         stock: None,
+        stock_outline: None,
         model,
         stock_model: None,
         finish_scope: None,

@@ -205,7 +205,7 @@ impl AddQuickOp {
         if !matches!(params, OpParams::Contour { .. }) {
             return Err(CommandError::Invalid("a quick op makes a 2D Contour; give 2D Contour parameters".to_owned()));
         }
-        if !model::name_is_free(world, operation) {
+        if !crate::row_names::is_free(world, operation) {
             return Err(CommandError::NameConflict(operation.to_owned()));
         }
         let profile = CreateSketchRecipe::new(world, None, recipe, place)?;

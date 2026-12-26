@@ -29,6 +29,10 @@ of the page drops an edit without a word (flow design v1 2.6, v2 10.1, D9, D34).
   page has ended (`fields_typed_first.rs`). No button has to ask for it. A
   command from outside waits in the queue, whatever it is; the four that leave
   the caret are named there (`leaves_the_caret`).
+- After its page was left, the draft stays as a mirror of its operation, for the
+  view, and follows the document. It is not the open page then: a click, a tool
+  or a list that means the open page asks `open_operation`, never the name in
+  the draft alone.
 - Esc (D34): a field that is typed takes it back; then Esc drops the edits and
   stays; then Esc closes the page. The footer line says what the next Esc does:
   "3 edits not applied - Esc discards them", "Esc closes". Undo takes a discard

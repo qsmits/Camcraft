@@ -1,5 +1,4 @@
 
-
 use super::*;
 
 /// Inputs an operation depends on: tool (name and numerics), parameters,
@@ -250,6 +249,7 @@ fn stamp_full(
     super::stamp_7117::write(params, &mut h); // #7117: tab rides
     super::stamp_8369::write(params, &mut h); // #8369: tab leads
     super::stamp_8471::write(params, &mut h); // #8471: tabs with Blend turns
+    super::stamp_9043::write(params, &mut h); // #9043: a stay-down arc's chord on the second level under carried stock
     super::stamp_7342::write(params, &mut h); // #7342: lean and shift
     super::stamp_7346::write(params, &mut h); // #7346: contour travel reach
     let stamp_face = matches!(params, OpParams::Face { .. });
@@ -275,8 +275,12 @@ fn stamp_full(
     super::stamp_8279::write(params, &mut h); // #8279: the 2D Contour arc entry's rapid stop
     super::stamp_8330::write(params, &mut h); // #8330: a kept-down contour ramps along its rounded ring
     super::stamp_8795::write(params, &mut h); // #8795: a stay-down arc whose chord the levels above cut
+    super::stamp_8959::write(world, setup, src, params, &mut h); // #8959: the shank and the holder on a rapid over cut stock
+    super::stamp_9000::write(world, tool_name, setup, src, params, &mut h); // #9000: a wide shank or holder in open stock on a feed
     super::stamp_8488::write(src, params, &mut h); // #8488: 3D paths on picked faces - the face map of another facet order
     super::stamp_8137::write(params, &mut h); // #8137: every Trochoidal Slot - the cusp law reads the channel width too
+    super::stamp_8835::write(params, &mut h); // #8835: a Contour's Helix transition into a new column
+    super::stamp_8870::write(params, &mut h); // #8870: the link of that helix to the lead-in
     // #3406: turning the part changes generation and verification,
     // including the axial Drill law. A mode edit invalidates the cache.
     if crate::part_in_spindle::of(world, setup).is_some() {
@@ -284,6 +288,7 @@ fn stamp_full(
     }
     super::stamp_tool::write(world, tool_name, setup, params, &mut h)?; // #8143: a tap digests the speed of its setup's row
     super::stamp_8267::write(params, &mut h);
+    super::stamp_9038::write(params, &mut h); // #9038: the arc of a later depth band in a lane that nothing opened
     super::stamp_8444::write(params, &mut h);
     super::stamp_8810::write(params, &mut h);
     super::stamp_8825::write(world, tool_name, setup, src, params, &mut h); // #8825, #8826: a Face under the stock bottom, or typed under its widest sweep

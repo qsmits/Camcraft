@@ -305,6 +305,27 @@ impl ContourParams {
         self.links.approach.entry_top(self.top_z)
     }
 
+    /// The lowest Z that the path's first level can have: Top Z itself with
+    /// stock carried over it, else one stepdown lower (#9043). Only a feed
+    /// down to here can meet stock that no level above could cut. It reads
+    /// the stock as `levels::cut_levels_under` does.
+    pub(super) fn first_cut_z(&self) -> f64 {
+        let tol = (self.top_z - self.bottom_z).max(0.0) * 1e-9;
+        if super::levels::stock_over(self.top_z, self.links.approach.stock_top, tol) {
+            self.top_z
+        } else {
+            self.top_z - self.stepdown
+        }
+    }
+
+    /// The highest Z that uncut stock can have: Top Z, or the top of the
+    /// stock carried over it, by each of the two values that state one.
+    /// `contour_arc_lane::stock_ceiling` stops at the clearance plane. This
+    /// value does not: a feed that needs no proof must see the full stock.
+    pub(super) fn raw_stock_top(&self) -> f64 {
+        self.entry_top().max(self.links.approach.stock_top.unwrap_or(self.top_z))
+    }
+
     /// Safe traverse plane over carried stock (`entry_top + plunge_height`,
     /// capped at `clearance_z`), never below `plane` (#8810).
     pub(super) fn carried_hop(&self, plane: f64) -> f64 {

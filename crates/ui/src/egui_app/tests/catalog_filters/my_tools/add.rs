@@ -17,29 +17,29 @@ use camcraft_app::{testkit, tool_assembly as ta};
 use super::super::super::tool_library_components::{A, B, shop};
 use super::*;
 
-const FAST: &str = "EM-0300-2FL";
-const DEFAULT_HOLDER: &str = "BT30 ER20";
+pub(super) const FAST: &str = "EM-0300-2FL";
+pub(super) const DEFAULT_HOLDER: &str = "BT30 ER20";
 
 /// The definition and the holder body of a document tool.
-fn landed(h: &H, name: &str) -> (Tool, Option<ToolBody>) {
+pub(super) fn landed(h: &H, name: &str) -> (Tool, Option<ToolBody>) {
     let w = &h.state().state.world;
     let e = model::find_by_name(w, name).unwrap_or_else(|| panic!("the document has {name}: {}", h.state().state.status));
     (model::tool_of(w, &e).expect("a tool"), tool_body::body_of(w, &e))
 }
 
 /// A mill with a top speed of 6000 and a default holder.
-fn slow_mill(h: &mut H) {
+pub(super) fn slow_mill(h: &mut H) {
     let m = Machine { model: "Slow mill".into(), vendor: "Test".into(), spindle_min: Some(100.0), spindle_max: Some(6000.0), default_holder: Some(DEFAULT_HOLDER.into()), ..Machine::default() };
     testkit::machine(&h.state().state.world, "slow.mch", Some(&m));
     h.state_mut().state.doc_version += 1;
     h.run_steps(2);
 }
 
-fn status(h: &H) -> String {
+pub(super) fn status(h: &H) -> String {
     h.state().state.status.to_string()
 }
 
-fn run(h: &mut H, kind: CommandKind) {
+pub(super) fn run(h: &mut H, kind: CommandKind) {
     h.state_mut().state.pending.push_back(kind);
     h.run_steps(4);
 }

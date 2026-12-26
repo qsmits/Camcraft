@@ -7,7 +7,7 @@ use crate::geometry::Triangle;
 use crate::model;
 use crate::stock_sim::Columns;
 use crate::tools::ToolGeom;
-use crate::verify::{self, Mode, Traverse, Warning};
+use crate::verify::{self, Cutter, Mode, Traverse, Warning};
 
 use super::drill_prior::PriorCell;
 use super::kinds::Section;
@@ -53,6 +53,8 @@ pub(super) struct Reread<'a> {
     /// chord is never proof of air.
     pub fidelity_known: bool,
     pub tool: &'a ToolGeom,
+    /// The op's real tool stack, its neck and holder body included (#8959).
+    pub cutter: Cutter,
     pub clearance: f64,
     /// The op's model excess (#864/#904).
     pub excess: f64,
@@ -93,7 +95,9 @@ pub(super) fn acquit(path: &Toolpath, mode: Mode, cx: &Reread<'_>, prior: Option
     // #6224: the sure grid - a centre-sampled grid hides a ridge or a
     // corner narrower than its cell, so it is no proof of air.
     let Some(dex) = prior.and_then(PriorCell::sure) else { return };
-    let tr = Traverse { part: cx.part, tool_r: cx.tool.radius, clearance_z: cx.clearance, z_tol: Z_TOL, excess: cx.excess, under_plane: cx.under_plane };
+    // #8959: the shank and the holder over a cutter that is in air.
+    let bands = verify::wide_bands(cx.tool, Some(cx.cutter), cx.excess);
+    let tr = Traverse { part: cx.part, tool_r: cx.tool.radius, clearance_z: cx.clearance, z_tol: Z_TOL, excess: cx.excess, under_plane: cx.under_plane, bands: &bands };
     verify::acquit_traverses_by_prior(path, mode, &Columns::of_grid(dex), &tr, warns);
 }
 

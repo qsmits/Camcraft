@@ -38,7 +38,7 @@ fn faced(faced: f64, upto: f64) -> Dexel {
 }
 
 fn cx(part: &[Triangle], clearance_z: f64) -> Traverse<'_> {
-    Traverse { part, tool_r: 3.0, clearance_z, z_tol: 1e-3, excess: 0.0, under_plane: false }
+    Traverse { part, tool_r: 3.0, clearance_z, z_tol: 1e-3, excess: 0.0, under_plane: false, bands: &[] }
 }
 
 fn judged(path: &Toolpath, dex: &Dexel, cx: &Traverse<'_>) -> Vec<Warning> {

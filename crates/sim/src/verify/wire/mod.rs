@@ -86,6 +86,8 @@ mod arc_tests;
 #[cfg(test)]
 mod depth_tests;
 #[cfg(test)]
+mod hold_split_tests;
+#[cfg(test)]
 mod hold_tests;
 #[cfg(test)]
 mod taper_tests;

@@ -7,6 +7,39 @@ use camcraft_app::model;
 use crate::state::{CommandKind, OperationClipboard, State, UiTarget};
 
 impl State {
+    /// The operation whose page is open. `op_ui` alone does not say it: after
+    /// its page was left it stays as the last mirror of its operation, for the
+    /// view.
+    pub(crate) fn open_operation(&self) -> Option<&str> {
+        let name = self.op_ui.name.as_str();
+        (!name.is_empty() && matches!(self.pane_target(), UiTarget::Operation(open) if open == name)).then_some(name)
+    }
+
+    /// The name that a click in the view edits; empty without an open page.
+    pub(crate) fn picked_operation(&self) -> String {
+        self.open_operation().unwrap_or_default().to_owned()
+    }
+
+    /// Behind another page the mirror follows the document too: an undo there
+    /// must not leave the old values to its readers.
+    pub(crate) fn mirror_left_page(&mut self) {
+        let name = self.op_ui.name.clone();
+        // Edits on their way into the document land in the mirror by themselves.
+        let lands = |c: &CommandKind| matches!(c, CommandKind::EditOperationPage { name: n, .. } if *n == name);
+        if name.is_empty() || self.has_page_edits() || self.op_page.left.iter().any(|d| d.name == name) || self.pending.iter().any(lands) {
+            return;
+        }
+        let found = model::find_by_name(&self.world, &name);
+        match found.as_ref().and_then(|e| model::operation_of(&self.world, e)) {
+            Some(op) => {
+                self.op_ui.base = None;
+                self.mirror_operation(&name, &op);
+                self.op_ui.entity = found;
+            }
+            None => self.op_ui.base = None,
+        }
+    }
+
     /// Dismiss the current properties page without changing the document.
     /// Clear selection so pane_target cannot reopen a selected operation.
     pub(crate) fn close_property_editor(&mut self) {

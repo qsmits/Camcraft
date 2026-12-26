@@ -108,6 +108,15 @@ impl History {
         }
     }
 
+    /// True only while this history is still recording and has neither
+    /// cuts, clips nor an active carry state: a grid whose records were
+    /// dropped (#8212) has an empty `cuts` list even after cuts, so it
+    /// is never treated as uncut.
+    #[must_use]
+    pub(super) fn is_uncut(&self) -> bool {
+        self.record && !self.active && self.cuts.is_empty() && self.clips.is_empty()
+    }
+
     pub(super) fn add_ops(&mut self, ops: &[SimOp]) -> Result<(), String> {
         let top = if self.lo.z.is_finite() { self.bounds().1.z } else { self.hi.z };
         let chord_tol = (self.cell * 0.25).max(1e-9);

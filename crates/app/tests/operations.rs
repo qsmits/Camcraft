@@ -92,6 +92,9 @@ mod carried_stock_depths;
 mod carried_stock_heights;
 #[path = "operations/contour_picked_air_level.rs"]
 mod contour_picked_air_level;
+// #9038: the Arc transition under carried stock that no entry dives into.
+#[path = "operations/contour_carried_arc.rs"]
+mod contour_carried_arc;
 #[path = "operations/contour_entry_reach.rs"]
 mod contour_entry_reach;
 // #7276: sketch chains, open runs and an open boundary read the stock left too.

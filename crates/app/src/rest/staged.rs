@@ -74,6 +74,15 @@ impl StagedPrior {
     }
 }
 
+/// Same-setup prior stock for the batch arm: keeps no cut records (#8212).
+pub(super) fn same_setup_held(world: &World, setup: Option<&str>, min_r: f64) -> Result<Held, String> {
+    let mut held = carry::first_held(world, setup, min_r)?;
+    if let Held::Plain(Stock::Column(dex)) = &mut held {
+        dex.drop_cut_records();
+    }
+    Ok(held)
+}
+
 /// Every world read of [`super::prior_state`], in its order and with its
 /// refusals; the same-setup simulation is left to [`StagedPrior::simulate`].
 /// A carried chain (#318) stays whole here: its body is cached per thread.
@@ -107,15 +116,7 @@ pub fn stage(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -> Res
         Source::Chain(Box::new(plan))
     } else {
         stock_state::load_moves(world, &mut ahead);
-        Source::Batch(Box::new({
-            // A same-setup prior keeps no cut records (#8212): the crossing
-            // arm above returns first, so this held is plain by construction.
-            let mut held = carry::first_held(world, setup, min_r).map_err(refused)?;
-            if let Held::Plain(Stock::Column(dex)) = &mut held {
-                dex.drop_cut_records();
-            }
-            held
-        }))
+        Source::Batch(Box::new(same_setup_held(world, setup, min_r).map_err(refused)?))
     };
     Ok(StagedPrior { ready: None, ahead: Some((source, ahead, digest)), keep_grid: true })
 }

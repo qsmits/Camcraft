@@ -12,7 +12,7 @@ use camcraft_pathkernel::guide::{Curve, Family};
 use camcraft_pathkernel::link::{Hop, Level, LinkPolicy, LinkProof, LinkStage, LinkTally};
 use camcraft_pathkernel::plan::{Cut, Plan, Step};
 use camcraft_pathkernel::recipe_pocket::{Fill, PocketKind, PocketPlan, PocketRecipe, pocket_recipe};
-use camcraft_pathkernel::recipe_spiral::SpiralLeads;
+use camcraft_pathkernel::recipe_spiral::{LapParts, SpiralLeads};
 use camcraft_pathkernel::{Bounds, KernelRegion, Loop, MaterialSide, PlannerEngine, ToolShape, Verdict, WorkPlane, region};
 
 use super::arcs::ARC_FIT_TOL;
@@ -181,7 +181,8 @@ fn steps(plan: &PocketPlan, clearing: &KernelRegion, heights: Heights, choice: &
     steps.push(Step::Exit(exit()?));
     let outlines = rings.rings().iter().filter(|r| r.level() == 0).map(|r| geometry(Loop::new(r.pts().to_vec()))).collect::<Result<Vec<_>, _>>()?;
     let cleared = geometry(Area::new(geometry(Region::new(outlines))?))?;
-    finish_steps(V2_POCKET, &mut steps, finish, &plan.arcs, &cleared, heights, choice, tool)?;
+    let laps: Vec<LapParts> = plan.arcs.iter().cloned().map(LapParts::from).collect();
+    finish_steps(V2_POCKET, &mut steps, finish, &laps, &cleared, heights, choice, tool)?;
     geometry(Plan::new(steps))
 }
 

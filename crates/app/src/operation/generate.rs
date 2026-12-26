@@ -566,7 +566,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             })?;
             (region, super::face_beside::with_flat_rest(path, &machining2d::face_flat_rest(&laid, &fparams, solid.as_ref(), tool.face_width())?, &tool)) // #8271
         }
-        OpParams::Contour { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::contour::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, stock: stock_facets.as_deref().and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty()) }, contour_sel.take(), &planner.wall_passes)?,
+        OpParams::Contour { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::contour::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, corner: (tool.kind == crate::tools::ToolKind::BullNose).then_some(tool.corner_r), stock: stock_facets.as_deref().and_then(|f| slice::project(f, FOOTPRINT_SAMPLES).ok()).filter(|r| !r.is_empty()) }, contour_sel.take(), &planner.wall_passes)?,
         OpParams::Contour {
             stock_to_leave,
             stepdown,
@@ -1064,7 +1064,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             });
             (region, path)
         }
-        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::pocket::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, stock: None }, || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?,
+        OpParams::Pocket { .. } | OpParams::Adaptive2D { .. } | OpParams::Offset2D { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::pocket::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, corner: None, stock: None }, || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?,
         OpParams::Pocket {
             stepover,
             stock_to_leave,
@@ -1995,7 +1995,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // path, byte for byte.
             let seam = finishing3d::RasterSeam::of(&params.path_picks());
             let (seamed_ends, boundary_link) = (std::cell::Cell::new(None), std::cell::Cell::new(None));
-            let link_ceil = super::finish_links::LinkCeiling::of(&mut verify_prior, d * 0.5, stock_top_z);
+            let link_ceil = super::finish_links::LinkCeiling::of(&mut verify_prior, d * 0.5, stock_top_z).under(verify::wide_bands(&geom, Some(cutter), material.excess));
             let seam_plan = leave.lowered_seam(seam);
             let run = |fp: &Finish3DParams| -> Result<Toolpath, GenError> {
                 let whole = match fp.pattern {
@@ -3226,7 +3226,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             )?;
             (region, path)
         }
-        OpParams::TrochoidalSlot { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::trochoid::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, stock: None }, slot_bound.take(), || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?,
+        OpParams::TrochoidalSlot { .. } if planner.engine() == camcraft_motion::pathkernel::PlannerEngine::New => v2::trochoid::plan_job(&params, v2::contour::Job { d, hl, links: lk, framed: frame.is_some(), yaw: yaw_ctx.as_ref().map(|(yw, _)| *yw), sketch: planner.sketch, boundary: planner.boundary, avoid: avoid_spec.as_ref().is_some_and(|s| !s.is_empty()), flat_end_mill: tool.kind == crate::tools::ToolKind::EndMill, stock: None, corner: None }, slot_bound.take(), || region_for_job(&mut picked_region, &mut section_z, &src, &params, m_gen, frame.as_ref()))?,
         OpParams::TrochoidalSlot { a, b, width, picks, .. } => {
             let tp = super::trochoid_op::trochoid_params(
                 &params,
@@ -4767,9 +4767,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
     };
     match &frame {
         None => {
+            // #9000: the stock beside a region that is less than it (a Slot off the stock).
+            let outline = super::stock_top_law::outline(stock_region.as_ref(), super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets));
             let ctx = VerifyContext {
                 region: &region,
                 stock: stock_region.as_ref(),
+                stock_outline: outline.as_ref(),
                 // Only the mesh-driven kinds' laws are depth-dependent;
                 // every other op verifies against its static region,
                 // untouched.
@@ -4939,7 +4942,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #2121: a traverse AT the clearance plane is judged too; one
             // the program ahead cleared the stock under is re-read, and
             // one that stands is named (the plane is inside the stock).
-            let reread = super::clearance_stock::Reread { stock: judged_stock, part: &material.facets, fidelity_known: stock_fidelity_known, tool: &geom, clearance: hl.clearance, excess: material.excess, under_plane: super::clearance_stock::reread_under_plane(&params) };
+            let reread = super::clearance_stock::Reread { stock: judged_stock, part: &material.facets, fidelity_known: stock_fidelity_known, tool: &geom, cutter, clearance: hl.clearance, excess: material.excess, under_plane: super::clearance_stock::reread_under_plane(&params) };
             super::clearance_stock::acquit(&path, mode, &reread, Some(&mut verify_prior), &mut warns);
             let clearance_note = super::clearance_stock::note(&path, hl.clearance, stock_top_z, false, &warns);
             // #5680: a vertical rapid through the skin the program ahead
@@ -5277,9 +5280,12 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
                 .and_then(|t| slice::project(t, FOOTPRINT_SAMPLES).ok())
                 .filter(|r| !r.is_empty());
             let cap_stock = super::stock_top_law::tilted_solid(stock_local.as_deref(), stock_fidelity_known, || stock_aabb.map(|(lo, hi)| f.local_facets(crate::geometry::cube(lo, hi).facets.as_ref())));
+            // #9000: as upright, in the plane's frame.
+            let outline = super::stock_top_law::outline(stock_region_local.as_ref(), super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref());
             let ctx_plane = VerifyContext {
                 region: &region,
                 stock: stock_region_local.as_ref(),
+                stock_outline: outline.as_ref(),
                 // The local facets: the path is local here, and
                 // the depth law reads the part in the same frame.
                 model: (depth_law == DepthLaw::Section).then_some(&m_gen.facets[..]),
@@ -5330,7 +5336,7 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             super::stock_top_law::acquit_both(&path, &ctx_plane, m_gen, stock_local.as_deref().filter(|_| stock_fidelity_known), super::stock_top_law::kerf_stock(judged_stock, &src, &material.facets).map(|t| f.local_facets(t)).as_deref().filter(|_| stock_fidelity_known), &mut warns);
             // #2121: a traverse at the plane's clearance, re-read under the
             // tool in the plane's frame; one that stands is named.
-            let reread = super::clearance_stock::Reread { stock: stock_local.as_deref(), part: &m_gen.facets, fidelity_known: stock_fidelity_known, tool: &geom, clearance: hl.clearance, excess: m_gen.excess, under_plane: false };
+            let reread = super::clearance_stock::Reread { stock: stock_local.as_deref(), part: &m_gen.facets, fidelity_known: stock_fidelity_known, tool: &geom, cutter, clearance: hl.clearance, excess: m_gen.excess, under_plane: false };
             super::clearance_stock::acquit(&path, mode, &reread, None, &mut warns);
             let clearance_note = super::clearance_stock::note(&path, hl.clearance, st_local, true, &warns);
             // #2901: the first traverse, read along the plane's tool axis.

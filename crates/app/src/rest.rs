@@ -385,17 +385,8 @@ pub fn prior_plan(world: &World, name: &str, setup: Option<&str>, tool_r: f64) -
     } else {
         stock_state::load_moves(world, &mut first);
         for (_, ops) in &mut carried { stock_state::load_moves(world, ops); }
-        let held = if crosses {
-            Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?)
-        } else {
-            // A same-setup prior keeps no cut records (#8212): only a
-            // carried stock crosses a setup, and a carried stock is above.
-            let mut held = stock_sim::carry::first_held(world, setup, min_r)?;
-            if let Held::Plain(stock_sim::Stock::Column(dex)) = &mut held {
-                dex.drop_cut_records();
-            }
-            held
-        };
+        let held = if crosses { Held::Carried(stock_sim::carry::first_carried(world, origin.as_deref(), min_r)?) }
+            else { staged::same_setup_held(world, setup, min_r)? };
         stock_state::Source::Batch(Box::new(held))
     };
     let entry_top = setup_sure::carried_top(stock_sim::stock_bounds(world, origin.as_deref()), carried.iter().map(|(t, _)| t));

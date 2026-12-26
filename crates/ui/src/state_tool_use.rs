@@ -21,6 +21,9 @@ pub enum ToolUse {
     New(usize),
 }
 
+/// What the refused edits of the open page stop.
+const NOT_ADDED: &str = "operation not added";
+
 impl State {
     /// A separate copy carries the exact entry of the user's own library,
     /// with its holder, drawn cutter and component stack. It lands as "Add to
@@ -36,7 +39,13 @@ impl State {
     /// Choose a tool for `to` in the library. A window that is open with edits
     /// is left as by each other way out: they are applied, or the window stays
     /// and says why (`tool_library_dialog::leave`).
+    ///
+    /// A new operation leaves the open operation page, so the edits of that page
+    /// go in first; no library opens while the document refuses them.
     pub(crate) fn choose_tool_for(&mut self, to: ToolUse) {
+        if matches!(to, ToolUse::New(_)) && !self.flush_open_page(NOT_ADDED) {
+            return;
+        }
         crate::egui_app::tool_library_dialog::leave::choose(self, to);
     }
 
@@ -95,7 +104,7 @@ impl State {
     }
 
     fn use_tool_on_page(&mut self, name: &str, tool: &str, add: Option<CommandKind>) -> bool {
-        if self.op_ui.name != name {
+        if self.open_operation() != Some(name) {
             self.refuse(ErrorScope::Tool, format!("the page of {name} is not open: open the operation, then choose its tool"));
             return false;
         }
@@ -106,8 +115,17 @@ impl State {
         true
     }
 
-    /// The tool and the operation, as one undo step or not at all.
+    /// The tool and the operation, as one undo step or not at all. An edit that
+    /// was made on the open page beside the library is the step before it; while
+    /// it is refused nothing is added, and the page and the window say why.
     fn use_tool_for_new(&mut self, kind: usize, tool: &str, add: Option<CommandKind>) -> bool {
+        if !self.flush_open_page(NOT_ADDED) {
+            let why = self.status.to_string();
+            if let Some(v) = self.tool_library.as_mut() {
+                v.shelf.note = Some(why);
+            }
+            return false;
+        }
         let label = KindInfo::ALL.get(kind).map_or("Operation", |k| k.label);
         let target = self.ui_target.clone();
         self.history.begin_group(format!("add {label} with {tool}"));

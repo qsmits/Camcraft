@@ -243,6 +243,12 @@ impl MoveModel {
         Ok(command)
     }
 
+    /// Several moves in one command agree on each operation, in any order of
+    /// the bodies (#8952).
+    pub(super) fn join(moves: &mut [Self]) -> Result<(), CommandError> {
+        super::turn_places::join(moves.iter_mut().map(|m| &mut m.places))
+    }
+
     /// The placement this move stores, as validated (#4565: the
     /// alignment command reports the pose that it owns).
     #[must_use]

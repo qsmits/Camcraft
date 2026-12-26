@@ -194,17 +194,23 @@ pub(super) fn acquit_reach_by_prior(
             || rest.as_ref().is_some_and(|rest| {
                 let top = |q: Point2| {
                     let own = rest.surface_before(q, at);
-                    let ahead = match prior_surface(prior, q, 0.0) {
-                        None if past_the_stock(prior, q, 0.0) => Some(f64::NEG_INFINITY),
-                        None => prior_surface(prior, q, prior.cell()),
-                        t => t,
-                    };
-                    ahead.map_or(own, |t| own.min(t))
+                    column_ahead(prior, q).map_or(own, |t| own.min(t))
                 };
                 super::kerf_reach::buried(m, cx, &kerf, (chord_tol, kerf_step), &top, &|q| rest.in_stock(q))
                     || rest.failed_slice().is_some()
             })
     });
+}
+
+/// The program ahead's top at the point `q`: air past its columns, the
+/// boundary column at its rim, `None` where it cannot be read. Read by
+/// law (c4)'s re-read and by law (c5) ([`super::wide_reach`]).
+pub(super) fn column_ahead(prior: &Columns<'_>, q: Point2) -> Option<f64> {
+    match prior_surface(prior, q, 0.0) {
+        None if past_the_stock(prior, q, 0.0) => Some(f64::NEG_INFINITY),
+        None => prior_surface(prior, q, prior.cell()),
+        t => t,
+    }
 }
 
 /// Whether the disc (q, r) stands wholly past the prior's columns: q's
@@ -216,7 +222,7 @@ pub(super) fn acquit_reach_by_prior(
 /// boundary cell short of its centre is not past the stock, and the
 /// acquittal reads that cell instead. Input that is not a number is not
 /// air either: `false`, the conviction's side.
-fn past_the_stock(dex: &Columns<'_>, q: Point2, r: f64) -> bool {
+pub(super) fn past_the_stock(dex: &Columns<'_>, q: Point2, r: f64) -> bool {
     let cell = dex.cell();
     if !(r.is_finite() && r >= 0.0 && cell > 0.0 && q.x.is_finite() && q.y.is_finite()) {
         return false;

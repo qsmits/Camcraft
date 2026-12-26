@@ -167,7 +167,7 @@ impl CreateOperation {
         spindle_rpm: Option<f64>,
     ) -> Result<Self, CommandError> {
         name_gate(name)?;
-        if !model::name_is_free(world, name) {
+        if !crate::row_names::is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_string()));
         }
         tool_door(world, &params, tool)?;
@@ -280,7 +280,7 @@ impl PasteOperation {
         needs_review: Vec<String>,
     ) -> Result<Self, CommandError> {
         if let Some(why) = camcraft_tools::tool_name::refusal_of(camcraft_tools::tool_name::Named::Operation, name) { return Err(CommandError::Invalid(why)); }
-        if name.trim().is_empty() || !model::name_is_free(world, name) {
+        if name.trim().is_empty() || !crate::row_names::is_free(world, name) {
             return Err(CommandError::NameConflict(name.to_owned()));
         }
         if let Some(setup_name) = &operation.setup

@@ -9,7 +9,7 @@
 use egui::Id;
 use solidcraft_ui_kit::{Action, Tone};
 
-use camcraft_app::{model, tool_unused};
+use camcraft_app::tool_unused;
 
 use crate::egui_app::kit_prompt::{self, Labels, Prompt};
 use crate::state::{ErrorScope, State};
@@ -23,7 +23,7 @@ const NAMED: usize = 8;
 
 /// The tools that the entry removes.
 pub(crate) fn names(state: &State) -> Vec<String> {
-    let page = model::find_by_name(&state.world, &state.op_ui.name).is_some_and(|e| model::operation_of(&state.world, &e).is_some());
+    let page = state.open_operation().is_some();
     let mut out = tool_unused::unused(&state.world);
     out.retain(|n| !(page && *n == state.op_ui.tool));
     out

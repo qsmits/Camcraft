@@ -152,6 +152,12 @@ pub struct GateReport {
     pub problems: Vec<String>,
     pub not_judged: Option<String>,
     pub warnings: Vec<GateWarning>,
+    /// #8467: the carried fixtures whose real faces judged the verdict
+    /// the post accepted, each named with its recorded mesh error. One
+    /// scan of `fixture_carried` gives these and the `CarriedFixture`
+    /// problems together; a post file reads its own setups through
+    /// [`crate::posting_mesh_judged::texts`].
+    pub mesh_judged: Vec<crate::fixture_carried::MeshJudged>,
     pub problem_ops: Vec<(usize, Vec<String>)>, // #4812: the op keys a problem names, by its index; `problems` only grows
     /// #5859: the kind of each problem, in the order of `problems`. Read
     /// through [`GateReport::kind_of`]: a problem pushed to `problems`
@@ -266,13 +272,27 @@ pub enum PostWarningKind {
     FixtureSeat,
     /// #7223: a tool or holder clears a fixture by less than the warning threshold.
     FixtureClearance,
+    /// #8467: a fixture the real faces judged; the warning names its recorded mesh error.
+    FixtureMeshError,
     /// A keyless drill chuck holds a tool that cuts sideways.
     DrillChuck,
+    /// #8830: a work-offset probe expects a stated stock above the stock that its setup was made from.
+    StatedStock,
 }
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL: [Self; 7] = [Self::PostMismatch, Self::ExampleCondition, Self::YawBake, Self::ChipLoad, Self::FixtureSeat, Self::FixtureClearance, Self::DrillChuck];
+    pub const ALL: [Self; 9] = [
+        Self::PostMismatch,
+        Self::ExampleCondition,
+        Self::YawBake,
+        Self::ChipLoad,
+        Self::FixtureSeat,
+        Self::FixtureClearance,
+        Self::FixtureMeshError,
+        Self::DrillChuck,
+        Self::StatedStock,
+    ];
 
     /// The stable name that a client reads (`kind`).
     #[must_use]
@@ -284,7 +304,9 @@ impl PostWarningKind {
             Self::ChipLoad => "chip_load",
             Self::FixtureSeat => "fixture_seat_not_checked",
             Self::FixtureClearance => "fixture_clearance",
+            Self::FixtureMeshError => crate::fixture_carried::MESH_JUDGED_KIND,
             Self::DrillChuck => "drill_chuck",
+            Self::StatedStock => crate::setup_stock_copy::STATED_STOCK,
         }
     }
 }
@@ -292,8 +314,11 @@ impl PostWarningKind {
 /// The non-blocking warnings of one written file and the kind of each, in
 /// the order that every post reports them: the post that differs from the
 /// machine's, the EXAMPLE condition rows, the baked yaw of each setup, the
-/// chip load pairs (#8143), the seats that were not checked (#8305), and any
-/// fixture clearance below threshold (#7223).
+/// chip load pairs (#8143), the seats that were not checked (#8305), any
+/// fixture clearance below threshold (#7223), the fixtures the real
+/// faces judged, named with their recorded mesh error (#8467), the
+/// drill chucks, and the probes on a stated stock (#8830).
+#[allow(clippy::too_many_arguments)] // one list per warning kind; the order is the order every post reports them
 pub(super) fn posted_warnings(
     mismatch: Option<String>,
     notices: Vec<String>,
@@ -301,7 +326,8 @@ pub(super) fn posted_warnings(
     chip: Vec<String>,
     seat: Vec<String>,
     clearance: Vec<String>,
-    chucks: Vec<String>,
+    mesh: Vec<String>,
+    [chucks, stated]: [Vec<String>; 2],
 ) -> (Vec<String>, Vec<PostWarningKind>) {
     let mut out = (Vec::new(), Vec::new());
     let parts = [
@@ -311,7 +337,9 @@ pub(super) fn posted_warnings(
         (PostWarningKind::ChipLoad, chip),
         (PostWarningKind::FixtureSeat, seat),
         (PostWarningKind::FixtureClearance, clearance),
+        (PostWarningKind::FixtureMeshError, mesh),
         (PostWarningKind::DrillChuck, chucks),
+        (PostWarningKind::StatedStock, stated),
     ];
     for (kind, texts) in parts {
         for text in texts {

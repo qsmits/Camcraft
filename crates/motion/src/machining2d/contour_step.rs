@@ -57,6 +57,9 @@ pub(super) struct Step {
     pub uncut: Option<f64>,
     /// #8267: ring level index for unopened `Arc` transition pre-stepping.
     pub rzi: usize,
+    /// #8835: an extra pass of a transition's helix: each turn drops at most
+    /// one stepdown, so the pass below it meets no steep floor.
+    pub shallow: bool,
 }
 
 /// Did earlier cuts open `room` down to `prev_z`, and either leave `room`
@@ -260,6 +263,7 @@ pub(super) fn engage_level(
             opened: s.opened,
             uncut: s.uncut,
             rzi: s.rzi,
+            shallow: s.shallow,
         };
         bore_entry(b, eng, &bs, lead, walk, arc_opened)
     } else {

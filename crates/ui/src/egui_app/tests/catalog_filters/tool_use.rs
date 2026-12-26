@@ -19,16 +19,16 @@ use crate::egui_app::op_page::CHOOSE;
 use crate::egui_app::panes::{Cmd, follow_gate};
 use crate::state::{CommandKind, ToolSource, ToolUse, UiTarget};
 
-type H = Harness<'static, ShellUi>;
+pub(super) type H = Harness<'static, ShellUi>;
 
 #[path = "tool_use_ways.rs"]
 mod ways;
 
-fn kind(ty: OpType) -> usize {
+pub(super) fn kind(ty: OpType) -> usize {
     KindInfo::ALL.iter().position(|k| k.ty == ty).expect("a kind of the table")
 }
 
-fn select(h: &mut H, name: &str) {
+pub(super) fn select(h: &mut H, name: &str) {
     if let Some(v) = h.state_mut().state.tool_library.as_mut() {
         v.shelf.library.browse.source = 0;
         v.shelf.library.browse.open = Some((0..12).collect());
@@ -37,7 +37,7 @@ fn select(h: &mut H, name: &str) {
     h.run_steps(3);
 }
 
-fn press(h: &mut H, label: &str) {
+pub(super) fn press(h: &mut H, label: &str) {
     h.get_by_role_and_label(Role::Button, label).click();
     h.run_steps(4);
 }
@@ -235,10 +235,41 @@ fn the_comparison_keeps_small_differences_and_cutting_limits_visible() {
     lib.diameter = 6.0000001;
     lib.max_chip_load = Some(0.055);
     lib.cutting[0].stepdown = Some(1.25);
-    for unit in [Unit::Millimeters, Unit::Inches] {
+    // In inch the two diameters read the same, so they are shown as stored.
+    for (unit, values) in [(Unit::Millimeters, ["6.0000001 mm", "0.055 mm", "1.25 mm"]), (Unit::Inches, ["6.0000001 mm", "0.002165 in", "0.049213 in"])] {
         let changes = library_diff::changes(&here, &lib, unit);
-        for value in ["6.0000001", "0.055", "1.25"] {
+        for value in values {
             assert!(changes.iter().any(|r| r.library.contains(value) && r.here != r.library), "{changes:?}");
         }
     }
+}
+
+/// The recipes of a waterjet or a torch are cutting data too: one for each
+/// material and thickness, and each that differs has its own row.
+#[test]
+fn the_comparison_shows_each_recipe_that_differs() {
+    use crate::egui_app::tool_library_dialog::library_diff;
+    use camcraft_app::{tool_cutting_rows::CuttingRow, units::Unit};
+    use camcraft_app::waterjet_tools::{PierceMethod, WaterjetCutData};
+    let recipe = |thickness: f64| {
+        let cut = WaterjetCutData { thickness, kerf: 0.8, pierce_time: 1.0, abrasive_delay: 0.5, re_pierce_time: 1.5, pierce_method: PierceMethod::Stationary };
+        CuttingRow { waterjet: Some(cut), ..CuttingRow::plain(Some(camcraft_app::tools::WorkMaterial::ALL[0]), 0.0, 400.0) }
+    };
+    let mut here = camcraft_app::tools::catalog().into_iter().next().expect("a tool").1;
+    here.cutting = vec![recipe(3.0), recipe(10.0)];
+    let mut lib = here.clone();
+    let at = 1;
+    lib.cutting[at].feed += 17.0;
+    let feed = lib.cutting[at].feed.to_string();
+    let changes = library_diff::changes(&here, &lib, Unit::Millimeters);
+    assert!(changes.len() == 1 && changes[0].library.contains(&feed) && changes[0].what.ends_with(", 10 mm"), "{changes:?}");
+    // Beside another difference it does not go without a word.
+    lib.diameter += 0.1;
+    let changes = library_diff::changes(&here, &lib, Unit::Millimeters);
+    assert!(changes.len() == 2 && changes.iter().any(|r| r.library.contains(&feed)), "{changes:?}");
+    // A recipe that one side does not have.
+    here.cutting.remove(at);
+    lib.diameter -= 0.1;
+    let changes = library_diff::changes(&here, &lib, Unit::Millimeters);
+    assert!(changes.iter().any(|r| r.here == "not stated" && r.library.contains(&feed)), "{changes:?}");
 }

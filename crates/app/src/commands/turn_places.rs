@@ -14,6 +14,12 @@ use crate::sketch_model::source_profiles;
 use crate::{model, setup, sketch};
 
 mod bodies;
+mod in_block;
+mod joint;
+pub(super) use joint::join;
+mod ride;
+pub(super) use ride::{Ride, ride};
+use ride::{NO_FACE, ridden};
 pub use bodies::LOOSE;
 pub(crate) use bodies::BodyMoves;
 use bodies::Part;
@@ -144,29 +150,10 @@ fn carry(name: &str, op: &mut Operation, notes: &mut Vec<String>, delta: Locatio
     Ok(())
 }
 
-/// How the top face of a stock moves with a change: what a DXF profile on it
-/// does. An error when the stock has no such face before or after.
-pub(super) type Ride = Result<Location, &'static str>;
-
-/// The [`Ride`] from the face before to the face after.
-pub(super) fn ride(before: Result<Location, &'static str>, after: Result<Location, &'static str>) -> Ride {
-    Ok(compose(after?, inverse(before?)))
-}
-
-const NO_FACE: &str = "clear its places before this move: the stock has no flat top face for its DXF profile";
-
-fn ridden(op: &Operation, ride: Option<Ride>) -> Result<Option<Location>, &'static str> {
-    match ride {
-        Some(Err(_)) if stores_places(&op.params) => Err(NO_FACE),
-        Some(Err(_)) | None => Ok(None),
-        Some(Ok(delta)) => Ok(Some(delta)),
-    }
-}
-
 /// Only operations whose values change occupy space in undo history, with
 /// the pattern folders that remember the turn.
 pub(super) struct Changes(Vec<(String, State, State)>, Folders);
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 struct State(Operation, OperationMeta);
 
 impl Changes {
@@ -220,7 +207,7 @@ impl Changes {
             // alignment turns no fixture (`setup_align::pose_in`).
             let a = if fixture || frame == Frame::Document { None } else { alignment(world, op.setup.as_deref()) }.unwrap_or_default();
             Ok(follows(op).then(|| compose(a, compose(delta, inverse(a)))))
-        }, |op| if fixture { bodies::cuts(world, op, name, &loose) } else { disputed(op) || bodies::cuts_unnamed(world, op, &loose) }, true)
+        }, |op| if fixture { bodies::cuts(world, op, name, &loose) } else { disputed(op) || bodies::cuts_unnamed(world, op, &loose, follows(op)) || (follows(op) && in_block::leaves(world, op, name, new, stock_moves)) }, true)
     }
 
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {

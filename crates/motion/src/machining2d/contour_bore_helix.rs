@@ -16,8 +16,8 @@ use super::arc_cross::seg_crosses_prior;
 use super::arcs::ARC_FIT_TOL;
 use super::contour_bore::{BoreStep, dist};
 use super::contour_entry::Engage;
+use super::contour_new_column::{Orbit, helix_with_link};
 use super::descent::Lvl;
-use super::descent_dive::dive_link;
 
 /// The bore side's helix from `from` (M11.3): the orbit placed to close
 /// ON the lead-in's start where a center a radius off it has the room, else
@@ -40,10 +40,9 @@ pub(super) fn helix_onto(
     leg: Point2,
     from: f64,
 ) -> Option<(Point2, Option<Point2>)> {
-    let Engage { p, center, m, prior, .. } = *eng;
+    let Engage { p, center, prior, .. } = *eng;
     let a = &p.links.approach;
     let BoreStep { e2, z, tz, .. } = *s;
-    let fd = a.descent_feed(p.feed);
     for r in a.helix_radii(p.helix_radius) {
         let Some(t) = helix_turns(from - z, r, pitch_of(r)) else {
             continue;
@@ -81,8 +80,7 @@ pub(super) fn helix_onto(
                 b.note_once(&format!("entry: the helix fits only under its radius - flown at {r:.3} mm, within the minimum radius"));
             }
             b.push(MoveKind::Rapid, Point3::new(d.x, d.y, from), None);
-            helix_about(b, d, c, from, z, t, fd, !a.helix_cw);
-            return Some((d, dive_link(b, lvl, d, e2, z, m)));
+            return Some((d, helix_with_link(b, eng, s, lvl, &Orbit { start: d, center: c, from, turns: t, pitch: pitch_of(r) })));
         }
     }
     None

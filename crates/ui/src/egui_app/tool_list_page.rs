@@ -254,7 +254,7 @@ fn revealed_menu(ui: &mut Ui, state: &State, tool: &str, reveal: &mut bool) -> O
         return None;
     }
     let used = super::tool_library_dialog::help::users(state, tool).all;
-    let why = (used > 0).then(|| format!("{used} operation{} of the job use it", if used == 1 { "" } else { "s" }));
+    let why = (used > 0).then(|| if used == 1 { "1 operation of the job uses it".to_owned() } else { format!("{used} operations of the job use it") });
     let items = [
         Item::action(EDIT_ID, EDIT, ""),
         Item::sep(),
@@ -279,11 +279,10 @@ pub(super) fn menu_name(tool: &str) -> String {
 pub(super) fn table_rows(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
     let mut rows = tools_of(state, ctx);
     if rows.is_empty() {
-        // A suppressed operation has its tool still (#8885), and so has one of
-        // another setup: such a tool is not one that no operation uses.
-        let w = &state.world;
-        let taken: Vec<String> = model::named_entities(w).into_iter().filter_map(|(_, e)| model::operation_of(w, &e)).map(|op| op.tool).collect();
-        rows = state.tool_names().into_iter().filter(|t| !taken.contains(t)).map(|t| (t, 0)).collect();
+        // The one answer to "unused" (`tool_unused`): a suppressed operation has
+        // its tool still (#8885), and so have an operation of another setup and a
+        // table station.
+        rows = camcraft_app::tool_unused::unused(&state.world).into_iter().map(|t| (t, 0)).collect();
     }
     let numbers = tool_numbers::numbers(&state.world).unwrap_or_default();
     let number = |t: &str| numbers.iter().find(|(n, _)| n == t).map_or(u32::MAX, |(_, n)| *n);

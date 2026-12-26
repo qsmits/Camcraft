@@ -106,8 +106,8 @@ impl Pocket3DParams {
         // The reach law of the strategies that space by the stepover, the
         // same as the 2D Pocket's (`machining2d::pocket`). Two parallel
         // rows a step apart cover the floor between them up to the
-        // diameter, and grazing rows close its edges: Zigzag, and Auto
-        // (it resolves to Waterline only inside the bound under it).
+        // diameter, and grazing rows close its edges: Zigzag, and Auto,
+        // which lays the same rows here.
         // A ring's inner floor has no second ring in its middle: a point
         // there can stand a whole step from the last ring, and a corner
         // more than half of one, so Waterline holds to one radius (#8136).

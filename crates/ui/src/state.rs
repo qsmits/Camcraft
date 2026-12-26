@@ -98,8 +98,7 @@ mod tool_rename;
 pub use tool_rename::RenameDraft;
 #[path = "state_tool_drafts.rs"]
 mod tool_drafts;
-#[path = "state_tool_use.rs"]
-mod tool_use; pub use tool_use::ToolUse;
+#[path = "state_tool_use.rs"] mod tool_use; pub use tool_use::ToolUse;
 #[path = "state_tool_add.rs"] mod tool_add;
 pub use tool_library_dialog::{
     EditorFace, HoldersView, LibraryPage, PreviewMode, ToolCategory, ToolLeave, ToolLibraryView, ToolSection, ToolSource,
@@ -496,10 +495,7 @@ pub enum CommandKind {
     /// Tool library: replace a tool entity's numbers (operations read Stale from their stamp).
     ChangeTool { name: String, tool: Tool },
     /// #221: set (`Some`) or clear (`None`) a tool's controller number.
-    SetToolNumber {
-        name: String,
-        number: Option<u32>,
-    },
+    SetToolNumber { name: String, number: Option<u32> },
     DeleteTool(String),
     /// #4340: copy a stored tool with its holder and component stack
     /// (`DuplicateTool`) and open the copy in the tool library's editor.

@@ -437,7 +437,7 @@ mod two_point_marks;
 // #979: the viewport box select.
 mod box_select;
 mod edge_click_modifiers;
-mod first_ctrl_click;
+mod first_ctrl_click; mod left_page_names;
 // #1104: the Setups page lists setups only.
 mod setups_declutter;
 // #870: the WCS page's footer and its origin in words.

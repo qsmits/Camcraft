@@ -48,7 +48,7 @@ impl GroupTransform {
         label: String,
         solve: impl Fn(&GroupMember, &ModelGroupTransformPlan) -> Result<Location, CommandError>,
     ) -> Result<Self, CommandError> {
-        let mut commands: Vec<Box<dyn Command>> = Vec::with_capacity(plan.member_inputs.len());
+        let mut commands = Vec::with_capacity(plan.member_inputs.len());
         let mut member_poses = Vec::with_capacity(plan.member_inputs.len());
         let mut following_stock = Vec::new();
         let mut warnings = Vec::new();
@@ -79,8 +79,10 @@ impl GroupTransform {
                 before: command.before(),
                 after: command.after(),
             });
-            commands.push(Box::new(command));
+            commands.push(command);
         }
+        MoveModel::join(&mut commands)?;
+        let commands = commands.into_iter().map(|c| Box::new(c) as Box<dyn Command>).collect();
         let batch = BatchCommand::new(label, commands);
         Ok(Self {
             plan,

@@ -207,3 +207,6 @@ fn v2_adaptive_refuses_a_rotated_wcs_by_name() {
     let e = v2(&world, &mut h).expect_err("a rotated WCS");
     assert!(e.contains("V2 adaptive") && e.contains("does not plan a rotated WCS"), "{e}");
 }
+
+#[path = "planner_compare_adaptive_walls.rs"]
+mod walls;

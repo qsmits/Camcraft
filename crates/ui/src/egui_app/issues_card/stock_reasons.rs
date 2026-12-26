@@ -175,6 +175,18 @@ fn posts_from(state: &State, name: &str) -> bool {
         .any(|op| !op.suppressed && setup::belongs(w, op.setup.as_deref(), name))
 }
 
+/// Does the program need the stock that `name` takes: an operation of it, or
+/// one of a later setup that takes its stock through it?
+fn posts_through(state: &State, name: &str) -> bool {
+    let w = &state.world;
+    setup::names(w)
+        .iter()
+        .skip_while(|n| *n != name)
+        .enumerate()
+        .take_while(|(i, n)| *i == 0 || setup_stock::effective(w, n) == Some(StockSource::FromPrevious))
+        .any(|(_, n)| posts_from(state, n))
+}
+
 /// A setup that takes the carried stock and cannot get it blocks the stock
 /// simulation (Failed), and the post too while an operation of it is active.
 /// A setup with its own stock gets a Note, but only while its own Settings
@@ -187,8 +199,8 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
         let (name, prev, why) = (&r.setup, &r.prev, r.why.trim_end_matches('.'));
         let fix = Fix::ShowStockSource(name.clone());
         if r.taking {
-            let stops = posts_from(state, name);
-            let tail = if stops { "" } else { " No active operation is in this setup, so this does not stop the post." };
+            let stops = posts_through(state, name);
+            let tail = if stops { "" } else { " No active operation is in this setup or takes its stock through it, so this does not stop the post." };
             let cause = format!(
                 "{name} takes what {prev} leaves behind, and the stock simulation cannot use it. {why}. \
                  To go on, choose \"Its own stock\" for this setup. \

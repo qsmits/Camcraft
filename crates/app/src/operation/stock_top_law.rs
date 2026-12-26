@@ -92,6 +92,17 @@ pub(super) fn kerf_stock<'a>(judged: Option<&'a [Triangle]>, src: &SrcRef, mater
     judged.or_else(|| matches!(src, SrcRef::Stock).then_some(material))
 }
 
+/// #9000: the footprint of `stock` ([`kerf_stock`]'s answer, in the frame
+/// of the path) for `VerifyContext::stock_outline`, where the context names
+/// no stock region. A Slot off the stock has its own channel for a region,
+/// so without it the stock under a holder beside the channel read as air.
+pub(super) fn outline(stock_region: Option<&crate::geo2d::Region>, stock: Option<&[Triangle]>) -> Option<crate::geo2d::Region> {
+    if stock_region.is_some() {
+        return None;
+    }
+    crate::geometry::slice::project(stock?, super::material::FOOTPRINT_SAMPLES).ok().filter(|r| !r.is_empty())
+}
+
 /// #5645 review: every solid a tilted plane's corner cap was raised over
 /// (`first_traverse::tilted_stock_top`: the stock and the op's own
 /// material), for `VerifyContext::cap_solids`, in the plane's frame.

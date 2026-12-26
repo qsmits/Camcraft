@@ -229,7 +229,7 @@ impl Body {
                 }
             }
             if mlo.is_finite() && mhi.is_finite() {
-                let (lo, hi) = match prior.as_deref().filter(|h| !h.active && h.cuts.is_empty() && h.clips.is_empty()) {
+                let (lo, hi) = match prior.as_deref().filter(|h| h.is_uncut()) {
                     Some(h) => (
                         Point3::new(
                             h.lo.x.max(mlo.x),

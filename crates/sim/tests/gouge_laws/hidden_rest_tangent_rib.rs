@@ -80,6 +80,7 @@ fn judge(t: &Toolpath, model: &[Triangle], stock: &[Triangle]) -> Vec<Warning> {
         lathe_axis: None,
         region: &region,
         stock: None,
+        stock_outline: None,
         model: Some(model),
         stock_model: Some(stock),
         finish_scope: None,

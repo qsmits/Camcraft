@@ -264,7 +264,7 @@ fn op_name(world: &World, asked: Option<&str>) -> String {
     }
     (1..)
         .map(|i| if i == 1 { DEFAULT_NAME.to_owned() } else { format!("{DEFAULT_NAME} {i}") })
-        .find(|n| model::name_is_free(world, n))
+        .find(|n| crate::row_names::is_free(world, n))
         .unwrap_or_else(|| DEFAULT_NAME.to_owned())
 }
 

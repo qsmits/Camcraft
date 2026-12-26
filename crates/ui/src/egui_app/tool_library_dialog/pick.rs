@@ -1,11 +1,11 @@
 //! Choose a project tool or a separate library copy when a name is shared.
 //! Provenance: our own tool records and flow v2 sections 2.2 and 2.5.
 
-use camcraft_app::commands::{AddTool, HolderPick};
 use camcraft_app::schema::{ToolAssembly, ToolBody};
 use camcraft_app::spun::SpunProfile;
 use camcraft_app::tool_library::LibraryTool;
 use camcraft_app::tools::Tool;
+use camcraft_app::units::Unit;
 use camcraft_app::{model, tool_assembly, tool_body, tool_cutter};
 use egui::Id;
 use solidcraft_ui_kit::{Action, Tone};
@@ -72,49 +72,44 @@ fn compare(state: &mut State, row: ToolRow, to: Option<ToolUse>) -> Result<Choic
         return Ok(Choice { at: state.doc_version, to, project: None, copy, mine: row.mine, rows: Vec::new(), note });
     };
     let u = state.units();
-    // What the user compares is the tool as it would land.
-    let lands = if row.mine {
-        let (lands, said) = camcraft_app::my_tools::for_document(w, copy.clone())?;
-        for line in said {
-            note.push_str(&format!(" {line}."));
+    // What the user compares is the tool as it would land, from the code that
+    // lands it. One that cannot land is still shown, with the reason.
+    let mut said = Vec::new();
+    let lands = match state.as_it_lands(copy.clone(), row.mine) {
+        Ok((lands, lines)) => {
+            said = lines;
+            lands
         }
-        lands
-    } else {
-        copy.clone()
+        Err(why) => {
+            note = format!("The library tool cannot be added: {why}. The original stays as it is.");
+            copy.clone()
+        }
     };
     let mut rows = library_diff::changes(&here, &lands.tool, u);
     let body = tool_body::body_of(w, &e);
     let holder = |body: Option<&ToolBody>, tool: &Tool| {
-        let Some(b) = body else { return library_diff::holder_words(None, tool, u) };
-        if let Some(r) = &b.library {
-            let from = if b.machine_default { " (machine default)" } else { "" };
-            return format!("{} · gauge {} · stick-out {} mm{from}", r.entry, r.gauge_len, r.projection);
-        }
-        let mut words = library_diff::holder_words(Some(b), tool, u);
-        if b.spun.is_some() {
-            words.push_str(&format!(" · {}", profile(b.spun.as_ref())));
+        let mut words = library_diff::holder_words(body, tool, u);
+        let Some(b) = body else { return words };
+        if b.library.is_none() && b.spun.is_some() {
+            words.push_str(&format!(" · {}", profile(b.spun.as_ref(), u)));
+        } else if b.library.is_some() && b.machine_default {
+            words.push_str(" (machine default)");
         }
         words
     };
-    let mut right = holder(lands.body.as_ref(), &lands.tool);
-    if !row.mine && let Ok(mut add) = AddTool::with_holder(w, &copy.name, copy.tool.clone(), HolderPick::MachineDefault) {
-        if let Some(r) = add.holder_reference() {
-            right = format!("{} · gauge {} · stick-out {} mm (machine default)", r.entry, r.gauge_len, r.projection);
-        } else if let Some(why) = add.note() {
-            note.push_str(&format!(" {why}"));
-        }
-        if let Some(clamp) = add.clamp_to_spindle(w) {
-            note.push_str(&format!(" {clamp}"));
-        }
-    }
-    let left = holder(body.as_ref(), &here);
+    let (left, mut right) = (holder(body.as_ref(), &here), holder(lands.body.as_ref(), &lands.tool));
     if left == right && body != lands.body {
         right.push_str(" (different shape or setting)");
+    }
+    // The default holder of the machine is a line only where it changes something.
+    let same_holder = left == right && lands.body.as_ref().is_some_and(|b| b.machine_default);
+    for line in said.iter().filter(|l| !(same_holder && l.starts_with("holder "))) {
+        note.push_str(&format!(" {}.", line.trim_end_matches('.')));
     }
     rows.push(Change { what: "Holder".into(), here: left, library: right });
     let cutter = tool_cutter::cutter_of(w, &e);
     if cutter != lands.cutter {
-        rows.push(Change { what: "Cutter profile".into(), here: profile(cutter.as_ref()), library: profile(lands.cutter.as_ref()) });
+        rows.push(Change { what: "Cutter profile".into(), here: profile(cutter.as_ref(), u), library: profile(lands.cutter.as_ref(), u) });
     }
     let stack = tool_assembly::assembly_of(w, &e);
     if stack.is_some() || lands.assembly.is_some() {
@@ -128,9 +123,10 @@ fn compare(state: &mut State, row: ToolRow, to: Option<ToolUse>) -> Result<Choic
     Ok(Choice { at: state.doc_version, to, project: fits.then_some(name), copy, mine: row.mine, rows, note })
 }
 
-fn profile(p: Option<&SpunProfile>) -> String {
+fn profile(p: Option<&SpunProfile>, u: Unit) -> String {
+    let n = |v| library_diff::number(v, u);
     p.map_or_else(|| "From dimensions".to_owned(), |p| {
-        p.points().iter().map(|v| format!("Z{} R{} arc {} mm", v.z, v.r, v.arc)).collect::<Vec<_>>().join(" · ")
+        p.points().iter().map(|v| format!("Z{} R{} arc {} {}", n(v.z), n(v.r), n(v.arc), u.suffix())).collect::<Vec<_>>().join(" · ")
     })
 }
 

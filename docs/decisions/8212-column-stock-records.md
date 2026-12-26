@@ -52,7 +52,7 @@ column tops. The pins are a lying bar
 `a_shallow_drill_in_a_lying_bar_is_still_refused` in
 `crates/app/tests/thread_entry.rs`) and the sim-level
 `prior_material_top_reads_a_record_free_laid_bar_through_hole_as_air`
-in `crates/sim/src/verify/prior_tests.rs`: every other fixture of this
+in `crates/sim/src/verify/prior_record_free_tests.rs`: every other fixture of this
 PR is a box, and a box's history never has finite bounds, so its exact
 reads returned `None` before the guard ever mattered.
 
@@ -96,7 +96,7 @@ The pins are
 `prior_material_top_over_the_exact_read_budget_keeps_the_conservative_column_tops`
 and
 `a_height_that_is_not_a_number_refuses_the_record_free_read` in
-`crates/sim/src/verify/prior_tests.rs`: red on `c4d94edc` with the test
+`crates/sim/src/verify/prior_record_free_tests.rs`: red on `c4d94edc` with the test
 rows, green with the guards (21 passed in the `prior::tests` filter).
 
 **What was considered and dropped.**

@@ -239,6 +239,15 @@ fn a_waterline_stepover_over_the_tip_width_is_refused_on_a_face_mill() {
     assert!(why.contains("at most 24.200 mm"), "the tip-width limit is named: {why}");
     assert!(why.contains("half the 48.400 mm flat"), "the flat is named: {why}");
     holds_the_post(&world, "face-mill-tip-width");
+    // The rows of Zigzag, and of Auto, which lays the same rows here, reach
+    // the flat, not the 60 mm diameter: 48.4 mm, so 48.5 mm is refused.
+    for (how, name) in [(PocketStrategy::Zigzag, "Zigzag"), (PocketStrategy::Auto, "Auto")] {
+        let (world, _h) = job_with("FM-0500-SEHT", mill.clone(), 24.0, part(), rough(OpType::Pocket3D, how, 48.5));
+        let why = refusal(&world);
+        assert!(why.contains("at most 48.400 mm"), "{name}: the row limit is named: {why}");
+        assert!(why.contains("the 48.400 mm flat"), "{name}: the flat is named: {why}");
+        holds_the_post(&world, &format!("face-mill-rows-{name}"));
+    }
     // Under the tip-width limit the stepover is not what stops the op.
     let (world, _h) = job_with("FM-0500-SEHT", mill.clone(), 24.0, part(), rough(OpType::Pocket3D, PocketStrategy::Waterline, 24.0));
     let why = GenerateOperation::new(&world, "O").err().map(|e| e.to_string()).unwrap_or_default();

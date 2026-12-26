@@ -147,6 +147,7 @@ pub(crate) fn copy_finish_problems(
     let ctx = VerifyContext {
         region: &empty_region,
         stock: None,
+        stock_outline: None,
         model: Some(&job.material.facets[..]),
         stock_model: judged_stock.filter(|_| job.stock_fidelity_known),
         finish_scope: copy_scope.as_ref(),

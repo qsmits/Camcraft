@@ -328,6 +328,27 @@ fn paste_operation_names_skip_group_and_operation_labels() {
     assert!(model::find_by_name(&shell.state.world, "Contour1 Copy 3").is_some());
 }
 
+/// #8984: a pattern folder is a row of the operation list too.
+#[test]
+fn paste_operation_names_skip_a_folder_label() {
+    use camcraft_app::commands::{CreatePatternFolder, RenameOperation};
+    use camcraft_app::schema::{PatternKind, PatternOrder};
+    let mut shell = ShellUi::seeded();
+    let state = &mut shell.state;
+    let kind = PatternKind::Linear { dir: [1.0, 0.0, 0.0], count: 2, spacing: 70.0 };
+    let folder = CreatePatternFolder::new(&state.world, &kind, PatternOrder::ByTool, &["Contour1".to_owned()]).expect("folder");
+    let key = folder.name().to_owned();
+    state.history.execute(&state.world, folder);
+    let rename = RenameOperation::new(&state.world, &key, "Contour1 Copy").expect("folder label");
+    state.history.execute(&state.world, rename);
+
+    state.copy_operation("Contour1");
+    state.paste_operation();
+    state.drain_actions();
+    assert!(model::find_by_name(&state.world, "Contour1 Copy").is_none());
+    assert!(model::find_by_name(&state.world, "Contour1 Copy 2").is_some());
+}
+
 #[test]
 fn duplicate_model_reopens_a_closed_properties_panel() {
     let mut harness = shell_harness();

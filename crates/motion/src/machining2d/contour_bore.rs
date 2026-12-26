@@ -50,6 +50,8 @@ pub(super) struct BoreStep {
     pub uncut: Option<f64>,
     /// #8267: ring level index for unopened `Arc` transition pre-stepping.
     pub rzi: usize,
+    /// #8835: hold each turn of the helix to one stepdown here too.
+    pub shallow: bool,
 }
 
 /// The bore side (`Side::Inside`, untabbed): the eroded region states
@@ -76,7 +78,7 @@ pub(super) fn bore_entry(
     // #1559: on the first engagement and in an unopened column, the top is
     // the carried stock's where the application stated one (`entry_top`;
     // the top of the cut otherwise, as before).
-    let fresh = !s.first && !s.opened && prev_z < p.clearance_z && tz > prev_z;
+    let fresh = s.new_column(p);
     let mat_top = if s.first || prev_z >= p.clearance_z {
         p.entry_top().min(prev_z)
     } else if fresh {
@@ -239,7 +241,16 @@ pub(super) fn bore_entry(
             if b.moves_len() > n0 {
                 return opened;
             }
-            let pitch_of = |r: f64| if s.pitch > 0.0 { s.pitch } else { a.entry_pitch(r) };
+            // #8835: in a column that no level opened, each turn meets the
+            // whole core under it, so a turn drops at most one stepdown. An
+            // extra pass of such a helix leaves the floor for the next one.
+            let pitch_of = |r: f64| {
+                let asked = if s.pitch > 0.0 { s.pitch } else { a.entry_pitch(r) };
+                if !(fresh || s.shallow) {
+                    return asked;
+                }
+                (if asked > 0.0 { asked } else { 2.0 * r }).min(p.stepdown)
+            };
             let along: Vec<Point2> = along_pass(&lvl, m).into_iter().filter(|&q| links_to(&lvl, q, e2)).collect();
             let go = |b: &mut PathBuilder, leg: Point2, from: f64| helix_onto(b, eng, s, &lvl, &along, &pitch_of, leg, from);
             match lifted(b, from, &go) {

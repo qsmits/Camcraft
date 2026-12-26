@@ -22,6 +22,9 @@ pub(super) struct Gated {
     pub records: Vec<cnc::Record>,
     pub not_judged: Option<String>,
     pub setup: Option<String>,
+    /// #8467: the fixtures the real faces judged and the post accepted,
+    /// as warning text for the post's warning channel.
+    pub mesh_judged: Vec<String>,
 }
 
 /// The gate of a single-file post through the script `cps` (`label`
@@ -79,7 +82,10 @@ pub(super) fn gate(
     camcraft_post::watch::enter(camcraft_post::watch::Stage::Mount { at: 1, of: 1 })?; // #7054
     // #5769: the live first-traverse recheck reads the order of THIS script.
     let records = prepared.build_joined(world, &|_| Some(cps.to_owned()))?;
-    Ok(Gated { mount, records, not_judged: report.not_judged, setup })
+    // #8467: the mesh-judged warnings of the accepted post ride the gate's
+    // own run - one scan, no second history read.
+    let mesh_judged = crate::posting_mesh_judged::texts(world, &report, &mount.setups);
+    Ok(Gated { mount, records, not_judged: report.not_judged, setup, mesh_judged })
 }
 
 /// Whether the post indexes a trunnion to each setup, so that one work

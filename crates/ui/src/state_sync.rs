@@ -137,7 +137,14 @@ impl State {
         self.park_left_page();
         self.op_synced = (ident, self.doc_version);
         let name = self.op_synced.0.clone();
+        if self.op_ui.name != name {
+            // The picks of the page that was left end with it: their clicks write
+            // into the draft, whatever page is open.
+            crate::tilt_face_pick::stop(self);
+            crate::wire_sync_pick::disarm(self);
+        }
         if name.is_empty() {
+            self.mirror_left_page();
             return;
         }
         match model::find_by_name(&self.world, &name).and_then(|e| model::operation_of(&self.world, &e)) {

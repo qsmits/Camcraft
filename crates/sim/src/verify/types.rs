@@ -106,6 +106,11 @@ pub struct VerifyContext<'a> {
     /// The stock prism footprint; pass it when part islands must be
     /// checked too - otherwise the region stands in for it.
     pub stock: Option<&'a Region>,
+    /// The footprint of the stock where `stock` is `None` and `region` may
+    /// be less than it: a Slot off the stock has its own channel for a
+    /// region, and material stands beside it (#9000). Law (c5) alone reads
+    /// it ([`super::wide_reach`]); `None` leaves `region` in its place.
+    pub stock_outline: Option<&'a Region>,
     /// The mesh a model-driven op cuts to (M2.1's 3-D pocket): the cut
     /// target changes with depth, so the static region cannot be the
     /// whole law. Given, the gouge law checks each move against the
@@ -289,6 +294,7 @@ impl Default for VerifyContext<'_> {
         VerifyContext {
             region: &NO_REGION,
             stock: None,
+            stock_outline: None,
             model: None,
             stock_model: None,
             finish_scope: None,

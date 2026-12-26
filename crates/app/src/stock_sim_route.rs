@@ -54,6 +54,12 @@ pub(crate) fn route(world: &World, frame: Option<&str>, to: Option<&str>) -> Vec
     way.unwrap_or_else(|| vec![name.to_owned()]).into_iter().map(Some).collect()
 }
 
+/// Whether the stock goes from `from` into `to` in one carry (#8830). It then
+/// passes no block of a setup between them, and is clipped to none.
+pub(crate) fn carries_past(world: &World, from: &str, to: &str) -> bool {
+    kind(world, from, to) == Kind::Carry && between(world, from, to).is_none()
+}
+
 /// Whether a clip from the block of `from` to the own block of `to` can leave
 /// another stock than the block of `to` (#8911). A model that is all inside the
 /// block of `from` is what the clip leaves.

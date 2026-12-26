@@ -104,7 +104,7 @@ pub(crate) fn ray_at(state: &State, p: [f32; 2]) -> Option<([f64; 3], [f64; 3])>
 /// the drafts; never a command (selection changes stay undoable commands).
 pub fn op_pick_locked(state: &State) -> bool {
     use crate::pick_collectors::{Gesture, owner_accepts};
-    !state.op_ui.name.is_empty()
+    state.open_operation().is_some()
         && !state.section_shown(0)
         && owner_accepts(state, Gesture::Click) != Some(true)
 }
@@ -275,7 +275,7 @@ pub fn queue_feature_pick_as(state: &mut State, pick: GeoSel, append: bool, repl
     if !replace {
         state.last_pick_entry = None;
     }
-    let name = state.op_ui.name.clone();
+    let name = state.picked_operation();
     if name.is_empty() {
         *state.status = String::from("open an operation first - geometry picks fill the open one");
         return;

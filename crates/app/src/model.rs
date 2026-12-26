@@ -165,7 +165,7 @@ pub fn find_by_name(world: &World, name: &str) -> Option<Entity> {
 /// A fresh stable entity key must not shadow an existing entity, a
 /// model-group display label or a geometry label (#5985). Load and undo
 /// restore names through [`spawn`], while every fresh-name constructor
-/// must use this door;
+/// must use this door (a new row of the operation list: `row_names::is_free`);
 /// otherwise a later project save refuses the duplicate name.
 #[must_use]
 pub fn name_is_free(world: &World, name: &str) -> bool {

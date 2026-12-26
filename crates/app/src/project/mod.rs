@@ -299,6 +299,8 @@ mod validate_spindle;
 mod cross_checks;
 // #4779: placement and unique names, over all rows.
 mod row_checks;
+// #8984: one shown name for each row of the operation list.
+mod row_labels;
 mod wcs_migrate;
 // #342: the v53 -> v54 one-WCS-per-setup rung.
 mod wcs_one;

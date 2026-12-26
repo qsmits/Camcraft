@@ -1,4 +1,12 @@
-//! The post-gate reading of one carried fixture (#321, #8503).
+//! The post-gate reading of one carried fixture (#321, #8432, #8467, #8503).
+//!
+//! One reading gives every verdict of one fixture: the box flags, the
+//! mesh judges what it flagged (#1530); the recorded mesh error chooses
+//! the judge (#8432, #8467 - the real faces at or below the limit on a
+//! stock with continuous history, the box above it, unknown or absent
+//! history); and on a stock with no continuous history the open-stock
+//! rules name what the column lines cannot see (#8503). Where two of
+//! these speak of one fixture, the stricter reading wins.
 //!
 //! Provenance: the same as the parent module (our own design; plain
 //! re-clamp practice from machine-tool handbooks). No vendor material
@@ -7,8 +15,8 @@
 use flecs_ecs::prelude::{Entity, World};
 
 use super::{
-    CARRIED_CONTACT_TOL, FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, MESH_VISIT_BUDGET, box_depth,
-    material, mesh_penetration_within, penetration_within, scan,
+    CARRIED_CONTACT_TOL, FIXTURE_HOLD_NOT_JUDGED, FIXTURE_IN_CARRIED, MESH_JUDGE_MAX_CHORD,
+    MESH_VISIT_BUDGET, box_depth, material, mesh_penetration_within, penetration_within, scan,
 };
 use crate::fixture::{FIXTURE_HIT_TOL, FixtureBox};
 use crate::geometry::Point3;
@@ -126,20 +134,50 @@ fn open_wall(body: &Body, b: &FixtureBox, mesh: &FixtureMesh, budget: &mut u64) 
     .is_some()
 }
 
-/// One fixture's depth in `body`: the box flags, the mesh judges what it
-/// flagged (#1530). A coarse-fidelity fixture (#864) or a mesh that
-/// refuses keeps the box verdict, logged. On stock with no continuous
-/// history, one rule holds for each shape (#8503): a fixture with no
-/// proven depth is named as not judged only within one cell of material.
-fn fixture_depth(
+/// One fixture's verdict in `body`: the reading it carries, and whether
+/// its real faces judged it (#8432, #8467).
+struct FixtureJudge {
+    /// The reading: the box flags, the mesh judges what it flagged
+    /// (#1530). `Clear` is no verdict of penetration; `OpenStock` is
+    /// steel within one cell of material on a stock with no continuous
+    /// history (#8503) - not a depth, and it holds the post.
+    read: HoldRead,
+    /// True when the mesh ran to its end and judged: the real faces
+    /// chose the verdict, not the box round them (#8467). A spent visit
+    /// budget is a partial box judgement, never a mesh one: the warning
+    /// does not ride it.
+    mesh_judged: bool,
+}
+
+/// One fixture's verdict in `body`: the box flags, the mesh judges what
+/// it flagged (#1530). The recorded mesh error chooses the judge
+/// (#8432, #8467): a known error of at most [`MESH_JUDGE_MAX_CHORD`]
+/// lets the real faces judge on a stock with continuous history; a
+/// larger error, an unknown one, or a stock without history keeps the
+/// box verdict, logged (#8467's review: on a stock without history the
+/// boundary scan returns at once, and a side wall the column lines
+/// cannot see is not read there). No recorded error - the default
+/// fidelity - judges the mesh, as before #8432. A coarse-fidelity
+/// fixture (#864) or a mesh that refuses keeps the box verdict, logged.
+/// On stock with no continuous history, one rule holds for each shape
+/// (#8503): a fixture with no proven depth is named as not judged only
+/// within one cell of material. The error only chooses the judge: it
+/// never widens the sideways allowance (the audit of #8432 - a widened
+/// allowance let a lip up to twice the tolerance wide slip between the
+/// column lines).
+fn fixture_judge(
     world: &World,
     fname: &str,
     fe: &Entity,
     body: &Body,
     work: &mut ScanWork,
-) -> HoldRead {
+) -> FixtureJudge {
+    let clear = FixtureJudge {
+        read: HoldRead::Clear,
+        mesh_judged: false,
+    };
     let Some(a) = model::entity_world_aabb(world, fe) else {
-        return HoldRead::Clear;
+        return clear;
     };
     let b = FixtureBox {
         min: a.min,
@@ -147,14 +185,30 @@ fn fixture_depth(
     };
     let boxed = penetration_within(body, &b, work);
     if boxed.is_none() && !open_neighbour(body, &b) {
-        return HoldRead::Clear;
+        return clear;
     }
     let by_box = boxed.map_or(HoldRead::OpenStock, HoldRead::Depth);
-    if crate::model_fidelity::chord_of(world, fe).is_some() {
-        return by_box;
+    // #8432/#8467: the recorded mesh error chooses the judge. A known
+    // error within the limit lets the real faces judge, but only on a
+    // stock with continuous history; an unknown error, a larger one, or
+    // no history keeps the box. An unrecorded error (None) judges the
+    // mesh, as every reading before #8432 did.
+    let mesh_judges = match crate::model_fidelity::chord_of(world, fe) {
+        None => true,
+        Some(c) if crate::model_fidelity::is_unknown(c) || c > MESH_JUDGE_MAX_CHORD => false,
+        Some(_) => body.has_continuous_history(),
+    };
+    if !mesh_judges {
+        return FixtureJudge {
+            read: by_box,
+            mesh_judged: false,
+        };
     }
     let Some(tris) = model::world_facets(world, fe) else {
-        return by_box;
+        return FixtureJudge {
+            read: by_box,
+            mesh_judged: false,
+        };
     };
     match FixtureMesh::build(&tris) {
         Ok(mesh) => {
@@ -165,19 +219,47 @@ fn fixture_depth(
             };
             let hold = match read {
                 Some(d) => HoldRead::Depth(d),
+                // #8503: on a stock with no continuous history, steel
+                // within one cell of material is named, not passed.
                 None if open_wall(body, &b, &mesh, &mut budget) => HoldRead::OpenStock,
                 None => HoldRead::Clear,
             };
             if budget == 0 {
                 tracing::info!(fixture = %fname, "carried-stock hold partly judged by the bounding box: the mesh visit budget ran out");
             }
-            hold
+            FixtureJudge {
+                read: hold,
+                mesh_judged: budget > 0,
+            }
         }
         Err(why) => {
             tracing::info!(fixture = %fname, "carried-stock hold judged by the bounding box: {why}");
-            by_box
+            FixtureJudge {
+                read: by_box,
+                mesh_judged: false,
+            }
         }
     }
+}
+
+/// #8467: one carried fixture whose real faces judged the verdict the
+/// post accepted, and the recorded mesh error that chose the judge.
+/// `op` is the setup's first operation in program order, `setup` the
+/// setup that carries the stock, `text` the warning line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MeshJudged {
+    pub op: String,
+    pub setup: String,
+    pub text: String,
+}
+
+/// The gate's carried-workholding clause from one scan: the refusals
+/// and the #8467 mesh-judged warnings together, so one post pays one
+/// history read for both.
+#[derive(Debug, Default)]
+pub struct CarriedVerdicts {
+    pub problems: Vec<String>,
+    pub mesh_judged: Vec<MeshJudged>,
 }
 
 /// The gate's carried-workholding clause: per setup entered with a
@@ -186,15 +268,32 @@ fn fixture_depth(
 /// setup is entered with the same body).
 #[must_use]
 pub fn carried_fixture_problems(world: &World) -> Vec<String> {
-    carried_fixture_problems_with(world, ScanWork::new(SCAN_WORK_BUDGET))
+    carried_fixture_verdicts(world).problems
 }
 
 /// [`carried_fixture_problems`] paid from `work`: one budget for every
 /// carried fixture of the program (#7147). A fixture judged after `work`
 /// is spent is a "could not judge" problem, never a pass.
 #[must_use]
-pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<String> {
-    let mut out = Vec::new();
+pub fn carried_fixture_problems_with(world: &World, work: ScanWork) -> Vec<String> {
+    carried_fixture_verdicts_with(world, work).problems
+}
+
+/// [`carried_fixture_problems`] and the #8467 warnings of one scan: a
+/// fixture the real faces judged and the post accepted rides
+/// `mesh_judged`, named with its recorded mesh error.
+#[must_use]
+pub fn carried_fixture_verdicts(world: &World) -> CarriedVerdicts {
+    carried_fixture_verdicts_with(world, ScanWork::new(SCAN_WORK_BUDGET))
+}
+
+/// [`carried_fixture_problems_with`] and the #8467 warnings of one scan,
+/// paid from `work`: one budget for every carried fixture of the program
+/// (#7147).
+#[must_use]
+pub fn carried_fixture_verdicts_with(world: &World, mut work: ScanWork) -> CarriedVerdicts {
+    let mut problems = Vec::new();
+    let mut mesh_judged = Vec::new();
     let mut seen: Vec<Option<String>> = Vec::new();
     for (name, e) in crate::setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e) else {
@@ -220,9 +319,9 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
         };
         let to = setup.as_deref().unwrap_or_default();
         for (fname, fe) in fixtures {
-            let depth = fixture_depth(world, &fname, &fe, &body, &mut work);
+            let judge = fixture_judge(world, &fname, &fe, &body, &mut work);
             if work.spent() {
-                out.push(format!(
+                problems.push(format!(
                     "setup '{to}': fixture '{fname}' {FIXTURE_HOLD_NOT_JUDGED} setup '{origin}': the hold check spent its \
                      work budget ({} of {} history reads, {} regions) - the post is held; re-check the hold, or simplify \
                      the fixture mesh or the program",
@@ -231,12 +330,32 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
                     work.regions()
                 ));
             } else {
-                match depth {
-                    HoldRead::Depth(d) => out.push(format!(
-                        "setup '{to}': fixture '{fname}' {FIXTURE_IN_CARRIED} setup '{origin}' ({d:.2} mm deep) - \
-                         the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold"
-                    )),
-                    HoldRead::OpenStock => out.push(format!(
+                match judge.read {
+                    HoldRead::Depth(d) => {
+                        // #8432: when the box was judged for a fidelity reason, the
+                        // refusal says what was judged and what brings the mesh in.
+                        // #8467's review: the advice follows the recorded cause
+                        // (#4670, #6546), the error shows three decimals, and a
+                        // stock without history names its own reason.
+                        let why = match crate::model_fidelity::chord_of(world, &fe) {
+                            Some(c) if crate::model_fidelity::is_unknown(c) => {
+                                String::from("; the box was judged: nobody knows how exact its mesh is - re-import the model to verify it")
+                            }
+                            Some(c) if c > MESH_JUDGE_MAX_CHORD => {
+                                format!("; the box was judged: its mesh error of {c:.3} mm is past the {MESH_JUDGE_MAX_CHORD} mm the real faces are judged with - {}", crate::model_fidelity::advice_with_tolerance(crate::model_fidelity::cause_of(world, &fe), crate::model_fidelity::file_tolerance_of(world, &fe)))
+                            }
+                            Some(_) if !body.has_continuous_history() => {
+                                String::from("; the box was judged: the carried stock has no continuous history, so the real faces are not read against it - a side wall between the column lines would not be seen; the recorded error keeps the box, and a stock with history judges the real faces")
+                            }
+                            _ if !judge.mesh_judged => String::from("; the box was judged: the mesh did not run to its end - it is not a closed mesh, it has no facets, or its visit budget ran out - so the real faces are not read against it; re-import the model as a closed mesh, or simplify the fixture mesh"),
+                            _ => String::new(),
+                        };
+                        problems.push(format!(
+                            "setup '{to}': fixture '{fname}' {FIXTURE_IN_CARRIED} setup '{origin}' ({d:.2} mm deep) - \
+                             the part that setup leaves cannot be held as modelled; move the fixture or re-check the hold{why}"
+                        ));
+                    }
+                    HoldRead::OpenStock => problems.push(format!(
                         "setup '{to}': fixture '{fname}' {FIXTURE_HOLD_NOT_JUDGED} setup '{origin}': that stock keeps \
                          no continuous history (its stock model is not a closed mesh, or the part is tilted between the \
                          setups), so steel within one grid cell ({:.3} mm) of it in X and Y, or within the slope to the \
@@ -244,78 +363,34 @@ pub fn carried_fixture_problems_with(world: &World, mut work: ScanWork) -> Vec<S
                          post is held; use a stock model with a closed mesh or a box stock, or give '{to}' its own stock",
                         body.dex.cell
                     )),
-                    HoldRead::Clear => {}
+                    HoldRead::Clear => {
+                        if judge.mesh_judged && let Some(c) = crate::model_fidelity::chord_of(world, &fe) {
+                            // #8467: the real faces judged the fixture and the post
+                            // accepts it. The warning names the recorded mesh error:
+                            // real steel can stand in the part by up to about that
+                            // error, because the judgement reads the mesh, not the
+                            // true surface. An unrecorded error (the default fidelity)
+                            // names nothing and warns nothing.
+                            if !crate::model_fidelity::is_unknown(c) {
+                                mesh_judged.push(MeshJudged {
+                                    op: name.clone(),
+                                    setup: to.to_string(),
+                                    text: format!(
+                                        "setup '{to}': fixture '{fname}' was judged by its real faces against the stock carried \
+                                         from setup '{origin}'; the recorded mesh error is {c:.3} mm, so real steel can stand in \
+                                         the part by up to about that error"
+                                    ),
+                                });
+                            }
+                        }
+                    }
                 }
             }
         }
     }
-    out
+    CarriedVerdicts { problems, mesh_judged }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::geometry::{Triangle, cube};
-    use camcraft_sim::cl::{Move, MoveKind};
-    use camcraft_sim::stock_sim::{CarriedStock, CarryTurn, SimOp};
-
-    /// A prism that is not read counts as near (#8503). Budget 0 spends
-    /// the first visit, so the reading is unread, not clear.
-    #[test]
-    fn an_unread_prism_near_open_stock_counts_as_near() {
-        let mut dex = crate::stock_sim::Dexel::block(0.0, 0.0, 4.0, 4.0, 10.0, 1.0).expect("block");
-        dex.set(0, 9.0);
-        let body = crate::stock_sim::Body::on_floor(dex, 0.0);
-        assert!(!body.has_continuous_history());
-        let plate = cube(Point3::new(0.0, 0.0, 8.0), Point3::new(2.0, 2.0, 12.0));
-        let facets: Vec<Triangle> = plate.facets.iter().copied().collect();
-        let mesh = FixtureMesh::build(&facets).expect("mesh");
-        let b = FixtureBox {
-            min: Point3::new(0.0, 0.0, 8.0),
-            max: Point3::new(2.0, 2.0, 12.0),
-        };
-        let mut budget = 0;
-        assert!(open_wall(&body, &b, &mesh, &mut budget));
-    }
-
-    /// A 9 x 9 x 9 block, both sides of a rib `width` wide about `mid`
-    /// cut down to Z 2, then turned `deg` about X: the carry of a tilted setup.
-    fn tilted_rib(mid: f64, width: f64, deg: f64) -> Body {
-        let block = crate::stock_sim::Dexel::block(0.0, 0.0, 9.0, 9.0, 9.0, 0.75).expect("block");
-        let mut stock = CarriedStock::Column(Body::on_floor(block, 0.0));
-        for y in [mid - 0.5 * width - 3.0, mid + 0.5 * width + 3.0] {
-            let (a, b) = (Point3::new(-4.0, y, 2.0), Point3::new(13.0, y, 2.0));
-            let moves = [Move::new(MoveKind::Feed, a, b, Some(300.0))];
-            let cut = SimOp { moves: &moves, radius: 3.0, ball: false, cone: None, corner: None };
-            stock.simulate(&[cut]).expect("cut");
-        }
-        let (s, c) = deg.to_radians().sin_cos();
-        let turn = [[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]];
-        let turn = CarryTurn::from_matrix(turn, [0.0; 3]).expect("turn");
-        stock.carry_through(&turn).expect("carry").into_body().expect("body")
-    }
-
-    /// The padded columns of a tilted rib reach its true high edge
-    /// (#8503): one column across has no slope to read, and two columns
-    /// can stand level with the edge between them.
-    #[test]
-    fn the_padded_span_reaches_the_high_edge_of_a_tilted_rib() {
-        let mut short = Vec::new();
-        let ribs = (0..=12).flat_map(|w| (1..=15).map(move |a| (4.5, 0.9 + 0.1 * f64::from(w), 4.0 * f64::from(a))));
-        // One rib over one whole cell of places on the grid.
-        let places = (0..75).map(|m| (4.2 + 0.01 * f64::from(m), 1.0, 8.0));
-        for (mid, width, deg) in ribs.chain(places) {
-            let body = tilted_rib(mid, width, deg);
-            assert!(!body.has_continuous_history() && body.lean() > 0.0);
-            let d = &body.dex;
-            let padded = (0..d.nx * d.ny).filter(|&k| !body.empty_at(k)).map(|k| d.top_at(k) + slope_pads(&body, k).1);
-            let reached = padded.fold(f64::NEG_INFINITY, f64::max);
-            let (s, c) = deg.to_radians().sin_cos();
-            let edge = (mid + 0.5 * width) * s + 9.0 * c;
-            if reached < edge - CARRIED_CONTACT_TOL {
-                short.push(format!("{width:.1} mm at {deg}, Y {mid:.2}: {reached:.3} of {edge:.3}"));
-            }
-        }
-        assert!(short.is_empty(), "{} short: {short:#?}", short.len());
-    }
-}
+#[path = "gate_tests.rs"]
+mod tests;

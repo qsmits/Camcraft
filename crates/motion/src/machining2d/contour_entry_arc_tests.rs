@@ -79,6 +79,29 @@ fn wall_covers_filter_pre_steps_when_opened_lane_is_narrower_or_shifted() {
     assert_eq!(plunges2, 3, "shifted e2 must pre-step 36.5->32.5->28.5 before 28.5->24.5");
 }
 
+/// The state of a tilted frame: stock to Z46 over Top Z 36.5, and no
+/// `material_top`. The drop to the arc's start is in that stock, so a tool
+/// that is not centre-cutting is refused, and the rapid stops over it.
+#[test]
+fn the_drop_to_the_arc_in_a_tilted_frame_reads_the_top_of_the_stock() {
+    let mut p = test_params(Side::Outside, 4.0);
+    (p.clearance_z, p.retract_z) = (56.0, 52.0);
+    p.links.approach.stock_top = Some(46.0);
+    p.links.approach.rapid_at_stock_cap = true;
+    p.links.approach.center_cutting = false;
+    let reg = rect(0.0, 0.0, 60.0, 60.0);
+    let cert = Cert::Region(&reg);
+    let m = Motion::new(p.clearance_z, Some(p.retract_z), p.feed, p.plunge_feed);
+    let legal = Legal { region: &reg, inside: false, air_left: Some(true) };
+    let eng = Engage { p: &p, center: &reg, cert: &cert, plan: &[], m: &m, legal: &legal, prior: &[] };
+    let first = Seg::Line(vec![Point2::new(-3.0, 30.0)]);
+    let mut b = PathBuilder::approached(Point3::new(0.0, 0.0, p.clearance_z));
+    wall_arc_to(&mut b, &eng, &mut None, Point2::new(-10.0, 30.0), 36.5, 40.5, 0, p.retract_z, Some(&first)).expect("wall_arc_to");
+    assert!(b.notes().iter().any(|n| n.starts_with(crate::approach::CENTER_CUT_REFUSAL)), "{:?}", b.notes());
+    let low = b.moves().iter().filter(|mv| mv.kind == MoveKind::Rapid).map(|mv| mv.to.z).fold(f64::INFINITY, f64::min);
+    assert!(low >= 46.0, "a rapid ends at Z{low}, in stock to Z46");
+}
+
 #[test]
 fn bore_covers_filter_pre_steps_when_opened_lane_has_smaller_radius() {
     let p = test_params(Side::Inside, 14.0);

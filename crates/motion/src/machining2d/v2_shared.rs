@@ -12,7 +12,7 @@ use camcraft_pathkernel::entry::{Area, Entry, EntryChoice, EntryKind, Exit, Heig
 use camcraft_pathkernel::finish::{Finish, FinishLap};
 use camcraft_pathkernel::load::StockRead;
 use camcraft_pathkernel::plan::{FinishRun, FinishStep, Step};
-use camcraft_pathkernel::recipe_spiral::LapArcs;
+use camcraft_pathkernel::recipe_spiral::LapParts;
 use camcraft_pathkernel::{Loop, PlanePoint, Refusal};
 
 use super::face::GenError;
@@ -52,13 +52,13 @@ pub(super) fn exit_at(lead: &str, heights: Heights) -> Result<Exit, GenError> {
     named::<_, Refusal>(lead, Exit::new(None, heights.retract(), heights.top()))
 }
 
-fn finish_step(lead: &str, lap: &FinishLap, arcs: &LapArcs) -> Result<FinishStep, GenError> {
+fn finish_step(lead: &str, lap: &FinishLap, arcs: &LapParts) -> Result<FinishStep, GenError> {
     let out = lap.lead_out().iter().map(|(q, z)| named(lead, PlanePoint::new(*q, *z))).collect::<Result<Vec<_>, _>>()?;
     named(
         lead,
         FinishStep::new(
             named(lead, FinishRun::new(flat(lead, lap.lead_in())?, arcs.lead_in.clone()))?,
-            named(lead, FinishRun::new(flat(lead, lap.lap())?, arcs.lap.clone()))?,
+            named(lead, FinishRun::with_parts(flat(lead, lap.lap())?, arcs.lap.clone()))?,
             named(lead, FinishRun::new(out, arcs.lead_out.clone()))?,
         ),
     )
@@ -71,7 +71,7 @@ pub(super) fn finish_steps(
     lead: &str,
     steps: &mut Vec<Step>,
     finish: &Finish,
-    arcs: &[LapArcs],
+    arcs: &[LapParts],
     cleared: &Area,
     heights: Heights,
     choice: &EntryChoice,

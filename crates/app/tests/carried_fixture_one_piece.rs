@@ -4,7 +4,7 @@
 //! column centre (about 0.2 mm on this grid).
 //!
 //! Gate map (#8503): covers app::fixture_carried (carried_fixture_problems,
-//! fixture_depth's one-cell neighbour on open stock).
+//! fixture_judge's one-cell neighbour on open stock).
 //! Provenance: our own fixture over the hat of `carried_fixture_shape`;
 //! no vendor material consulted.
 

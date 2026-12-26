@@ -147,3 +147,38 @@ fn a_record_free_prior_charges_no_receipts() {
     assert!(free.prior_cache_bytes() < recorded.prior_cache_bytes(),
         "the receipts still charge the prior cache");
 }
+
+#[test]
+fn a_record_free_cut_grid_is_never_read_as_uncut() {
+    use super::super::carry::Body;
+    use crate::geometry::cube;
+
+    let mut uncut = Dexel::block(0.0, 0.0, 4.0, 4.0, 1.0, 0.1).expect("block");
+    assert!(uncut.history.as_ref().is_some_and(|h| h.is_uncut()), "a fresh block is uncut");
+
+    let mut cut_free = uncut.clone();
+    cut_free.drop_cut_records();
+    let moves = [pass(1.0)];
+    simulate(&mut cut_free, &op(&moves)).expect("cut record-free block");
+    let h = cut_free.history.as_ref().expect("record-free history stays until invalidated");
+    assert!(h.cuts.is_empty() && !h.active && h.clips.is_empty());
+    assert!(!h.is_uncut(), "a record-free cut grid must never answer is_uncut");
+
+    let mut shifted_origin = cut_free.clone();
+    shifted_origin.translate_origin(1.0, 2.0, 3.0);
+    assert!(shifted_origin.history.is_none(), "translate_origin drops a record-free history");
+
+    let mut shifted_z = cut_free.clone();
+    shifted_z.translate_finite(1.0);
+    assert!(shifted_z.history.is_none(), "translate_finite drops a record-free history");
+
+    uncut.translate_origin(1.0, 2.0, 3.0);
+    assert!(uncut.history.is_some(), "translate_origin keeps an uncut recorded history");
+
+    // Body::on_mesh intersects with an uncut prior's bounds, never a record-free one.
+    let mesh = cube(Point3::new(-2.0, -2.0, 0.0), Point3::new(6.0, 6.0, 2.0));
+    let body = Body::on_mesh(cut_free, &mesh.facets);
+    let bh = body.dex.history.as_ref().expect("mesh history");
+    assert_eq!(bh.lo.x, -2.0, "Body::on_mesh did not intersect with a record-free prior");
+    assert_eq!(bh.hi.x, 6.0, "Body::on_mesh did not intersect with a record-free prior");
+}

@@ -217,3 +217,42 @@ fn a_suppressed_operation_leaves_the_tools_table_and_the_readout_in_agreement() 
     harness.run_steps(2);
     assert!(has_tool(&harness), "after unsuppress: the tool returns to the tools table");
 }
+
+/// A tool on a table station of a part-in-spindle setup is used, also without
+/// an operation: it is not among the tools that none uses, and Remove of its
+/// row says what holds it.
+#[test]
+fn a_tool_of_a_table_station_is_not_an_unused_one() {
+    use camcraft_app::commands::{LoadMachine, SetPartInSpindle, SetTableStation};
+    use camcraft_app::part_in_spindle::{ApproachSide, Holding, SpindleDir, TableStation};
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
+    open_tools(&mut h);
+    let s = &mut h.state_mut().state;
+    for (name, tool) in camcraft_app::tools::catalog().into_iter().filter(|(n, _)| [TOOL, "EM-0800-4FL"].contains(n)) {
+        s.run(CommandKind::AddTool { name: name.to_owned(), tool });
+    }
+    let mill = camcraft_app::machine::Machine { model: "Mill".into(), kind: Some("mill".into()), spindle_max: Some(10000.0), ..Default::default() };
+    let load = LoadMachine::new(&s.world, "mill.mch".into(), Some(mill)).expect("a mill");
+    s.history.execute(&s.world, load);
+    let mode = SetPartInSpindle::new(&s.world, "Setup1", Some(Holding { h_register: 255, stick_out: 40.0, collet_od: 30.0 })).expect("mode on");
+    s.history.execute(&s.world, mode);
+    let station = TableStation { tool: "EM-0800-4FL".into(), work_offset: 2, side: ApproachSide::PlusX, spindle: SpindleDir::M3 };
+    let put = SetTableStation::put(&s.world, "Setup1", station).expect("on the table");
+    s.history.execute(&s.world, put);
+    s.doc_version += 1;
+    assert_eq!(camcraft_app::tool_unused::unused(&s.world), [TOOL]);
+    assert_eq!(page::table_rows(s, Some("Setup1")), [(TOOL.to_owned(), 0)], "the tools that no operation uses");
+}
+
+/// Two documents with a tool of one name at one version: each has its own
+/// count of the operations that use it.
+#[test]
+fn the_users_of_a_tool_are_those_of_its_document() {
+    use crate::egui_app::tool_library_dialog::help::users;
+    let (used, mut free) = (shell_harness(), Harness::builder().build_ui_state(frame, ShellUi::blank()));
+    let tool = camcraft_app::tools::catalog().into_iter().find(|(n, _)| *n == TOOL).expect("shipped").1;
+    let (a, b) = (&used.state().state, &mut free.state_mut().state);
+    b.run(CommandKind::AddTool { name: TOOL.into(), tool });
+    b.doc_version = a.doc_version;
+    assert_eq!((users(a, TOOL).all, users(b, TOOL).all, users(a, TOOL).all), (1, 0, 1));
+}
