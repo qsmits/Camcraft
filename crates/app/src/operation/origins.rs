@@ -2,14 +2,13 @@
 //! by its tool. The operation remembers it (`Operation::origins`), and the
 //! number itself is never asked: 1200 mm/min can be both.
 //!
-//! The law: a typed number stays; one that
-//! nobody typed follows the tool, the material and the machine; a speed and
-//! its feed come from one row of the tool.
+//! The law: a typed number stays; one that nobody typed follows the tool, the
+//! material and the machine (`operation::numbers`, the one function). A number
+//! without a mark, of a project of before, counts as typed.
 //!
-//! A project of before has no such memory. There a number that is exactly
-//! what the earlier tool and material gave follows; each other one stays. One
-//! that could be the start value of an operation without a tool stays too,
-//! and the command says so.
+//! A change can lower a typed speed or feed. Then the operation also remembers
+//! what the user typed, and for which speed and tool ([`Stated`]): the next
+//! change counts from that, not from the lowered number.
 //!
 //! Provenance: our own law over our own seeds.
 
@@ -20,9 +19,8 @@ use serde::{Deserialize, Serialize};
 
 use super::OpParams;
 use super::tool_seed;
-use super::feed_hold::FeedHold;
 use crate::machining2d::Lead;
-use crate::tools::{Tool, WorkMaterial};
+use crate::tools::Tool;
 
 /// A number that a tool gives to an operation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,9 +45,16 @@ const NUMBERS: [(Number, &str); 7] = [
     (Number::Peck, "peck"),
 ];
 
+impl Number {
+    /// Its name in the project file.
+    pub(crate) fn name(self) -> &'static str {
+        NUMBERS.iter().find(|(n, _)| *n == self).map_or("", |(_, name)| name)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Origin {
-    /// A project of before: not remembered.
+    /// A project of before: not remembered. It counts as typed.
     #[default]
     Unknown,
     Typed,
@@ -57,35 +62,65 @@ pub enum Origin {
     Given,
 }
 
-/// The origin of each number of one operation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(from = "BTreeMap<String, Vec<String>>", into = "BTreeMap<String, Vec<String>>")]
-pub struct NumberOrigins([Origin; NUMBERS.len()]);
+/// A speed or a feed as the user typed it, and what it was typed for. Kept
+/// when a change of the tool, the material or the machine moved the number.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Stated {
+    /// rpm, or mm/min.
+    pub value: f64,
+    /// The speed that ran when it was typed.
+    pub rpm: f64,
+    /// The tool that it was typed for: its name, its diameter and its flutes
+    /// (0: not stated).
+    pub tool: String,
+    pub diameter: f64,
+    pub flutes: u32,
+    /// The number that the last change left. Another number stands there: the
+    /// user typed since, and this record says nothing.
+    pub stands: f64,
+}
 
-/// In the file: the names under the word, `{"tool": ["feed"], "typed": ["stepdown"]}`.
-impl From<NumberOrigins> for BTreeMap<String, Vec<String>> {
-    fn from(o: NumberOrigins) -> Self {
-        let mut out = Self::new();
-        for (n, name) in NUMBERS {
-            let word = match o.of(n) {
-                Origin::Unknown => continue,
-                Origin::Typed => "typed",
-                Origin::Given => "tool",
-            };
-            out.entry(word.to_owned()).or_default().push(name.to_owned());
-        }
-        out
+impl Stated {
+    fn usable(&self) -> bool {
+        [self.value, self.rpm, self.diameter, self.stands].iter().all(|v| v.is_finite() && *v > 0.0)
     }
 }
 
-/// A name or a word that this build does not know is not remembered. A name
-/// under both words is typed: it stays.
-impl From<BTreeMap<String, Vec<String>>> for NumberOrigins {
-    fn from(map: BTreeMap<String, Vec<String>>) -> Self {
-        let mut out = Self::default();
-        for (word, origin) in [("tool", Origin::Given), ("typed", Origin::Typed)] {
+/// The origin of each number of one operation, and what was typed.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "InFile", into = "InFile")]
+pub struct NumberOrigins {
+    marks: [Origin; NUMBERS.len()],
+    stated: BTreeMap<String, Stated>,
+}
+
+/// In the file: the names under the word, `{"tool": ["feed"], "typed": ["stepdown"]}`,
+/// and under `stated` what was typed where a change moved it.
+#[derive(Default, Serialize, Deserialize)]
+struct InFile {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tool: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    typed: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    stated: BTreeMap<String, Stated>,
+}
+
+impl From<NumberOrigins> for InFile {
+    fn from(o: NumberOrigins) -> Self {
+        let names = |origin| NUMBERS.iter().filter(|(n, _)| o.of(*n) == origin).map(|(_, name)| (*name).to_owned()).collect();
+        Self { tool: names(Origin::Given), typed: names(Origin::Typed), stated: o.stated }
+    }
+}
+
+/// A name that this build does not know is not remembered. A name under both
+/// words is typed: it stays.
+impl From<InFile> for NumberOrigins {
+    fn from(file: InFile) -> Self {
+        let mut out = Self { stated: file.stated, ..Self::default() };
+        for (names, origin) in [(&file.tool, Origin::Given), (&file.typed, Origin::Typed)] {
             for (n, name) in NUMBERS {
-                if map.get(word).is_some_and(|names| names.iter().any(|x| x == name)) {
+                if names.iter().any(|x| x == name) {
                     out.set(n, origin);
                 }
             }
@@ -97,11 +132,11 @@ impl From<BTreeMap<String, Vec<String>>> for NumberOrigins {
 impl NumberOrigins {
     #[must_use]
     pub fn of(&self, n: Number) -> Origin {
-        self.0.get(n as usize).copied().unwrap_or_default()
+        self.marks.get(n as usize).copied().unwrap_or_default()
     }
 
     pub(crate) fn set(&mut self, n: Number, origin: Origin) {
-        if let Some(o) = self.0.get_mut(n as usize) {
+        if let Some(o) = self.marks.get_mut(n as usize) {
             *o = origin;
         }
     }
@@ -111,19 +146,39 @@ impl NumberOrigins {
         *self == Self::default()
     }
 
-    /// The origins of a new operation: a number that its tool or its kind
-    /// starts with is given, each other one was stated.
-    #[must_use]
-    pub fn of_new(world: &World, params: &OpParams, tool: Option<&Tool>, setup: Option<&str>) -> Self {
-        let (material, document) = (crate::stock_material::in_force(world, setup), crate::cutting::material_of(world));
-        let mut from = vec![super::seed_params(params.kind().ordinal())];
-        if let Some(t) = tool {
-            from.push(given(params, t, material, document, FeedHold::of(world, setup)));
-            from.extend(super::tool_seeded(params, t, material));
+    /// What the user typed for the number `what` that now is `now`.
+    pub(crate) fn stated(&self, what: &str, now: f64) -> Option<&Stated> {
+        self.stated.get(what).filter(|s| s.usable() && close(s.stands, now))
+    }
+
+    pub(crate) fn remember(&mut self, what: &str, typed: Stated) {
+        self.stated.insert(what.to_owned(), typed);
+    }
+
+    pub(crate) fn drop_record(&mut self, what: &str) {
+        self.stated.remove(what);
+    }
+
+    /// The numbers as they stand are the typed ones now.
+    pub(crate) fn forget(&mut self) {
+        self.stated.clear();
+    }
+
+    /// The tool `old` has the name `new` now.
+    pub(crate) fn renamed(&mut self, old: &str, new: &str) {
+        for s in self.stated.values_mut().filter(|s| s.tool == old) {
+            new.clone_into(&mut s.tool);
         }
+    }
+
+    /// The origins of a new operation at its own speed `rpm`: a number that its
+    /// tool gives there is given, each other one was stated.
+    #[must_use]
+    pub fn of_new(world: &World, params: &OpParams, tool: Option<(&str, &Tool)>, setup: Option<&str>, rpm: Option<f64>) -> Self {
+        let its = tool.map(|(name, t)| super::numbers::own(params, rpm, &super::numbers::Cut::of(world, setup, name, t)));
         let mut out = Self::default();
         for n in read(params).numbers() {
-            let seeded = from.iter().any(|p| same(read(p).of(n), read(params).of(n)));
+            let seeded = its.as_ref().is_some_and(|p| same(read(p).of(n), read(params).of(n)));
             out.set(n, if seeded { Origin::Given } else { Origin::Typed });
         }
         out
@@ -141,6 +196,7 @@ impl NumberOrigins {
         let (a, b) = (read(before), read(after));
         for n in b.numbers().filter(|n| !same(a.of(*n), b.of(*n))) {
             self.set(n, origin);
+            self.stated.remove(n.name());
         }
         self
     }
@@ -150,7 +206,7 @@ impl NumberOrigins {
     #[must_use]
     pub(crate) fn retyped(self, before: &OpParams, after: &OpParams) -> Self {
         let (a, b) = (read(before), read(after));
-        let mut out = Self::default();
+        let mut out = Self { stated: self.stated.clone(), ..Self::default() };
         for n in b.numbers() {
             out.set(n, if same(a.of(n), b.of(n)) { self.of(n) } else { Origin::Given });
         }
@@ -159,18 +215,19 @@ impl NumberOrigins {
 
     /// The numbers that a params patch names were stated, also with the value
     /// that they had.
-    pub(crate) fn name(&mut self, patch: &serde_json::Value) {
-        for (n, name) in NUMBERS {
-            if patch.get(name).is_some_and(|v| !v.is_null()) {
-                self.set(n, Origin::Typed);
-            }
+    pub(crate) fn name(&mut self, patch: &serde_json::Value) -> Vec<Number> {
+        let named: Vec<Number> = NUMBERS.iter().filter(|(_, name)| patch.get(name).is_some_and(|v| !v.is_null())).map(|(n, _)| *n).collect();
+        for n in &named {
+            self.set(*n, Origin::Typed);
+            self.stated.remove(n.name());
         }
+        named
     }
 }
 
 /// One number as it stands; a lead with its shape.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Value {
+pub(crate) enum Value {
     Plain(Option<f64>),
     Shape(Lead),
 }
@@ -181,19 +238,19 @@ enum Slot<'a> {
     Shape(&'a mut Lead),
 }
 
-struct Values([Option<Value>; NUMBERS.len()]);
+pub(crate) struct Values([Option<Value>; NUMBERS.len()]);
 
 impl Values {
-    fn of(&self, n: Number) -> Option<Value> {
+    pub(crate) fn of(&self, n: Number) -> Option<Value> {
         self.0.get(n as usize).copied().flatten()
     }
 
-    fn numbers(&self) -> impl Iterator<Item = Number> + '_ {
+    pub(crate) fn numbers(&self) -> impl Iterator<Item = Number> + '_ {
         NUMBERS.iter().map(|(n, _)| *n).filter(|n| self.of(*n).is_some())
     }
 }
 
-fn close(a: f64, b: f64) -> bool {
+pub(crate) fn close(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-6
 }
 
@@ -225,7 +282,7 @@ fn slots(p: &mut OpParams) -> [Option<Slot<'_>>; NUMBERS.len()] {
     }
 }
 
-fn read(p: &OpParams) -> Values {
+pub(crate) fn read(p: &OpParams) -> Values {
     let mut p = p.clone();
     Values(slots(&mut p).map(|s| {
         s.map(|s| match s {
@@ -251,9 +308,9 @@ pub(crate) fn put(p: &mut OpParams, n: Number, from: &OpParams) {
     write(p, n, read(from).of(n));
 }
 
-/// Take the number `n` out of `p`: what then stands there, a tool gave.
-pub(crate) fn zero(p: &mut OpParams, n: Number) {
-    write(p, n, Some(Value::Plain(Some(0.0))));
+/// Set the plain number `n` of `p`, where the kind has it.
+pub(crate) fn set(p: &mut OpParams, n: Number, v: f64) {
+    write(p, n, Some(Value::Plain(Some(v))));
 }
 
 /// The number `n` of `p`, where the kind has one that is set.
@@ -263,119 +320,4 @@ pub(crate) fn number(p: &OpParams, n: Number) -> Option<f64> {
         Value::Plain(v) => v,
         Value::Shape(_) => None,
     }
-}
-
-/// `params` with every number that `tool` gives for `material` (`document` is
-/// the document's material, which the tool's running feed follows, #2724).
-/// The one chain of a new operation, held to the machine (`hold`); a Face in one level and a lead that is
-/// no arc stay so.
-#[must_use]
-pub(crate) fn given(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>, document: Option<WorkMaterial>, hold: FeedHold) -> OpParams {
-    let tool = &*hold.tool(tool);
-    let mut q = params.clone();
-    tool_seed::seed_from_tool(&mut q, tool, material);
-    crate::cutting_rows::seed_into(&mut q, tool, material);
-    super::feed_rating::seed_into(&mut q, tool, material, document);
-    if matches!(params, OpParams::Face { stepdown: None, .. }) {
-        put(&mut q, Number::Stepdown, params);
-    }
-    if !matches!(read(params).of(Number::Lead), Some(Value::Shape(Lead::Arc { .. }))) {
-        put(&mut q, Number::Lead, params);
-    }
-    hold.axes(&mut q);
-    q
-}
-
-/// An operation's numbers after another tool or another material.
-pub(crate) struct Followed {
-    pub params: OpParams,
-    pub origins: NumberOrigins,
-    /// Not remembered, and maybe a start value: kept, with the tool's number.
-    pub unclear: Vec<(Number, f64, f64)>,
-}
-
-/// A typed speed under the feeds of a tool's row: the row's feed per tooth at
-/// that speed. Each factor is the typed speed over the row's.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct TypedSpeed {
-    pub before: f64,
-    pub now: f64,
-}
-
-pub(super) fn scale_feeds(p: &mut OpParams, k: f64) {
-    for n in [Number::Feed, Number::Plunge] {
-        if let Some(v) = number(p, n) {
-            write(p, n, Some(Value::Plain(Some((v * k).round().max(1.0)))));
-        }
-    }
-}
-
-/// The numbers that nobody typed become those of `tool` for `material`; the
-/// typed ones stay. `old` is the tool and the material that they were made for.
-/// With a typed `speed` the feeds are the row's per tooth, not per minute.
-pub(crate) fn follow(
-    params: &OpParams,
-    mut origins: NumberOrigins,
-    old: Option<(&Tool, Option<WorkMaterial>)>,
-    (tool, material): (&Tool, Option<WorkMaterial>),
-    document: Option<WorkMaterial>,
-    speed: Option<TypedSpeed>,
-    hold: FeedHold,
-) -> Followed {
-    // Under a typed speed the machine holds the feed of that speed, below.
-    let first = if speed.is_some() { FeedHold::default() } else { hold };
-    let mut to = given(params, tool, material, document, first);
-    let mut before = Vec::new();
-    if let Some((t, m)) = old {
-        before.extend([given(params, t, m, document, first), given(params, t, m, m, first)]);
-        before.extend(super::tool_seeded(params, t, m));
-    }
-    // What the tool gave: where it gives the same now, nothing follows.
-    let mut gave = before.first().cloned();
-    if let Some(s) = speed {
-        scale_feeds(&mut to, s.now);
-        hold.axes(&mut to);
-        if let Some(p) = &mut gave {
-            scale_feeds(p, s.before);
-            hold.axes(p);
-        }
-        // The feeds of an earlier change under this speed are the tool's too.
-        before.extend(gave.clone());
-    }
-    let start = super::seed_params(params.kind().ordinal());
-    let mut next = params.clone();
-    let mut unclear = Vec::new();
-    for n in read(params).numbers() {
-        let now = read(params).of(n);
-        if gave.as_ref().is_some_and(|p| same(read(p).of(n), read(&to).of(n))) {
-            continue;
-        }
-        if origins.of(n) == Origin::Unknown && before.iter().any(|p| same(read(p).of(n), now)) {
-            origins.set(n, Origin::Given);
-        }
-        match origins.of(n) {
-            Origin::Given => put(&mut next, n, &to),
-            Origin::Unknown if same(read(&start).of(n), now) => {
-                if let (Some(now), Some(new)) = (number(params, n), number(&to, n))
-                    && !close(now, new)
-                {
-                    unclear.push((n, now, new));
-                }
-            }
-            _ => {}
-        }
-    }
-    Followed { params: next, origins, unclear }
-}
-
-/// "F1200 kept, the file does not say if it was typed (the tool: F2400)".
-#[must_use]
-pub(crate) fn unclear_line(unclear: &[(Number, f64, f64)], u: crate::units::Unit) -> Option<String> {
-    let word = |n: Number, v: f64| match n {
-        Number::Feed => format!("F{}", crate::units::feed(v, u)),
-        Number::Plunge => format!("plunge F{}", crate::units::feed(v, u)),
-        _ => format!("{} {} {}", NUMBERS.iter().find(|(m, _)| *m == n).map_or("", |(_, name)| name).replace('_', " "), crate::units::len(v, u, 3), u.suffix()),
-    };
-    let list = |pick: fn(&(Number, f64, f64)) -> f64| unclear.iter().map(|x| word(x.0, pick(x))).collect::<Vec<_>>().join(", ");
-    (!unclear.is_empty()).then(|| format!("{} kept, the file does not say if it was typed (the tool: {})", list(|x| x.1), list(|x| x.2)))
 }

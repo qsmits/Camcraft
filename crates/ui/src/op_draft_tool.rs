@@ -53,9 +53,9 @@ fn main_feed(p: &OpParams) -> Option<f64> {
 /// the user's edits since, or since the last tool change on the page.
 pub(super) fn origins_of(draft: &OpUi, op: &Operation) -> NumberOrigins {
     match (draft.followed.as_deref(), draft.base.as_deref()) {
-        (Some((given, origins)), _) => origins.edited(given, &draft.params),
-        (None, Some(base)) => op.origins.edited(&base.params, &draft.params),
-        (None, None) => op.origins,
+        (Some((given, origins)), _) => origins.clone().edited(given, &draft.params),
+        (None, Some(base)) => op.origins.clone().edited(&base.params, &draft.params),
+        (None, None) => op.origins.clone(),
     }
 }
 
@@ -101,6 +101,34 @@ impl State {
         self.op_ui.spindle_rpm = changed.spindle_rpm;
         self.op_ui.followed = Some(Box::new((self.op_ui.params.clone(), changed.origins)));
         self.op_ui.kept = changed.kept.map(|words| Kept { words, tool: tool.to_owned(), spindle_rpm: changed.spindle_rpm, feed: main_feed(&self.op_ui.params) });
+    }
+
+    /// The speed typed on the page, or cleared: the feeds of the draft that
+    /// nobody typed follow it, as they will in the document.
+    pub(crate) fn put_speed_in_draft(&mut self, rpm: Option<f64>) {
+        let Some(op) = op_of(self, &self.op_ui.name) else {
+            self.op_ui.spindle_rpm = rpm;
+            return;
+        };
+        let draft = self.drafted_operation(&self.op_ui.name, op);
+        self.take_followed(camcraft_app::tool_change::on_typed_speed(&self.world, &draft, rpm));
+    }
+
+    /// The document changed under a draft whose numbers follow: they follow the
+    /// document as it is now.
+    pub(super) fn follow_in_draft(&mut self) {
+        if self.op_ui.followed.is_some()
+            && let Some(op) = op_of(self, &self.op_ui.name)
+        {
+            let draft = self.drafted_operation(&self.op_ui.name, op);
+            self.take_followed(camcraft_app::tool_change::as_it_is_now(&self.world, &draft));
+        }
+    }
+
+    fn take_followed(&mut self, next: Operation) {
+        self.op_ui.spindle_rpm = next.spindle_rpm;
+        self.op_ui.params = next.params;
+        self.op_ui.followed = Some(Box::new((self.op_ui.params.clone(), next.origins)));
     }
 
     /// The words of a change of material, for the pages of its operations.

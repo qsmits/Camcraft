@@ -7,11 +7,11 @@
 //!   tool's: the machine check of the post still names one that is too high.
 //! - A cutting feed is held to X and Y, or to the slowest of X, Y and Z where
 //!   the cut can drive Z (#6981, #8535); a plunge feed is held to Z.
-//! - A hole cycle and a thread are not held to the axes: their feed belongs to
-//!   the speed.
+//! - A hole cycle feeds down, so both of its feeds are held to Z.
 //!
 //! A limit that the machine does not state holds nothing. A typed number is
-//! not touched. [`words`] says what was held, for the operation page, and
+//! held at a change of the tool, the material or the machine, not when it is
+//! typed: the post names that one. [`words`] says what was held, for the operation page, and
 //! [`above_tool`] says a feed per tooth over the one that the tool states.
 //!
 //! Provenance: our own law; F = fz z n of any machining handbook.
@@ -21,6 +21,7 @@ use std::borrow::Cow;
 use flecs_ecs::prelude::World;
 
 use super::OpParams;
+use super::numbers::{self, Cut};
 use super::origins::{self, Number, Origin};
 use crate::cutting_limits::{follows_slopes, is_tilted, judged_machine};
 use crate::schema::Operation;
@@ -29,7 +30,9 @@ use crate::units::{self, Unit};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FeedHold {
-    spindle: Option<f64>,
+    /// The largest and the smallest speed of the spindle.
+    pub(super) spindle: Option<f64>,
+    pub(super) slowest: Option<f64>,
     plane: Option<f64>,
     driven: Option<f64>,
     down: Option<f64>,
@@ -41,16 +44,11 @@ impl FeedHold {
         let whole = |v: Option<f64>| v.filter(|v| v.is_finite() && *v >= 1.0).map(f64::floor);
         judged_machine(world, setup).0.map_or_else(Self::default, |m| Self {
             spindle: whole(m.spindle_max),
+            slowest: m.spindle_min.filter(|v| v.is_finite() && *v > 0.0).map(f64::ceil),
             plane: whole(m.feed_ceiling([1.0, 1.0, 0.0])),
             driven: whole(m.feed_ceiling([1.0, 1.0, 1.0])),
             down: whole(m.feed_ceiling([0.0, 0.0, 1.0])),
         })
-    }
-
-    /// The same for an operation that states its own speed: its feeds are made
-    /// for that speed.
-    pub(crate) fn at_a_stated_speed(self) -> Self {
-        Self { spindle: None, ..self }
     }
 
     fn speed_only(self) -> Self {
@@ -78,22 +76,25 @@ impl FeedHold {
         Cow::Owned(held)
     }
 
+    /// The largest feed of `p` across and down.
+    pub(super) fn tops(self, p: &OpParams) -> (Option<f64>, Option<f64>) {
+        let across = match p {
+            OpParams::Drill { .. } if !is_tilted(p) => self.down,
+            _ if is_tilted(p) || follows_slopes(p) => self.driven,
+            _ => self.plane,
+        };
+        (across, if is_tilted(p) { self.driven } else { self.down })
+    }
+
     /// Hold the cutting and the plunge feed to the axes that they drive.
     pub(crate) fn axes(self, p: &mut OpParams) {
-        if matches!(p, OpParams::Drill { .. } | OpParams::Thread { .. }) {
-            return;
-        }
-        let top = if is_tilted(p) || follows_slopes(p) { self.driven } else { self.plane };
-        let put = |f: &mut f64, top: Option<f64>| {
-            if let Some(top) = top.filter(|t| *f > *t) {
-                *f = top;
+        let (across, down) = self.tops(p);
+        for (n, top) in [(Number::Feed, across), (Number::Plunge, down)] {
+            if let (Some(v), Some(top)) = (origins::number(p, n), top)
+                && v > top
+            {
+                origins::set(p, n, top);
             }
-        };
-        if let Some(f) = crate::cutting::feed_mut(p) {
-            put(f, top);
-        }
-        if let Some(f) = crate::plunge_feed::plunge_mut(p) {
-            put(f, self.down);
         }
     }
 }
@@ -104,33 +105,10 @@ impl FeedHold {
 #[must_use]
 pub fn words(world: &World, op: &Operation, tool: &Tool) -> Option<String> {
     let setup = op.setup.as_deref();
-    let mut hold = FeedHold::of(world, setup);
-    if op.spindle_rpm.is_some() {
-        hold = hold.at_a_stated_speed();
-    }
-    let (material, document) = (crate::stock_material::in_force(world, setup), crate::cutting::material_of(world));
-    // From the start values of the kind: what the tool does not give stays one.
-    let start = super::seed_params(op.params.kind().ordinal());
-    let mut base = op.params.clone();
-    for n in [Number::Feed, Number::Plunge] {
-        origins::put(&mut base, n, &start);
-    }
-    // At a stated speed: the feed per tooth of the tool at that speed.
-    let ratio = op.spindle_rpm.map(|s| s / crate::cutting_rows::rpm_in(world, setup, tool)).filter(|k| k.is_finite() && *k > 0.0);
-    let with = |h: FeedHold| {
-        let mut q = origins::given(&base, tool, material, document, if ratio.is_some() { FeedHold::default() } else { h });
-        if let Some(k) = ratio {
-            origins::scale_feeds(&mut q, k);
-            h.axes(&mut q);
-        }
-        q
-    };
-    let mut none = base.clone();
-    if let Some(f) = crate::cutting::feed_mut(&mut none) {
-        *f = 0.0;
-    }
-    let none = origins::given(&none, tool, material, document, FeedHold::default());
-    let whose = if origins::number(&none, Number::Feed) == Some(0.0) { "start " } else { "tool " };
+    let cut = Cut::of(world, setup, &op.tool, tool);
+    let with = |hold: FeedHold| numbers::own(&op.params, op.spindle_rpm, &Cut { hold, ..cut });
+    let hold = if op.spindle_rpm.is_some() { FeedHold { spindle: None, ..cut.hold } } else { cut.hold };
+    let whose = if cut.states_a_feed(&op.params) { "tool " } else { "start " };
     let (free, slower, held) = (with(FeedHold::default()), with(hold.speed_only()), with(hold));
     let u = units::of(world);
     let unit = match u {
@@ -180,12 +158,11 @@ pub fn above_tool(world: &World, op: &Operation, tool: &Tool) -> Option<String> 
     let drill = matches!(op.params, OpParams::Drill { .. });
     // The feed that the program runs: a drill feeds down.
     let main = |p: &OpParams| crate::cutting_hole::hole_feed(p).or_else(|| crate::cutting::feed_of(p)).and_then(usable);
-    let mut bare = op.params.clone();
-    for n in [Number::Feed, Number::Plunge] {
-        origins::zero(&mut bare, n);
+    let cut = Cut { hold: FeedHold::default(), ..Cut::of(world, setup, &op.tool, tool) };
+    if !cut.states_a_feed(&op.params) {
+        return None;
     }
-    let (material, document) = (crate::stock_material::in_force(world, setup), crate::cutting::material_of(world));
-    let own = main(&origins::given(&bare, tool, material, document, FeedHold::default()))?;
+    let own = main(&numbers::own(&op.params, None, &cut))?;
     let own_rpm = usable(crate::cutting_rows::rpm_in(world, setup, tool))?;
     let (now, rpm) = (main(&op.params)?, usable(posted_rpm_in(world, op, tool))?);
     let (edges, per) = match tool.flutes {

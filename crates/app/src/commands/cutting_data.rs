@@ -25,6 +25,7 @@ use crate::commands::{ChangeTool, Command, CommandError, EditOperationParams};
 use crate::cutting::{self, Suggestion};
 use crate::cutting_rows;
 use crate::model;
+use crate::operation::numbers::Cut;
 use crate::tools::{Tool, TurningData, WorkMaterial};
 use camcraft_tools::cutting_rows::CuttingRow;
 
@@ -69,7 +70,13 @@ impl SetWorkMaterial {
             let material = crate::stock_material::of_setup(world, op.setup.as_deref()).or(next);
             let prev_in_force = crate::stock_material::in_force(world, op.setup.as_deref());
             let running = cutting_rows::seeded_for(&tool, next).unwrap_or_else(|| tool.clone());
-            let (edit, line) = follow_material(world, name, &op, (&tool, prev_in_force), (&running, material), next)?;
+            let (edit, line) = follow_material(
+                world,
+                name,
+                &op,
+                &Cut { material: prev_in_force, document: prev, ..Cut::of(world, op.setup.as_deref(), &op.tool, &tool) },
+                &Cut { material, document: next, ..Cut::of(world, op.setup.as_deref(), &op.tool, &running) },
+            )?;
             ops.extend(edit);
             kept.extend(line);
         }
@@ -79,7 +86,7 @@ impl SetWorkMaterial {
     /// How many tools and operations the material's rows re-seeded.
     #[must_use]
     pub fn seeded(&self) -> (usize, usize) {
-        (self.tools.len(), self.ops.len())
+        (self.tools.len(), self.ops.iter().filter(|o| o.moves_a_number()).count())
     }
 
     /// What it did with the tools and the operations, for the status line.

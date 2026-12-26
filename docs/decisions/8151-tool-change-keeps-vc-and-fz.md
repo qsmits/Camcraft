@@ -1,58 +1,80 @@
-## #8151 - Another tool on an operation keeps the surface speed and the feed per tooth
+## #8151 - One function gives the speed and the feeds of an operation
 
-**What was decided:** (owner, 23 Dec) when an operation gets another tool:
-- a typed spindle speed is a typed surface speed (Vc): it stays, and the
-  rpm is calculated for the new diameter, held to the machine's range;
-- a typed feed keeps its feed per tooth (a Drill: its feed per revolution),
-  also when it was typed in mm/min. The feed is calculated for the new
-  number of flutes and the speed that posts, held to the machine's maximum;
-- on top of that a limit (coordinator, 25 Dec): a typed feed, and each other
-  feed that was typed, can go down by this rule, but it is never raised above
-  the larger of the number that stood there and the new tool's own feed at the
-  speed that stands. A 10 mm mill with a typed F2900 gave a 6 mm one F4750,
-  0.125 mm per tooth where it states 0.047; now F2900 stays;
-- when the new tool cannot take that feed per tooth (the chip table of
-  #8151), its own is taken, never a higher one;
-- the typed stepover of a Face is a share of the cutter and keeps that share;
-  one that nobody typed is the new tool's own;
-- the page and the status line say what stayed: "Vc 120 kept: 6366 rpm".
+**What was decided** (owner, 23 to 26 Dec): each of the speed, the feed and the
+plunge feed is typed, or it follows.
 
-**Taken unattended, inside that rule:**
-- A feed that nobody typed becomes the new tool's own. With a typed speed it
-  is the feed per tooth of the new tool at the speed that stays, as after a
-  change of material (#8143). An earlier form of this change kept the feed per
-  tooth of the old tool there: a 10 mm tool with a typed S4000 gave a 6 mm tool
-  four times its own feed per tooth, and without a stated material no chip
-  table stops that.
-- The other cutting feeds that the operation states (plunge, ramp entry,
-  finish, boundary) go the same way. Retract and "Auto" feeds do not move.
-- A tool that states no flutes: the feed per revolution stays, and the words
-  say "/rev".
-- A tapping cycle (its feed is pitch x speed), turning, and a tool without a
-  spindle are not touched by this rule.
-- Typed stepdowns and stepovers: `8143-typed-numbers-are-remembered.md`.
+1. What follows is calculated anew at each change, from the tool as it is, the
+   material of the setup, the speed that stands and the limits of the machine.
+   It is never a stored number that is compared with an old one.
+2. Under a typed speed a feed that nobody typed is the feed per tooth of the
+   tool at that speed, also at the moment that the speed is typed.
+3. A typed speed keeps its surface speed, a typed feed its feed per tooth. Both
+   count from what was typed, not from the number that a change left. So a feed
+   does not shrink from change to change, and the first tool gives the typed
+   number again. A typed feed can go down. It goes above the typed number only
+   with another tool, and never above the own feed of the tool that is there.
+4. The limits of the machine hold for every number: across to X and Y, down to
+   Z, a cut that can drive Z to the slowest of the three. That includes a drill.
+5. A Drill and a Thread get at most what their tool states, also where their
+   speed is typed: the post refuses more. A tapping cycle feeds at pitch x speed
+   and is not touched.
+6. Another setup with another material (a move or a paste) is a change of
+   material. An edit of the tool, "Use suggestion" and another machine reach
+   each operation that is made for them: what follows is calculated anew, a typed
+   number stays. The operation then reads out of date, and one undo takes all of
+   it back.
+7. A number without a mark, in a project of before, counts as typed. It moves
+   only when the user changes that operation itself (its tool, its material, its
+   setup), never because of an edit beside it. Nothing runs when a file opens.
 
-**Why:** the same rpm on another diameter is another cut: S3820 of a 10 mm
-end mill is Vc 120, and Vc 72 on 6 mm. The same mm/min with half the flutes
-is twice the chip.
+**Where:** `app/src/operation/numbers.rs`. A new operation, another tool,
+another material, another setup, a paste, a typed speed and the operation page
+ask it. The command history asks it for each operation that a command did not
+touch itself but whose tool, material or machine the command changed
+(`app/src/commands/follow.rs`): thus a new command cannot go round the rule.
 
-**Several tools after each other:** each change takes the number as it stands;
-the operation does not remember the first one. So a typed F2900 that a 6 mm
-tool held back is F1771 on the first 10 mm tool again, not F2900: the feed per
-tooth of the 6 mm tool. It can end lower than it began, never higher (but for the rounding of whole
-numbers). An undo
-gives the typed number back.
+**Taken unattended, inside those rules:**
+- A typed number lands as it is typed, also over a limit, and it stays under an
+  edit of the tool and another machine: the post names it, as before. The next
+  change of the tool or the material holds it.
+- A machine that does not run an operation (a lathe under a pocket) moves no
+  number of it: the post names the operation, and the first machine finds it as
+  it was.
+- When the speed is typed, a typed feed stays as it stands and is typed for that
+  speed from then on.
+- On the tool that it was typed for, the typed number is the most that a feed
+  can be: a faster material does not raise it.
+- With another tool, a typed feed over the chip table of the stated material
+  gives way to the own feed of that tool, with a line. On the tool that it was
+  typed for, the check of the post judges it, as before.
+- The other feeds that an operation states (ramp, entry plunge, finish, boundary)
+  follow the rule of a typed feed. Retract and "Auto" feeds do not move.
+- A tool without a stated number of flutes: the feed per revolution stays.
+- The typed stepover of a Face is a share of the cutter and keeps that share.
+  Other typed steps: `8143-typed-numbers-are-remembered.md`.
 
-**Dropped:** storing Vc and feed per tooth in the operation. It would change
-the file format; the operation keeps its rpm and mm/min, so saved projects
-load and post as they did. The cost is whole-number rounding: a change to
-another tool and back can end a few rpm beside the first number.
+**In the file:** beside the marks of #8143 an operation has, for each typed
+number that a change moved, what was typed and for which speed and tool
+(`origins.stated`). An older build ignores it, and no program depends on it: no
+version bump.
 
-**Cost to change later:** one function (`app/src/tool_change.rs`), with its
-table in `app/tests/tool_change.rs`.
+**Why:** the same rpm on another diameter is another cut, and the same mm/min
+with half the flutes is twice the chip. A feed that is left from another tool
+breaks the new one, and without a stated material no check stops that.
 
-**A typed feed over the feed per tooth of the new tool:** the number stays, and
-the page says it beside the cutting data: "0.076 mm/tooth, EM-0600-4FL states
-0.047". It is a note: it changes no number and stops nothing. It reads the
-tool's own feed and speed, so it also speaks where no material is stated and
-the chip table cannot. A tool without a feed or a speed gives no note.
+**The catalog:** thirteen shipped milling cutters stated more than the top of
+our own chip table for aluminium, four of them more than the post accepts there.
+They state the top of the table now (`assets/tools/SOURCES.md`). Thus a new
+operation with a shipped tool is not refused for its feed in any material.
+
+**Dropped:** to store the surface speed and the feed per tooth in place of rpm
+and mm/min. It would change the file format, and saved projects would post other
+numbers.
+
+**Cost to change later:** one function, with its tables in
+`app/tests/tool_change.rs` and `app/tests/number_doors.rs`.
+
+**A typed feed over the feed per tooth of the tool:** the number stays, and the
+page says it beside the cutting data: "0.076 mm/tooth, EM-0600-4FL states 0.047".
+It is a note: it changes no number and stops nothing, and it also speaks where no
+material is stated. A tool without a feed or a speed gives no note.

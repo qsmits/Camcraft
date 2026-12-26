@@ -6,75 +6,87 @@ use flecs_ecs::prelude::World;
 
 use super::EditOperationParams;
 use crate::commands::CommandError;
-use crate::operation::OpParams;
-use crate::operation::origins::{self, Number, Origin, TypedSpeed};
+use crate::model;
+use crate::operation::numbers::{self, Changed, Cut};
+use crate::operation::origins::Origin;
 use crate::schema::Operation;
-use crate::tools::{Tool, WorkMaterial};
-use crate::units::{self, Unit};
-use crate::{chip_pair, cutting_rows, posting};
+use crate::tool_change;
+use crate::tools::Tool;
 
 /// An operation's name, and the words on what it kept.
 pub(in crate::commands) type Kept = (String, String);
 
-/// The material of operation `name` goes from `prev` to `next`: its edit,
-/// where a number moves, and the words on what it kept. A typed speed stays,
-/// and the feeds that nobody typed are the new row's per tooth at that speed.
-/// `running` is the tool as it runs after the change.
-pub(in crate::commands) fn follow_material(
-    world: &World,
-    name: &str,
-    op: &Operation,
-    (tool, prev): (&Tool, Option<WorkMaterial>),
-    (running, next): (&Tool, Option<WorkMaterial>),
-    document: Option<WorkMaterial>,
-) -> Result<(Option<EditOperationParams>, Option<Kept>), CommandError> {
-    let row_rpm = |t: &Tool, m| cutting_rows::row_in(t, m).map(|r| r.rpm).into_iter().chain([t.rpm]).find(|r| r.is_finite() && *r > 0.0);
-    let (was, now) = (row_rpm(tool, prev), row_rpm(running, next));
-    let synced = posting::feed_depends_on_spindle(&op.params, Some(tool.kind));
-    let typed = op.spindle_rpm.filter(|r| r.is_finite() && *r > 0.0 && !synced);
-    let speed = typed.zip(was.zip(now)).map(|(s, (was, now))| TypedSpeed { before: s / was, now: s / now });
-    let f = origins::follow(&op.params, op.origins, Some((tool, prev)), (running, next), document, speed, crate::operation::feed_hold::FeedHold::of(world, op.setup.as_deref()));
+fn with(op: &Operation, changed: Changed) -> Operation {
+    let moved = changed.params != op.params || changed.spindle_rpm != op.spindle_rpm;
+    Operation { params: changed.params, spindle_rpm: changed.spindle_rpm, origins: changed.origins, stamp: if moved { None } else { op.stamp }, ..op.clone() }
+}
+
+/// The material of operation `name` goes from that of `from` to that of `to`:
+/// its edit, where a number moves, and the words on what it kept.
+pub(in crate::commands) fn follow_material(world: &World, name: &str, op: &Operation, from: &Cut<'_>, to: &Cut<'_>) -> Result<(Option<EditOperationParams>, Option<Kept>), CommandError> {
+    let changed = numbers::after_change(op, Some(from), to);
     let u = crate::units::of(world);
-    let after = Operation { params: f.params, origins: f.origins, ..op.clone() };
-    let mut said: Vec<String> = origins::unclear_line(&f.unclear, u).into_iter().collect();
-    if prev != next {
-        said.extend(speed_words(op, &after, running, next, typed, now, u));
+    let mut said: Vec<String> = Vec::new();
+    if from.material != to.material {
+        said.extend(tool_change::material_words(op, &changed, to, u));
+        said.extend(tool_change::unmarked_words(op, &changed, to, u));
     }
     let line = (!said.is_empty()).then(|| (name.to_owned(), said.join(" \u{b7} ")));
-    if after.params == op.params {
+    let after = with(op, changed);
+    if after == *op {
         return Ok((None, line));
     }
-    let mut edit = EditOperationParams::new(world, name, after.params)?;
-    edit.next.origins = after.origins;
+    let mut edit = EditOperationParams::new(world, name, after.params.clone())?;
+    edit.next = after;
     Ok((Some(edit), line))
 }
 
-/// What a typed speed or a typed feed does with the other one of the pair in
-/// the new material: "S1500 kept: 0.050 mm/tooth of Aluminium 6061, F300", and a
-/// chip load over the table.
-fn speed_words(op: &Operation, after: &Operation, tool: &Tool, material: Option<WorkMaterial>, typed: Option<f64>, row: Option<f64>, u: Unit) -> Option<String> {
-    let main = if matches!(op.params, OpParams::Drill { .. }) { Number::Plunge } else { Number::Feed };
-    let feed = origins::number(&after.params, main)?;
-    let rpm = typed.or(row)?;
-    let table = material.map_or("general", WorkMaterial::label);
-    let over = chip_pair::factor_in(material, after, tool, rpm).map(|x| format!("chip load x{x:.2} of the {table} table"));
-    let f = format!("F{}", units::feed(feed, u));
-    if typed.is_some() && origins::number(&op.params, main) != Some(feed) {
-        let (z, per) = match tool.flutes {
-            Some(z) if z > 0 && main == Number::Feed => (f64::from(z), "tooth"),
-            _ => (1.0, "rev"),
-        };
-        let words = format!("S{rpm:.0} kept: {} {}/{per} of {table}, {f}", units::len(feed / (rpm * z), u, 3), u.suffix());
-        return Some(over.into_iter().fold(words, |w, o| format!("{w}, {o}")));
+fn tool_named(world: &World, name: &str) -> Option<Tool> {
+    model::find_by_name(world, name).and_then(|e| model::tool_of(world, &e))
+}
+
+/// `op` moved from the setup `before` to its own: another material or another
+/// machine is a change of what its numbers are made for.
+pub(in crate::commands) fn from_setup(world: &World, op: Operation, before: Option<&str>) -> Operation {
+    let Some(tool) = tool_named(world, &op.tool) else { return op };
+    let from = Cut::of(world, before, &op.tool, &tool);
+    let to = Cut::of(world, op.setup.as_deref(), &op.tool, &tool);
+    if numbers::Inputs::of(&op, &from) == numbers::Inputs::of(&op, &to) {
+        return op;
     }
-    let stated = typed.is_some() || [Number::Feed, Number::Plunge].iter().any(|n| after.origins.of(*n) == Origin::Typed);
-    over.filter(|_| stated).map(|o| format!("{f} kept at S{rpm:.0}: {o}"))
+    // A machine that does not run it moves no number.
+    if !crate::commands::follow::runs(world, &op) {
+        return Operation { origins: numbers::remembered(&op, &from), ..op };
+    }
+    with(&op, numbers::after_change(&op, Some(&from), &to))
+}
+
+/// `op`, a copy, with its numbers for the setup that it lands in. The copy
+/// carries what its typed numbers were made for ([`remember`]).
+pub(super) fn for_its_setup(world: &World, op: Operation) -> Operation {
+    let Some(tool) = tool_named(world, &op.tool) else { return op };
+    let to = Cut::of(world, op.setup.as_deref(), &op.tool, &tool);
+    with(&op, numbers::after_change(&op, None, &to))
+}
+
+/// `op` with a record of what its typed numbers are made for now, for a copy
+/// that can land in another setup.
+#[must_use]
+pub fn remember(world: &World, op: &Operation) -> Operation {
+    let Some(tool) = tool_named(world, &op.tool) else { return op.clone() };
+    let cut = Cut::of(world, op.setup.as_deref(), &op.tool, &tool);
+    Operation { origins: numbers::remembered(op, &cut), ..op.clone() }
 }
 
 impl EditOperationParams {
+    /// Does it change a number, and not only the record of what was typed?
+    pub(in crate::commands) fn moves_a_number(&self) -> bool {
+        self.next.params != self.prev.params || self.next.spindle_rpm != self.prev.spindle_rpm
+    }
+
     /// The numbers that this edit moves are the tool's, not typed.
     pub(in crate::commands) fn by_tool(mut self) -> Self {
-        self.next.origins = self.prev.origins.moved(&self.prev.params, &self.next.params, Origin::Given);
+        self.next.origins = self.prev.origins.clone().moved(&self.prev.params, &self.next.params, Origin::Given);
         self
     }
 }

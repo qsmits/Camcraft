@@ -17,6 +17,7 @@ use flecs_ecs::prelude::World;
 use crate::commands::operation::{follow_material, said};
 use crate::commands::{Command, CommandError, EditOperationParams};
 use crate::model;
+use crate::operation::numbers::Cut;
 use crate::setup;
 use crate::stock_material;
 use crate::tools::WorkMaterial;
@@ -55,7 +56,8 @@ impl SetStockMaterial {
                 continue;
             };
             let prev_in_force = stock_material::in_force(world, op.setup.as_deref());
-            let (edit, line) = follow_material(world, &name, &op, (&tool, prev_in_force), (&tool, material), crate::cutting::material_of(world))?;
+            let cut = Cut::of(world, op.setup.as_deref(), &op.tool, &tool);
+            let (edit, line) = follow_material(world, &name, &op, &Cut { material: prev_in_force, ..cut }, &Cut { material, ..cut })?;
             ops.extend(edit);
             kept.extend(line);
         }
@@ -65,13 +67,13 @@ impl SetStockMaterial {
     /// How many operations the material's rows re-seeded.
     #[must_use]
     pub fn seeded(&self) -> usize {
-        self.ops.len()
+        self.ops.iter().filter(|o| o.moves_a_number()).count()
     }
 
     /// What it did with the operations' numbers, for the status line.
     #[must_use]
     pub fn said(&self) -> String {
-        said(&(if self.ops.is_empty() { String::new() } else { format!("{} operation(s)", self.ops.len()) }), &self.kept)
+        said(&(if self.seeded() == 0 { String::new() } else { format!("{} operation(s)", self.seeded()) }), &self.kept)
     }
 
     /// Each operation that kept a number, and the words on it.

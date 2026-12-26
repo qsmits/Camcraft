@@ -12,7 +12,6 @@ use super::kinds::seed_helix_for_tool;
 use super::slot_pick::seed_slot_for_tool;
 use super::{retype_params, Height, HeightReference, OpParams};
 use super::wire_op::{condition_of, conditions_of};
-use crate::cutting_rows::seed_feed_for_tool;
 use crate::tools::Tool;
 use flecs_ecs::prelude::World;
 
@@ -78,25 +77,9 @@ pub fn seed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     seed_helix_for_tool(params, tool.diameter);
     seed_slot_for_tool(params, tool.diameter);
     seed_finish3d_for_tool(params, tool.kind);
-    // Flow slice 12d: the feeds, steps, lead, helix and peck from the
-    // tool, before the cutting-data rows (a row's step still wins).
-    let hold = super::feed_hold::FeedHold::of(world, crate::setup::active(world).as_deref());
-    let tool = &*hold.tool(tool);
-    let material = crate::stock_material::in_force(world, crate::setup::active(world).as_deref());
-    super::tool_seed::seed_from_tool(params, tool, material);
-    seed_feed_for_tool(world, params, tool);
-    hold.axes(params);
-}
-
-/// The numbers a NEW operation of `params`' kind took from `tool` under
-/// `material`, without the world's seeds (the Face plane, the rows): what
-/// a later material change may still read as seeded, not typed.
-#[must_use]
-pub(crate) fn tool_seeded(params: &OpParams, tool: &Tool, material: Option<crate::tools::WorkMaterial>) -> Option<OpParams> {
-    let kind = super::KindInfo::ALL.iter().position(|k| k.ty == params.kind())?;
-    let mut p = seed_params(kind);
-    super::tool_seed::seed_from_tool(&mut p, tool, material);
-    Some(p)
+    // Flow slice 12d: the feeds, steps, lead, helix and peck from the tool.
+    let setup = crate::setup::active(world);
+    super::numbers::seed(params, &super::numbers::Cut::of(world, setup.as_deref(), "", tool));
 }
 
 /// #535 / #2011 / #6882: the seed condition of a NEW Wire Contour - the

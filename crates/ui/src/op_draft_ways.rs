@@ -53,6 +53,7 @@ impl State {
             return;
         }
         let label = model::operation_label(&self.world, name, &entity);
+        let operation = camcraft_app::commands::remember(&self.world, &operation);
         self.operation_clipboard = Some(OperationClipboard {
             places: camcraft_app::commands::turn_places::Places::copy(&self.world, &operation), label: label.clone(), operation,
             needs_review: meta.needs_review,

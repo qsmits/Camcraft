@@ -203,6 +203,7 @@ impl State {
         if let Some(kept) = kept {
             self.op_ui.take_fields(kept);
             self.op_ui.followed = followed;
+            self.follow_in_draft();
         }
         // A start or exit pick writes into the draft only, so it goes on while
         // the draft does.

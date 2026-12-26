@@ -223,13 +223,13 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
     });
     if clear_clicked {
         ui.data_mut(|d| d.remove::<String>(id));
-        state.op_ui.spindle_rpm = None;
+        state.put_speed_in_draft(None);
         return;
     }
     if let Some(raw) = committed {
         let trimmed = raw.trim();
         if trimmed.is_empty() {
-            state.op_ui.spindle_rpm = None;
+            state.put_speed_in_draft(None);
             return;
         }
         let parsed = solidcraft_ui_kit::parse_number(trimmed);
@@ -244,7 +244,7 @@ pub(super) fn op_row(ui: &mut Ui, state: &mut State, op_name: &str, op: &Operati
             let (r, held) = hold_to_machine(r, spindle_max);
             let same = op.spindle_rpm.is_some_and(|cur| (r - cur).abs() < 1e-6);
             if !same {
-                state.op_ui.spindle_rpm = Some(r);
+                state.put_speed_in_draft(Some(r));
             }
             state.op_page.speed_held = held.clone().map(|note| (r, note));
             if let Some(note) = held {

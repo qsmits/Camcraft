@@ -227,7 +227,7 @@ impl CreateOperation {
             meta: OperationMeta { order: Some(order), ..Default::default() },
             reordered,
             operation: Operation {
-                origins: NumberOrigins::of_new(world, &params, model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)).as_ref(), setup.as_deref()),
+                origins: NumberOrigins::of_new(world, &params, model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)).as_ref().map(|t| (tool, t)), setup.as_deref(), spindle_rpm),
                 tool: tool.to_string(), src, params, stamp: None, setup,
                 area: Default::default(),
                 coolant,
@@ -313,9 +313,8 @@ impl PasteOperation {
         slot_gate(world, context, &operation.src, &operation.params, &operation.tool)?;
         wire_gate(world, context, &operation.tool, &operation.params)?;
         area_gate(world, context, &operation.src, &operation.params)?;
-        operation.stamp = None;
-
         let (reordered, order) = append_position(world, context)?;
+        operation = Operation { stamp: None, ..super::edit_origins::for_its_setup(world, operation) };
         Ok(Self {
             name: name.to_owned(),
             operation,

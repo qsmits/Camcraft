@@ -21,7 +21,7 @@
 //! `SetStockMaterial`, `EditOperationLinks` retargeting a tool, and the
 //! quick-add of a new operation - each one undo step. A number that the
 //! user typed stays, and one that nobody typed follows the row in force
-//! (`operation::origins`), S and F from one row. #2598: a Drill or Thread op takes its
+//! (`operation::numbers`), S and F from one row. #2598: a Drill or Thread op takes its
 //! tool's stated feed at the quick-add and at a retarget, and a feed
 //! above it is refused at the post (`operation::feed_rating`).
 
@@ -212,15 +212,11 @@ pub(crate) fn seed_into(params: &mut OpParams, tool: &Tool, material: Option<Wor
     moved
 }
 
-/// A new operation's milling feed, stepdown and stepover from its
-/// tool's rows for the material in force on the active setup (where a
-/// new operation lands). Called where an op is created from a seed with
-/// a known tool (the ribbon's quick-add, MCP `add_operation`, the
-/// feature recognizer), beside `seed_helix_for_tool`; explicit params,
-/// saved files and retypes keep their own numbers. A Drill or Thread op
-/// takes the tool's stated feed as its own (#2598,
-/// [`crate::operation::feed_rating::seed_into`]); other kinds with no
-/// milling feed or steps (turning, plasma) are left alone.
+/// A milling feed, stepdown and stepover from the tool's rows for the
+/// material in force on the active setup; a Drill or Thread op takes the
+/// tool's stated feed (#2598, [`crate::operation::feed_rating::seed_into`]).
+/// The rows alone: a new operation takes `operation::seed_for_tool`, which
+/// holds the feeds to the machine too.
 pub fn seed_feed_for_tool(world: &World, params: &mut OpParams, tool: &Tool) {
     let material = crate::stock_material::in_force(world, crate::setup::active(world).as_deref());
     seed_into(params, tool, material);

@@ -264,3 +264,29 @@ fn a_kept_draft_of_a_step_that_is_gone_is_dropped() {
     state.keep_deleted_draft(None);
     assert!(state.op_page.deleted.is_empty(), "{:?}", state.op_page.deleted.keys().collect::<Vec<_>>());
 }
+
+/// What the user typed on the page is
+/// remembered with the operation, also over two changes of tool; the numbers
+/// that came with the tools are not taken for typed ones.
+#[test]
+fn the_page_remembers_what_was_typed_and_not_what_the_tools_brought() {
+    use camcraft_app::operation::origins::{Number, Origin};
+    let mut state = two_pockets();
+    // Made as the app makes it: nobody typed a number.
+    crate::actions::add_operation_with(&mut state, camcraft_app::operation::OpType::Pocket.ordinal(), TOOL);
+    state.drain_actions();
+    state.sync_ops_ui();
+    let name = state.op_ui.name.clone();
+    type_stepdown(&mut state, 0.37);
+    state.put_tool_in_draft(OTHER);
+    state.put_tool_in_draft(TOOL);
+    state.put_tool_in_draft(OTHER);
+    assert_eq!(stepdown_of(&state.op_ui.params), 0.37, "the typed depth stays on the page");
+    state.apply_operation_params(&name);
+    state.drain_actions();
+    let op = live(&state, &name);
+    assert_eq!((op.tool.as_str(), stepdown_of(&op.params)), (OTHER, 0.37));
+    assert_eq!(op.origins.of(Number::Stepdown), Origin::Typed);
+    assert_eq!(op.origins.of(Number::Feed), Origin::Given, "nobody typed the feed");
+    assert!(state.op_ui.followed.is_none(), "the page has nothing left to send");
+}

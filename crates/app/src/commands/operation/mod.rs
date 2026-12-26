@@ -38,7 +38,7 @@ pub(in crate::commands) use gates::sketch_gate;
 pub use clear::ClearToolpath;
 pub use create::{CreateOperation, DeleteOperation, PasteOperation};
 pub use do_not_touch::SetOperationDoNotTouch;
-pub(in crate::commands) use edit_origins::{follow_material, said};
+pub(in crate::commands) use edit_origins::{follow_material, from_setup, said}; pub use edit_origins::remember;
 pub use edit::{ChangeOperationKind, EditOperationParams};
 pub use edit_links::EditOperationLinks;
 pub use edit_page::{EditOperationPage, PageEdit};

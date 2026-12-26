@@ -8,6 +8,7 @@ pub mod accessory;
 // #6884: the finite-angle law every degrees/radians entry asks first.
 pub mod angles;
 pub mod batch;
+mod follow;
 mod history_read;
 mod history_undo;
 pub mod builtin_vise; pub mod seat_fixture; // #8305
@@ -180,7 +181,7 @@ pub use locate::{Locate, LocateFixture, LocatePart};
 pub use align_model::AlignModelToZPlane;
 pub use move_model::MoveModel;
 pub use operation::{
-    ApplyCutRecipe, EditOperationPage, PageEdit, ChangeOperationKind, ClearToolpath, CreateOperation, DeleteOperation, EditOperationLinks,
+    remember, ApplyCutRecipe, EditOperationPage, PageEdit, ChangeOperationKind, ClearToolpath, CreateOperation, DeleteOperation, EditOperationLinks,
     EditOperationParams, FinishedRound, GenRead, GenerateOperation, MarkOperationReviewed, PasteOperation,
     record_refusal, RecordGenerationFailure, RegenerateAll, RegenerateBatch, RegenerateRound, RenameOperation, ReorderOperation,
     FinishedProgramRound, ProgramBatch, ProgramRound, RegenerateProgram,
@@ -380,12 +381,8 @@ impl History {
         if self.saved.is_some_and(|depth| depth > self.done.len()) {
             self.saved = None;
         }
-        command.apply(world);
-        self.done.push(HistoryEntry {
-            id: next_history_id(),
-            label: None,
-            command: Box::new(command),
-        });
+        let command = follow::apply(world, command);
+        self.done.push(HistoryEntry { id: next_history_id(), label: None, command });
         self.redo.clear();
         self.bump_revision();
     }
