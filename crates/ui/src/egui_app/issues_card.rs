@@ -22,6 +22,7 @@ pub(crate) mod edm_reasons;
 pub(crate) mod fixture_box_rows;
 pub(crate) mod seat_rows;
 mod block_rows; // #9357
+pub(super) mod wire_start_rows; // #3183
 pub(crate) mod fixture_cover;
 pub(crate) mod gap_rows;
 pub(crate) mod jobs;

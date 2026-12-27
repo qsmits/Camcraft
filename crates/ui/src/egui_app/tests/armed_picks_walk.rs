@@ -24,7 +24,7 @@ fn page_of(pick: Collector) -> (UiTarget, &'static str) {
         Collector::Wcs | Collector::WcsAnchor | Collector::WcsCircle => (UiTarget::Wcs, "Setup1"),
         Collector::Locate => (UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures), "boss"),
         Collector::ModelAlign => (UiTarget::Model("Block".into()), "Block"),
-        Collector::Text => (UiTarget::Stock, "Stock"),
+        Collector::Text | Collector::StartHoles => (UiTarget::Stock, "Stock"),
         Collector::HolePick => (op("Drill1"), "Drill1"),
         Collector::SheetTabs => (op("Plasma1"), "Plasma1"),
         Collector::WireSync => (op("Wire1"), "Wire1"),
@@ -69,6 +69,12 @@ fn add_op(s: &mut State, name: &str, kind: OpType, tool: (&str, camcraft_app::to
     s.doc_version += 1;
 }
 
+fn mount_wire_machine(s: &mut State) {
+    let machine = camcraft_app::machine::parse_mch(include_str!("../../../../app/tests/edm/wire-iso-fixture.mch")).expect("the fixture");
+    s.pending.push_back(CommandKind::EditMachineApply { path: "wire-test.mch".into(), machine: Box::new(machine) });
+    s.drain_actions();
+}
+
 /// The job, on the page of `pick`, with the control of the pick drawn.
 fn stage(pick: Collector) -> H {
     let mut h = job();
@@ -98,9 +104,9 @@ fn stage(pick: Collector) -> H {
             s.doc_version += 1;
             s.pending.push_back(CommandKind::TagFixture { name: "boss".into(), setup: Some("Setup1".into()) });
         }
+        Collector::StartHoles => mount_wire_machine(s),
         Collector::WireSync => {
-            let machine = camcraft_app::machine::parse_mch(include_str!("../../../../app/tests/edm/wire-iso-fixture.mch")).expect("the fixture");
-            s.pending.push_back(CommandKind::EditMachineApply { path: "wire-test.mch".into(), machine: Box::new(machine) });
+            mount_wire_machine(s);
             s.pending.push_back(CommandKind::AddTool { name: "EDM-W025".into(), tool: camcraft_app::wire_tools::wire_tool(0.25) });
             s.drain_actions();
             let kind = camcraft_app::operation::KindInfo::ALL.iter().position(|k| k.label == "Wire Contour").expect("wire kind");
@@ -233,7 +239,7 @@ fn a_pick_does_not_outlive_its_thing() {
         arm(&mut h, pick, &mut found);
         st(&mut h).pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into())));
         h.run_steps(3);
-        if matches!(pick, Collector::WcsAnchor | Collector::WcsCircle | Collector::Wcs) {
+        if matches!(pick, Collector::WcsAnchor | Collector::WcsCircle | Collector::Wcs | Collector::StartHoles) {
             found.want(none_armed(&h), &h, &format!("{pick:?}: the page is of the setup that is active"));
         } else if pick != Collector::Locate && matches!(page_of(pick).0, UiTarget::SetupNode(..)) {
             // Locate ends with its form, which is of the active setup.

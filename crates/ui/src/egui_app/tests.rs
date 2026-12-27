@@ -127,7 +127,7 @@ mod machines_pane;
 mod machines_edit;
 mod machines_new_blank_themes;
 mod machines_axis_chain;
-mod machine_wire_edm;
+mod machine_wire_edm; mod wire_start_pick;
 mod machine_editor_names;
 mod tool_library_names;
 mod unsaved;

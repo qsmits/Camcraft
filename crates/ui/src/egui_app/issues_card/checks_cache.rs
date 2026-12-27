@@ -98,6 +98,8 @@ pub(crate) struct ChecksCache {
     pub(crate) seats: super::seat_rows::SeatRows,
     /// #9357: the paths at the block of a setup with no operation, once per change.
     pub(crate) blocks: super::block_rows::BlockRows,
+    /// #3183: the start holes of the wire setups, read once per change.
+    pub(crate) wire_starts: super::wire_start_rows::WireStarts,
     /// The Classic Cut 2S separation gap (#6384): one slot, replaced when its inputs change.
     pub(crate) separation: super::separation_reason::SeparationReason,
     /// The Threading insert-wider-than-pitch rows (#6383): one entry for each

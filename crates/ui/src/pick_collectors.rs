@@ -21,6 +21,7 @@ pub(crate) enum Collector {
     StartExit,
     HolePick,
     SheetTabs,
+    StartHoles,
     Text,
     WireSync,
     WcsAnchor,
@@ -29,7 +30,7 @@ pub(crate) enum Collector {
     Measure,
 }
 
-pub(crate) const ALL: [Collector; 18] = [
+pub(crate) const ALL: [Collector; 19] = [
     Collector::Axis,
     Collector::Plane,
     Collector::Wcs,
@@ -42,6 +43,7 @@ pub(crate) const ALL: [Collector; 18] = [
     Collector::StartExit,
     Collector::HolePick,
     Collector::SheetTabs,
+    Collector::StartHoles,
     Collector::Text,
     Collector::WireSync,
     Collector::WcsAnchor,
@@ -77,6 +79,7 @@ impl Collector {
             Collector::StartExit => crate::start_exit_pick::collecting(state),
             Collector::HolePick => crate::hole_pick::collecting(state),
             Collector::SheetTabs => crate::sheet_tab_pick::collecting(state),
+            Collector::StartHoles => crate::start_hole_pick::collecting(state),
             Collector::Text => state.text_pick_collecting(),
             Collector::WireSync => state.wire_sync.armed,
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,
@@ -104,6 +107,7 @@ impl Collector {
             Collector::StartExit => state.op_ui.start_exit_pick.is_some(),
             Collector::HolePick => state.op_ui.picks.holes,
             Collector::SheetTabs => state.op_ui.picks.sheet_tabs,
+            Collector::StartHoles => state.stock_ui.hole_pick,
             Collector::Text => state.text_pick_collecting(),
             Collector::WireSync => state.wire_sync.armed,
             Collector::WcsAnchor => state.wcs_ui.pick_anchor,
@@ -136,6 +140,7 @@ impl Collector {
             Collector::StartExit => crate::start_exit_pick::disarm(state),
             Collector::HolePick => crate::hole_pick::disarm(state),
             Collector::SheetTabs => crate::sheet_tab_pick::disarm(state),
+            Collector::StartHoles => crate::start_hole_pick::disarm(state),
             Collector::Text => {
                 if let Some(d) = &mut state.sketch_ui.text {
                     d.picking = false;
@@ -170,6 +175,7 @@ impl Collector {
             Collector::StartExit => "the start or exit point",
             Collector::HolePick => "holes",
             Collector::SheetTabs => "tabs",
+            Collector::StartHoles => "start holes",
             Collector::Text => "the text position",
             Collector::WireSync => "the sync points",
             Collector::WcsAnchor | Collector::WcsCircle => "the work zero",
@@ -199,6 +205,7 @@ impl Collector {
             }
             Collector::HolePick => crate::hole_pick::arm(state),
             Collector::SheetTabs => crate::sheet_tab_pick::arm(state),
+            Collector::StartHoles => crate::start_hole_pick::arm(state),
             Collector::Text => {
                 activate(state, self);
                 state.start_text_profile();
@@ -273,6 +280,9 @@ pub(crate) fn activate(state: &mut State, next: Collector) {
     }
     if next != Collector::SheetTabs {
         crate::sheet_tab_pick::disarm(state);
+    }
+    if next != Collector::StartHoles {
+        crate::start_hole_pick::disarm(state);
     }
     if next != Collector::Text && let Some(draft) = &mut state.sketch_ui.text {
         draft.picking = false;

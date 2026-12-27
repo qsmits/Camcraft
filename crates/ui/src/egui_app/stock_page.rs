@@ -75,6 +75,7 @@ pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
         }
     }
     super::stock_material_row::stock_material_row(ui, state);
+    super::wire_setup_rows::rows(ui, state); // #3183: a wire EDM setup only
 }
 
 /// What a job needs now and then: the place and the turn, the room on each

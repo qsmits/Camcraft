@@ -181,7 +181,7 @@ pub(crate) fn feature_at(state: &State, p: [f32; 2], ask: Ask) -> Option<(Featur
     })
 }
 
-fn hover_of(pick: &FeaturePick, sel: Option<FeatureSel>) -> HoverHit {
+pub(crate) fn hover_of(pick: &FeaturePick, sel: Option<FeatureSel>) -> HoverHit {
     let facet = match pick.target {
         PickTarget::Face { facet, .. } => facet,
         _ => usize::MAX, // no facet drives an edge or point highlight
@@ -191,6 +191,10 @@ fn hover_of(pick: &FeaturePick, sel: Option<FeatureSel>) -> HoverHit {
 
 /// Hover in a feature mode: what a click here would take, or nothing.
 pub(crate) fn hover(state: &mut State, p: [f32; 2]) {
+    if crate::start_hole_pick::collecting(state) {
+        state.hover = crate::start_hole_pick::hover(state, p); // #3183
+        return;
+    }
     let ask = ask(state, Mods::default());
     state.hover = feature_at(state, p, ask).map(|(pick, sel)| hover_of(&pick, sel));
 }
@@ -203,6 +207,7 @@ fn drafts_collecting(state: &State) -> bool {
         || crate::hole_pick::collecting(state)
         // #5319: the first click placed or suppressed the tab.
         || crate::sheet_tab_pick::collecting(state)
+        || crate::start_hole_pick::collecting(state)
         || state.locate_pick.is_some()
         || state.wire_sync.armed
         || state.points_pick.is_some()
@@ -243,6 +248,10 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     // feature - a DXF profile has no faces to pick.
     if crate::sheet_tab_pick::collecting(state) {
         crate::sheet_tab_pick::click(state, p);
+        return;
+    }
+    if crate::start_hole_pick::collecting(state) {
+        crate::start_hole_pick::click(state, p); // #3183
         return;
     }
     let ask = ask(state, mods);

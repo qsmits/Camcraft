@@ -24,8 +24,8 @@ pub(crate) struct Home {
 impl Home {
     pub(crate) fn of(pick: Collector, state: &State) -> Self {
         let thing = match pick {
-            // A click places the work zero of the active setup.
-            Collector::WcsAnchor | Collector::WcsCircle => Some((state.pane_target(), camcraft_app::setup::active(&state.world))),
+            // A click places the work zero, or a start hole, of the active setup.
+            Collector::WcsAnchor | Collector::WcsCircle | Collector::StartHoles => Some((state.pane_target(), camcraft_app::setup::active(&state.world))),
             Collector::Axis | Collector::Plane | Collector::Wcs | Collector::Points | Collector::Cylinder | Collector::Origin | Collector::ModelAlign | Collector::Text => Some((state.pane_target(), None)),
             Collector::TiltFace | Collector::StartExit | Collector::HolePick | Collector::SheetTabs | Collector::WireSync | Collector::Boundary => Some((state.pane_target(), None)),
             Collector::Locate | Collector::Measure => None,

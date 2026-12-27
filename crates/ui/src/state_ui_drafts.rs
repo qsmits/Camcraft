@@ -48,6 +48,8 @@ pub struct StockUi {
     pub fixed: bool,
     /// A vanished stock resets only a draft that mirrored it (#8276).
     pub(crate) mirrored: bool,
+    /// Clicks in the view state start holes of the active wire setup (#3183).
+    pub(crate) hole_pick: bool,
     pub(crate) edit: Option<StockEdit>,
     /// The stock that `fixed` and `fit_sides` were read from.
     pub(crate) fit_read: Option<(u64, String)>,
@@ -76,6 +78,7 @@ impl Default for StockUi {
             fit_sides: [2.0; 6],
             fixed: false,
             mirrored: false,
+            hole_pick: false,
             edit: None,
             fit_read: None,
         }
