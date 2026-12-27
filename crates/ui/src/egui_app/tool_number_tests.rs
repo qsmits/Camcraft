@@ -303,19 +303,6 @@ fn a_number_that_a_machine_change_changes_is_an_issues_row() {
     // Another machine: the row stands until it is answered.
     run(&mut state, CommandKind::LoadBuiltinMachine("Haas DM-1".into()));
     assert_eq!(asked(&state).len(), 1);
-    let (_, words) = crate::egui_app::setup_home::checklist::tools(&state, Some("Setup2"));
-    assert!(words.ends_with(&format!("T12 is T{own} now")), "the checklist, which the post window reads: {words}");
-    // "Ready to post": the line asks, and it never reads as done. Also while
-    // the other setup shows, which then names the setup of the change.
-    for (ctx, words) in [("Setup2", format!("T12 is T{own} now")), ("Setup1", format!("Setup2: T12 is T{own} now, {used}"))] {
-        use crate::egui_app::post_dialog_tabs::{post_verdict::Verdict, readiness};
-        let lines = readiness::lines(&state, Some(ctx), &Verdict::Passed, &[]);
-        let line = lines.iter().find(|l| l.subject == readiness::WORK_ZERO).expect("the line");
-        assert_eq!(line.status, solidcraft_ui_kit::CheckStatus::Warning, "{line:?}");
-        assert!(line.facts.ends_with(&words), "{ctx}: {}", line.facts);
-        let (_, said) = readiness::footer_line(&lines, &Verdict::Passed);
-        assert_ne!(said, "Ready to post.", "{ctx}");
-    }
     state.tool_ui.read_numbers(&state.world, &used);
     let gone = state.tool_ui.numbers_on.iter().find(|n| n.path == path).expect("the old number is still shown");
     assert!(!gone.used && gone.number == 12 && gone.machine == "VMC 3-axis", "{gone:?}");

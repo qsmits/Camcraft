@@ -312,7 +312,7 @@ pub(super) fn table_rows(state: &State, ctx: Option<&str>) -> Vec<(String, usize
 
 /// (tool, operation count) for the setup's active operations, in program
 /// order - the same walk as [`readout`] (#8885).
-fn tools_of(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
+pub(super) fn tools_of(state: &State, ctx: Option<&str>) -> Vec<(String, usize)> {
     camcraft_app::tool_list::for_setup(&state.world, ctx)
         .into_iter()
         .map(|row| (row.tool, row.ops.len()))
