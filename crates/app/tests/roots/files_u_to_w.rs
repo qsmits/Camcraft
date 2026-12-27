@@ -124,6 +124,8 @@ mod f0_wire_readers;
 mod f0_wire_sharp_corners;
 #[path = "../wire_stamp.rs"]
 mod f0_wire_stamp;
+#[path = "../wire_start_holes.rs"]
+mod f0_wire_start_holes;
 #[path = "../wire_tabs.rs"]
 mod f0_wire_tabs;
 #[path = "../wire_taper.rs"]
