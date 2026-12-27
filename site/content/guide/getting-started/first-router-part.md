@@ -88,8 +88,10 @@ part rigid until the very last cut (see
 [Order of operations](@/guide/check-and-post/order-of-operations.md) and
 [2D operations](@/guide/operations/operations-2d.md)):
 
-1. **`Drill1` (Drill tab > Drill).** Click **Detect holes** on `router-part` to
-   populate the four through-holes while the sheet is completely intact. Leave
+1. **`Drill1` (Drill tab > Drill).** The new operation takes the four
+   through-holes of `router-part` (**`Ø6.200 (4)`**), so they are drilled while
+   the sheet is completely intact. The page says that `DR-0600` does not make
+   `Ø6.200`: that is correct here, the hole stays `6 mm`. Leave
    **Cycle** on `Auto` (`grblhal.cps` posts `G73` chip-break peck when a `4 mm`
    peck is set), **Clearance** at `Top of stock + 15 mm`, **Retract** at
    `Top of stock + 5 mm`, and **Coolant = Off**. The detected through-holes

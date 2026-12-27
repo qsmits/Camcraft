@@ -1795,8 +1795,17 @@ inside the thread's ... mm major diameter ...".
 {{ <icon name="op-drill" /> }} ![Side view of an axial drilling stroke and retract.](../../../operation-paths.svg#Drill)
 
 **For:** drilling, spot drilling, tapping and cycle boring with canned
-cycles. **Detect holes** fills the hole list from the model; a new Drill
-starts empty and refuses to generate until it has holes.
+cycles. In a document with one part, a new Drill takes the hole size with
+the most holes that no operation makes yet, and the drill of that size from
+the document or the tool library. The **Geometry** group has one button for
+each size (`Ø5.500 (8)`) and **All holes**. **Detect holes** takes the holes
+that the tool of the page makes; a spot drill takes every hole. When the tool
+does not make the size in the list, the page says so and offers the drill
+that does. A Drill with an empty list refuses to generate.
+
+A hole with a modeled thread is not offered to a drill that would cut into the
+thread. Add a tap for these holes first: a new Drill after it takes the tap
+drill and stands before the tap in the program.
 
 | Tab | Setting | Default |
 |---|---|---|
