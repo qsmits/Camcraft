@@ -124,6 +124,18 @@ fn a_vise_that_the_user_placed_stays_and_is_held() {
     }
 }
 
+/// "Apply" in the place form with the numbers that stand there moves nothing: the vise
+/// is still the one that CamCraft put on the stock.
+#[test]
+fn a_place_that_does_not_change_keeps_the_mark() {
+    let (world, mut h, vise) = job(VisePlacement::FitStock);
+    let here = model::transform_of(&world, &model::find_by_name(&world, &vise).expect("there")).expect("placed");
+    h.execute(&world, MoveFixture::new(&world, &vise, here).expect("the same place"));
+    assert!(def(&world, &vise).fitted);
+    assert!(follow(&world, &mut h, (100.0, 80.0, 30.0), at(0.0, 0.0, 0.0)).is_empty());
+    is(&world, &vise, [0.0, 40.0, 0.0, 80.0]);
+}
+
 /// An opening that the user typed, and a stock that the vise cannot hold: the stock
 /// changes, the vise stays with its reason, and the post is held.
 #[test]
