@@ -248,13 +248,22 @@ fn a_still_setup_page_computes_no_stock() {
     let mut h = home(ShellUi::seeded());
     crate::actions::target(&mut h.state_mut().state, UiTarget::Wcs);
     h.run_steps(4);
-    let st = &h.state().state;
-    let ctx = camcraft_app::setup::active(&st.world);
-    let first = checklist::work_zero(st, ctx.as_deref());
-    assert_eq!(first.0, Check::Set, "{first:?}");
-    let n = crate::stock_corner_cache::computes(st);
+    let n = crate::stock_corner_cache::computes(&h.state().state);
     assert!(n > 0, "the page did read the stock");
-    assert_eq!(checklist::work_zero(st, ctx.as_deref()), first);
     h.run_steps(5);
     assert_eq!(crate::stock_corner_cache::computes(&h.state().state), n);
+}
+
+/// The words of the zero are put in the cache by the header, so the next one takes
+/// them from there.
+#[test]
+fn the_header_of_the_zero_uses_the_cached_words() {
+    let st = ShellUi::seeded().state;
+    let ctx = camcraft_app::setup::active(&st.world);
+    crate::egui_app::issues_card::stock_corner_row::collect(&st, &mut Vec::new());
+    let _ = crate::stock_corner_cache::read(&st, ctx.as_deref());
+    let n = crate::stock_corner_cache::computes(&st);
+    let first = checklist::work_zero(&st, ctx.as_deref());
+    assert_eq!((first.0, crate::stock_corner_cache::computes(&st)), (Check::Set, n + 1), "{first:?}");
+    assert_eq!((checklist::work_zero(&st, ctx.as_deref()), crate::stock_corner_cache::computes(&st)), (first, n + 1));
 }

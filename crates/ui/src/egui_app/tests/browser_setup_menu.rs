@@ -102,7 +102,7 @@ fn simulate_from_here_waits_for_the_new_path() {
     let state = &mut h.state_mut().state;
     let e = model::find_by_name(&state.world, "Contour1").expect("there");
     assert_eq!(camcraft_app::operation::status_of(&state.world, &e), camcraft_app::operation::OpStatus::Ok);
-    assert!(state.sim.is_some() && state.op_page.from.is_none(), "{}", *state.status);
+    assert!(state.sim.is_some_and(|sim| sim.playing) && state.op_page.from.is_none(), "it plays, as with no edit: {}", *state.status);
 }
 
 /// Two setups with the same tool: each has its own row for it, so a click, the cursor

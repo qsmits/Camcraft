@@ -62,6 +62,17 @@ fn a_setup_is_a_node_with_its_four_rows_and_its_operations() {
     assert_eq!(node(&state, "Setup1"), (tree_rows::Kind::Setup { radio: Some(false), open: true }, false));
 }
 
+/// The Work zero row does not name an offset as if somebody had placed the zero.
+#[test]
+fn the_row_of_a_zero_that_nobody_placed_says_so() {
+    let mut state = State::new();
+    run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
+    let says = |s: &State| panes::browser_rows(s).0.into_iter().find(|r| r.label == "Work zero").map(|r| r.suffix);
+    assert_eq!(says(&state).as_deref(), Some("not placed"));
+    run(&mut state, CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
+    assert_eq!(says(&state).as_deref(), Some("G54"));
+}
+
 /// The arrow of a setup folds its operations; the other setups stay.
 #[test]
 fn a_setup_folds_alone_and_with_the_whole_tree() {

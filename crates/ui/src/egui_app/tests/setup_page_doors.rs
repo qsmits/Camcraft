@@ -135,6 +135,26 @@ fn no_group_folds_under_an_armed_pick() {
     assert!(folds.is_open(HomeGroup::Stock) && !folds.is_open(HomeGroup::WorkZero), "and it folds when the pick is over");
 }
 
+/// The page of a setup is one page: the rows of the Browser only open a group, so a
+/// field keeps its owner. Another setup is another owner.
+#[test]
+fn the_groups_of_one_setup_have_one_owner() {
+    let mut h = window();
+    let st = &mut h.state_mut().state;
+    let mut owner = |target: UiTarget| {
+        crate::actions::target(st, target);
+        crate::egui_app::pages::page_id::of(st)
+    };
+    let one = owner(UiTarget::Stock);
+    for target in [UiTarget::Wcs, UiTarget::None, UiTarget::SetupNode("Setup1".into(), SetupPage::Tools), UiTarget::SetupNode("Setup1".into(), SetupPage::Settings)] {
+        assert_eq!(owner(target.clone()), one, "{target:?}");
+    }
+    assert_ne!(owner(UiTarget::SetupNode("Setup2".into(), SetupPage::Settings)), one);
+    st.run(CommandKind::ActivateSetup(Some("Setup2".into())));
+    crate::actions::target(st, UiTarget::Stock);
+    assert_ne!(crate::egui_app::pages::page_id::of(st), one, "the Stock group of the other setup");
+}
+
 /// "New setup" from the menu of a setup page goes to the page of the new setup. An
 /// undo takes the setup away, and the page is of the one that is there.
 #[test]

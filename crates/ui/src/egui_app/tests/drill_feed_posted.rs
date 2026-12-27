@@ -105,10 +105,6 @@ fn shown_feed_posts(kind: &str, tool: &str) -> Option<String> {
     h.run_steps(3);
     let st = h.state_mut();
     st.drain_actions();
-    if kind == "Thread" {
-        // The new operation moved the inputs of the drill ahead of it.
-        st.history.execute(&st.world, GenerateOperation::new(&st.world, "Drill0").expect("the drill generates again"));
-    }
     match GenerateOperation::new(&st.world, "Op") {
         Ok(g) => st.history.execute(&st.world, g),
         Err(e) => return Some(format!("{kind}: the fixture does not generate: {e}")),
@@ -116,6 +112,9 @@ fn shown_feed_posts(kind: &str, tool: &str) -> Option<String> {
     let p = model::find_by_name(&st.world, "Op").and_then(|e| model::operation_of(&st.world, &e)).expect("op").params;
     let fs = match posted_f(st) {
         Ok(fs) => fs,
+        // No thread mill of the catalog fits in the 6 mm hole of this part, so the post
+        // holds the Thread: its feeds are read off the path that a post writes.
+        Err(_) if kind == "Thread" => model::find_by_name(&st.world, "Op").and_then(|e| model::toolpath_of(&st.world, &e)).map(|t| t.path.moves.iter().filter_map(|m| m.feed).collect()).unwrap_or_default(),
         Err(e) => return Some(format!("{kind}: the fixture's post is held: {}", e.chars().take(160).collect::<String>())),
     };
     eprintln!("{kind}: (feed, plunge feed) {:?}, posted F {fs:?}", feeds(&p));

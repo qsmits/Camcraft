@@ -150,6 +150,7 @@ fn every_way_out_applies_the_edit_first() {
         ("Generate of the ribbon and Ctrl+G", crate::actions::generate_selected),
         ("Regenerate stale", crate::regenerate_actions::regenerate_stale),
         ("Regenerate all", crate::regenerate_actions::regenerate_all),
+        ("Regenerate stale of one setup", |s| crate::regenerate_actions::regenerate_stale_of_setup(s, None)),
         ("the status bar's regenerate", |s| s.pending.push_back(CommandKind::RegenerateAll)),
         ("Save", |s| s.pending.push_back(CommandKind::SaveProjectFile(temp("way.camproj")))),
         ("Post", |s| s.pending.push_back(CommandKind::PostProgramFile(temp("way.nc")))),
