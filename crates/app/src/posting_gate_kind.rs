@@ -289,7 +289,7 @@ pub enum PostWarningKind {
 
 impl PostWarningKind {
     /// Every kind, in the order a post reports them.
-    pub const ALL:  = [
+    pub const ALL: [Self; 11] = [
         Self::PostMismatch,
         Self::ExampleCondition,
         Self::YawBake,

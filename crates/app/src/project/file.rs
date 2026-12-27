@@ -417,7 +417,7 @@ pub const NEWEST_PROJECT_VERSION: u32 = {
     let geometry = if shared > coarse { shared } else { coarse };
     super::tool_numbers_on_version::newest_with(super::proposed_stock_version::newest_with(super::ramp_limit_version::newest_with(super::setup_probe_wire::newest_above(super::thread_callouts_dto::newest_with(super::deep_peck_version::newest_with(super::contour_tab_version::newest_with(super::max_chip_load_version::newest_with(
         super::manual_load_version::newest_with(super::op_spindle_version::newest_with(super::edge_follow_dto::newest_above(geometry))),
-    ))))))))) // #4095: v108, #6374: v109, #6645: v110, #5447: v112, the proposed stock, D17's tool numbers last
+    )))))))) // #4095: v108, #6374: v109, #6645: v110, #5447: v112, the proposed stock, D17's tool numbers last
 };
 const _: () = assert!(
     PROJECT_VERSION != TIP_FORM_PROJECT_VERSION,
