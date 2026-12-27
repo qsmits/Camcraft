@@ -19,7 +19,7 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::operation::{KindInfo, OpType, Section, SrcRef};
+use crate::operation::{Height, HeightReference, KindInfo, OpParams, OpType, Section, SrcRef};
 use crate::model;
 
 /// The source of a new operation of kind `kind` (an index into
@@ -38,6 +38,22 @@ pub fn seed_source(world: &World, kind: usize) -> SrcRef {
     lone_part(world)
         .and_then(|part| crate::pick::outline_input::outside_outline(world, setup.as_deref(), &part))
         .map_or(SrcRef::Stock, SrcRef::Selection)
+}
+
+/// A new 2D Contour that starts with an outline cuts from the top of the
+/// stock: where the stock stands over the model, a Top at the model would
+/// take that skin and the first step in one pass. No other operation
+/// changes, and only the seeded Top moves.
+pub fn seed_outline_top(world: &World, src: &SrcRef, params: &mut OpParams) {
+    let setup = crate::setup::active(world);
+    let at = |r| Height::of(r, 0.0).z_for(world, setup.as_deref());
+    if let (OpParams::Contour { top_z, tilt: None, .. }, SrcRef::Selection(_)) = (params, src)
+        && *top_z == Height::of(HeightReference::TopOfModel, 0.0)
+        && let (Some(model), Some(stock)) = (at(HeightReference::TopOfModel), at(HeightReference::TopOfStock))
+        && stock > model
+    {
+        *top_z = Height::of(HeightReference::TopOfStock, 0.0);
+    }
 }
 
 /// The one part of the document, `None` with no part or with several.

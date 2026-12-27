@@ -216,6 +216,7 @@ fn the_commands_that_read_the_document_wait_for_the_page_and_the_others_do_not()
         (CommandKind::ChangeOperationKind { name: "Rough".into(), kind: 0 }, "the kind is not changed"),
         (CommandKind::SetOperationGeometry { name: "Rough".into(), items: Vec::new() }, "the pick is not made"),
         (CommandKind::ReplaceOperationGeometry { name: "Rough".into(), items: Vec::new() }, "the pick is not made"),
+        (CommandKind::SetOperationOutline { name: "Rough".into(), items: Vec::new(), said: String::new() }, "the pick is not made"),
     ];
     for (command, words) in &waits {
         assert_eq!(needs_the_page(command, "Rough"), Some(*words), "{command:?}");

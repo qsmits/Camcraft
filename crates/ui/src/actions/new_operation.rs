@@ -32,8 +32,10 @@ pub(crate) fn add_operation_with(state: &mut State, kind: usize, tool: &str) {
         camcraft_app::operation::seed_for_tool(&state.world, &mut params, &t);
     }
     camcraft_app::operation::seed_condition(&state.world, &tool, &mut params);
-    // #8332: a turning kind takes the one part as its source, as MCP's does.
+    // #8332, #6099: a turning kind takes the one part as its source and a 2D
+    // Contour its outline, as MCP's does.
     let src = camcraft_app::operation::seed_source(&state.world, kind);
+    camcraft_app::operation::seed_outline_top(&state.world, &src, &mut params);
     state.pending.push_back(CommandKind::CreateOperation {
         name: name.clone(),
         tool,

@@ -214,7 +214,21 @@ first cut level"; "cannot face down to Cut Z ... clear of protected 'Do not touc
 bosses and bores. Choose it over a pocket when only the wall needs cutting.
 
 **Picks:** faces or closed edge chains for the wall; an open chain can be
-added as an open boundary.
+added as an open boundary. In a document with one part, a new 2D Contour
+starts with the outside outline of that part, when the part has one closed
+level rim that is its outline seen from above. Holes and pockets are left
+out. A part without such a rim, and a document with several parts, start
+with the stock outline.
+
+With **Click selects** on **Faces**, a click on an upright wall takes the
+closed outline at the foot of the wall, below the point of the click. The
+walls of that outline light up under the pointer first. **Bottom** then
+follows the outline, unless you set **Bottom** yourself. When the rim is
+open, branches or changes level, the click is refused and the old picks
+stay. **Select all** takes the closed outlines nearest to the **Bottom**
+level (with **Side** on outside: only the outside of each part), and **All
+edges** takes those of all levels. On a large part, **Stop selecting** ends
+the search.
 
 **The Contour page.** 2D Contour has a one-column page, not tabs. A status
 band at the top gives one state word: **Never generated**, **Up to date**,

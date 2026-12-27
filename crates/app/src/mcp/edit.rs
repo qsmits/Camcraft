@@ -139,6 +139,7 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         operation::seed_for_tool(env.session.world(), &mut params, &t);
     }
     operation::seed_condition(env.session.world(), tool, &mut params);
+    operation::seed_outline_top(env.session.world(), &src, &mut params);
     // #6883: the patch is read and checked by the command's own door.
     let cmd = CreateOperation::with_params_patch(env.session.world(), &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
