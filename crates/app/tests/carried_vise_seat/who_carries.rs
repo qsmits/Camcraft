@@ -23,6 +23,8 @@ mod skin;
 mod spare;
 #[path = "raw_stock.rs"]
 mod raw_stock;
+#[path = "usual_jobs.rs"]
+mod usual_jobs;
 #[path = "table.rs"]
 mod table;
 #[path = "uncut.rs"]
