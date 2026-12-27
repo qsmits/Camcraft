@@ -148,7 +148,7 @@ pub(crate) fn probe_problems(world: &World) -> Vec<String> {
                 op.tool
             )];
         };
-        legs.push((name.clone(), cache.path.moves.len(), cache.path, tool.width));
+        legs.push((name.clone(), cache.path.moves.len(), cache.path.into_path(), tool.width));
     }
     if legs.is_empty() {
         // Asked for a measurement of a part no blade cuts - the

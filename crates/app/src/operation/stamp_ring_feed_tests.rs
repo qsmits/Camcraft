@@ -149,7 +149,7 @@ fn old_ring_cache_is_stale_and_refuses_post_but_plain_rings_stay_valid() {
             }
             assert!(changed > 0, "fixture has offset shell ring feeds");
             e.entity_view(&world)
-                .set(crate::schema::Toolpath::new(cache.path, cache.warnings));
+                .set(crate::schema::Toolpath::new(cache.path.into_path(), cache.warnings));
         }
         op.stamp = Some(old_stamp(&world, &op));
         e.entity_view(&world).set(op);

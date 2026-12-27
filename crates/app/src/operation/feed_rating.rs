@@ -176,7 +176,7 @@ pub fn problems(world: &World) -> Vec<String> {
         .filter_map(|op| {
             let rated = rated_feed(&op.tool, op.material, document)?;
             let cache = model::toolpath_of(world, &op.entity);
-            let feed = judged_feed(&op.tool, &op.params, cache.as_ref().map(|c| &c.path))?;
+            let feed = judged_feed(&op.tool, &op.params, cache.as_ref().map(|c| &*c.path))?;
             (feed > rated + SLACK).then(|| {
                 format!(
                     "{}: feeds {} {u}, above the {} {u} that tool {} states - lower the operation's feed, \

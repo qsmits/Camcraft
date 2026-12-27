@@ -297,8 +297,9 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
                 r - 0.5 * crate::operation::tap_pair::paired_allowance(world, name, &op.tool, &op.params, op.setup.as_deref()).unwrap_or(0.0)
             }
         };
+        let path = cache.path.into_path();
         // #546: a wear-compensated burn is judged as the worn electrode burns it.
-        let moves = crate::operation::sinker_wear_op::judged(world, &op, electrode.as_ref().map(|e| e.gap), cache.path.moves)
+        let moves = crate::operation::sinker_wear_op::judged(world, &op, electrode.as_ref().map(|e| e.gap), path.moves)
             .map_err(|e| format!("{name}: {e}"))?;
         // #1444: an undercut cutter's moves ride its own plan.
         let undercut = if camcraft_tools::undercut::is_kind(tool.kind) {
@@ -320,7 +321,7 @@ pub(crate) fn plan_ops(world: &flecs_ecs::prelude::World, ops: &[(String, flecs_
             moves,
             // #529: only what the op itself declared, never wider. #2308:
             // and never a stock edge's bevel over a part.
-            breaks: if breaks::breaks_stock_edge(world, &op) { Vec::new() } else { breaks::bounded(name, &op.params, cache.path.breaks) },
+            breaks: if breaks::breaks_stock_edge(world, &op) { Vec::new() } else { breaks::bounded(name, &op.params, path.breaks) },
             walled: matches!(op.params, crate::operation::OpParams::Chamfer2D { .. }),
             auto_edges: breaks::auto_edges(&op),
             mark: crate::operation::mark_law::sim_mark_of(world, &op, crate::operation::mark_law::cutter_depth_limit(&op.params, &tool)),

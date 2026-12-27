@@ -215,7 +215,7 @@ pub(crate) fn chain_posting(
     let at = match op_entity {
         Some(me) => ops.iter().position(|(_, e)| e == me),
         None => {
-            let mut same = ops.iter().enumerate().filter(|(_, (_, e))| read(e).is_some_and(|(o, p)| &o == op && &p == path));
+            let mut same = ops.iter().enumerate().filter(|(_, (_, e))| read(e).is_some_and(|(o, p)| &o == op && p == *path));
             match (same.next(), same.next()) {
                 (Some(_), Some(_)) => {
                     return Err("the trunnion track is not judged: two equal operations, so which section this is cannot be told".to_string())

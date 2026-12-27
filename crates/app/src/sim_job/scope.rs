@@ -132,7 +132,7 @@ pub(super) fn operations(world: &World, setup: Option<&str>, frame: &Frame) -> R
         if op.params.kind().info().family() != Family::Mill {
             return Err(format!("{name}: not a mill operation - a sim job holds mill work only"));
         }
-        let path = model::toolpath_of(world, &entity).ok_or_else(|| format!("{name}: no toolpath"))?.path;
+        let path = model::toolpath_of(world, &entity).ok_or_else(|| format!("{name}: no toolpath"))?.path.into_path();
         let heights = operation::resolve_params(world, op.setup.as_deref(), Some(&op.src), &op.params)
             .map_err(|why| format!("{name}: cannot resolve its heights: {why}"))?;
         let clearance_z = heights.clearance;

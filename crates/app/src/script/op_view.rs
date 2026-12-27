@@ -53,7 +53,7 @@ pub(crate) fn op_view(env: &Env, name: &str, entity: &Entity, warnings: bool) ->
             row["needs_review"] = json!(review);
         }
     }
-    if let Some(notes) = tp.filter(|t| !t.path.notes.is_empty()).map(|t| t.path.notes) {
+    if let Some(notes) = tp.filter(|t| !t.path.notes.is_empty()).map(|t| t.path.into_path().notes) {
         row["notes"] = json!(notes);
     }
     crate::posting::planner_fields(env.session.world(), entity, &mut row);

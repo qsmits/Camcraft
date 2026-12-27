@@ -320,7 +320,7 @@ fn prior_cuts(
         };
         out.push(OwnedPriorCut {
             name: other_name,
-            path: cache.path,
+            path: cache.path.into_path(),
             kerf_offset: cond.wire_diameter * 0.5 + cond.gap,
             skim_offsets: cond.skims.iter().map(|s| s.wire_diameter * 0.5 + s.gap).collect(),
             side: cut_side(ow.side),
