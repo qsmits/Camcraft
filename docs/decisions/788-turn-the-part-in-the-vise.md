@@ -27,6 +27,15 @@
   pair out.
 - **A small grip is normal.** Jaws with a step or with stamped teeth hold a few millimetres. No check asks for more.
   A vise with a grip step shows its height, and takes no parallels.
+- **A fitted vise goes with a changed stock** (`StockInVise`), in the undo step of the stock, when the stock is changed on
+  the setup page. "Fitted" is a mark in the file (`fitted`): the fit of a new vise and "Seat on the stock" set it, a place
+  that the user types takes it away. The vise stays when the user placed it, when its opening is not the width of the
+  stock, and when it cannot hold the new stock. Then the stock still changes, the status line says why the vise stays,
+  and the seat check holds the post. MCP `set_stock` and scripts move no fixture. A file from before has no mark: its
+  vises stay.
+- **The page says each hold of its fixtures**, in the words of the Issues card, with the same buttons. "Put the part in
+  the vise" is "Seat on the stock" of a built-in vise.
+- **"Grip depth"** is how much of the height of the stock stands between the jaws. It is a fact, not a check.
 - **"Jaw opening" has no Set button.** The number lands when its field is left, as each number of the setup page does.
   "Open to stock" stands there while the stock asks for another opening.
 - **A stock that a vise holds only turned** is offered "Turn the part 90 degrees and place" in the vise dialog: one undo

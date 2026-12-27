@@ -36,6 +36,8 @@ Each vise has these rows:
 - **Jaw opening:** the number lands when you leave the field. **Open to stock**
   shows when the stock asks for another opening, and moves the jaw against it.
 - **Part turned:** how the part lies. **Stock** opens the group where you turn it.
+- **Grip depth:** how much of the height of the stock the jaws hold. A small
+  number is normal for jaws with a step or with stamped teeth.
 - **Above the jaws:** how far the top of the stock stands over the jaws. Type a
   height to raise the stock: CamCraft puts parallels of the right height under
   it and moves the vise down. The stock, the work zero and the operations stay
@@ -51,9 +53,17 @@ if it is not the width of the stock, the turn is refused. The status line and th
 row of the vise show the old and the new values. Other fixtures stay; the status
 line names them.
 
+A vise that CamCraft fitted to the stock goes with it: when you change the stock
+on the setup page, the vise closes on the new one, with its parallels, in the
+same undo step. A vise that you placed or moved by position stays where it is.
+So does one with a jaw opening that you typed, and one that cannot hold the new
+stock.
+
 In a milling setup, CamCraft checks each built-in vise, chuck and plate against
-the stock. If the stock changes and the vise does not fit any more, the post is
-refused, and **Issues** offers **Seat on the stock**.
+the stock. If one does not stand at the stock, the post is refused. The reason
+stands in **Workholding** and in **Issues**. **Put the part in the vise** (in
+**Issues**: **Seat on the stock**) moves the vise to the stock and closes its
+jaws.
 
 MCP: `add_builtin_vise` (with optional `turn_deg` and `turn_part` when
 `fit_to_stock` is true), `set_vise` (with `above` for the parallels),

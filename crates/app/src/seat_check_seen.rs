@@ -136,3 +136,21 @@ pub(super) fn unless_held(s: &Scene, mut f: Finding, t: &Steel, holders: &[&Stee
         Some(s.unchecked(&t.name, what))
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{digest, sizes};
+    use crate::schema::FixtureDef;
+
+    /// A word that is in a file of before stands for the numbers of before: the mark
+    /// of a fitted vise is not one of them.
+    #[test]
+    fn a_word_of_an_older_file_stands() {
+        let before = "FixtureDef { setup: Some(\"Setup1\"), fixed: true, vise: None, plate: PlateLink { plate: None, mount: None }, \
+                      mod_jaw: None, accessory: None, profile: None, gap_word: None, hangs: None }";
+        for fitted in [false, true] {
+            let def = FixtureDef { setup: Some("Setup1".into()), fixed: true, fitted, ..FixtureDef::default() };
+            assert_eq!(sizes(&def), digest(before, None));
+        }
+    }
+}
