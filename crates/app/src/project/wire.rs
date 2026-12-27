@@ -120,6 +120,7 @@ pub fn collect(world: &World) -> ProjectFile {
                     vise: d.vise.as_ref().and_then(super::fixture_keys::vise_value),
                     accessory: d.accessory.as_ref().and_then(super::fixture_keys::accessory_value),
                     hangs: d.hangs.as_ref().and_then(|h| serde_json::to_value(h).ok()),
+                    fitted: d.fitted.as_ref().and_then(|f| serde_json::to_value(f).ok()),
                     plate: super::plate_dto::plate_value(&d.plate),
                     on_plate: super::plate_dto::on_plate_value(&d.plate),
                     mod_jaw: super::modvise_dto::value(d.mod_jaw.as_ref()),

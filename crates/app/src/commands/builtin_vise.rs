@@ -12,6 +12,7 @@
 
 use flecs_ecs::prelude::World;
 
+use super::rehearsal::SetFit;
 use crate::commands::{Command, CommandError, InsertFixture, UpdateModel};
 use crate::fixture;
 use crate::fixture_library::FixtureEntry;
@@ -74,7 +75,9 @@ impl InsertVise {
             profile: None,
         };
         let inner = InsertFixture::new(world, &entry, setup, pick)?.with_vise(params);
-        Ok(Self { inner })
+        // CamCraft put it on the stock: what stands then is on its record.
+        let fit = (!matches!(placement, VisePlacement::At(_))).then(|| SetFit::after(world, inner.name(), &[&inner])?.into_fit()).flatten();
+        Ok(Self { inner: inner.with_fit(fit) })
     }
 
     /// The model name the vise lands as.

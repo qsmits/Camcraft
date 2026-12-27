@@ -14,12 +14,14 @@
 use flecs_ecs::prelude::World;
 
 use crate::accessory::{self, Accessory};
+use super::rehearsal::SetFit;
 use crate::commands::{Command, CommandError, InsertFixture, MoveFixture, SetVise, UpdateModel};
 use crate::fixture;
 use crate::fixture_library::FixtureEntry;
 use crate::geometry::{IDENTITY_Q, Mesh, Point3};
 use crate::model;
 use crate::schema::{FixtureDef, Location};
+use crate::vise_print::Fit;
 use crate::{held_stock, vise_grip};
 
 /// Where a new accessory goes.
@@ -44,13 +46,15 @@ pub struct InsertAccessory {
     inner: InsertFixture,
     /// The vise's part of a parallels fit, applied after the insert.
     lift: Option<Lift>,
+    /// The new record of a vise that stood as CamCraft placed it.
+    mark: Option<SetFit>,
 }
 
 /// What a parallels fit does to the vise: its jaws close on what they now
 /// hold, and it drops to suit.
-struct Lift {
-    jaws: Option<SetVise>,
-    drop: MoveFixture,
+pub(super) struct Lift {
+    pub jaws: Option<SetVise>,
+    pub drop: MoveFixture,
 }
 
 impl InsertAccessory {
@@ -67,6 +71,10 @@ impl InsertAccessory {
         setup: Option<&str>,
         placement: AccessoryPlacement,
     ) -> Result<Self, CommandError> {
+        let fitted = match &placement {
+            AccessoryPlacement::UnderStockInVise { vise, .. } => Some(vise.clone()).filter(|v| Fit::stands(world, v)),
+            _ => None,
+        };
         let (params, pick, lift) = match placement {
             AccessoryPlacement::At(loc) => (params.clone(), loc, None),
             AccessoryPlacement::UnderStockInVise { vise, above } => fit_under_stock(world, params, setup, &vise, above)?,
@@ -82,7 +90,9 @@ impl InsertAccessory {
             profile: None,
         };
         let inner = InsertFixture::new(world, &entry, setup, pick)?.with_accessory(params);
-        Ok(Self { inner, lift })
+        let mut new = Self { inner, lift, mark: None };
+        new.mark = fitted.and_then(|vise| SetFit::after(world, &vise, &[&new]));
+        Ok(new)
     }
 
     /// The model name the accessory lands as.
@@ -105,7 +115,7 @@ impl InsertAccessory {
 }
 
 /// The parallels, their pose and the vise's drop for an under-stock fit.
-fn fit_under_stock(
+pub(super) fn fit_under_stock(
     world: &World,
     params: &Accessory,
     setup: Option<&str>,
@@ -179,9 +189,15 @@ impl Command for InsertAccessory {
             }
             lift.drop.apply(world);
         }
+        if let Some(mark) = &self.mark {
+            mark.apply(world);
+        }
     }
 
     fn invert(&self, world: &World) {
+        if let Some(mark) = &self.mark {
+            mark.invert(world);
+        }
         if let Some(lift) = &self.lift {
             lift.drop.invert(world);
             if let Some(jaws) = &lift.jaws {

@@ -1,0 +1,382 @@
+//! A turn of the part in the vise: a quarter turn about Z, or the part turned over.
+//! The stock that follows the part turns with it. Each built-in vise that holds the
+//! stock closes on it again where it stands, with the parallels in it. The turn and
+//! the refits are one undo step.
+//!
+//! - **The vise stands, the part turns.** A vise keeps its own turn and its height
+//!   under the stock. It goes along its jaws with the middle of the stock.
+//! - **What holds the part is what the seat check says** (`seat_check::facts`). A vise
+//!   that holds nothing takes no part. Vises that hold one part are judged together.
+//! - **Refused by name when it cannot be right**: the vise is tilted or does not
+//!   touch the stock now, the turned stock is wider than it opens, or the part
+//!   would lie at another height in it, or tip. The setup is judged as a whole on a
+//!   twin of the document (`rehearsal`) before the document changes.
+//! - **Other steel stays** ([`TurnInVise::left`]): the document knows no seat of an
+//!   imported fixture, and a plate or a clamp has its own place on the table. The
+//!   caller names it.
+//! - **A stock that waits for an operation** of an earlier setup is not known yet:
+//!   the part turns, nothing else moves, and `seat_check` says so.
+//!
+//! Provenance: our own composition of this repo's part turn, stock reader and vise
+//! fit; holding a part in a vise on parallels is public shop practice.
+
+use flecs_ecs::prelude::World;
+
+use super::rehearsal::{Placed, Rehearsal, placed_in};
+use crate::accessory::Accessory;
+use crate::commands::{AlignPartToSetup, BatchCommand, Command, CommandError, MoveFixture, SetAccessory, SetVise};
+use crate::held_stock::{self, Foot, Held, Plan, Range, TOL};
+use crate::schema::Location;
+use crate::seat_check::facts::{On, ViseFact, vise_facts};
+use crate::setup_turn::TurnPivot;
+use crate::vise::ViseParams;
+use crate::vise_grip::{self, Rails, around};
+
+/// What the turn did to one vise, as it was and as it is, mm: the caller shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Closed {
+    pub vise: String,
+    pub opening: (f64, f64),
+    /// How far the top of the stock stands over the jaws.
+    pub above: (f64, f64),
+    /// Where the lowest face of the stock lies.
+    pub low: (f64, f64),
+    pub parallels: Option<ClosedPair>,
+}
+
+/// The parallels that went with it: real bars, so their height does not change.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClosedPair {
+    pub name: String,
+    pub height: f64,
+    pub gap: (f64, f64),
+}
+
+/// The part turned, with every vise of the setup closed on it again.
+pub struct TurnInVise {
+    batch: BatchCommand,
+    refitted: Vec<Closed>,
+    left: Vec<String>,
+    moved: Vec<String>,
+}
+
+/// A pair of parallels against both jaws of a vise.
+#[derive(Clone)]
+struct Pair {
+    name: String,
+    height: f64,
+    rails: Rails,
+    /// Its middle across the frame of the vise is that of the jaws.
+    at: Location,
+}
+
+/// One vise with the stock between its jaws, before the change.
+#[derive(Clone)]
+pub(super) struct Holding {
+    pub(super) name: String,
+    params: ViseParams,
+    at: Location,
+    pair: Option<Pair>,
+    /// The middle of the stock along the jaws, its lowest Z, and the Z where it
+    /// lies in the vise.
+    middle: f64,
+    low: f64,
+    high: f64,
+    seat: f64,
+    /// It is not shown to lie flat on what is modelled: no reason to refuse the change.
+    tips: bool,
+}
+
+/// Where a vise and its pair go.
+struct Goes {
+    params: ViseParams,
+    at: Location,
+    plan: Plan,
+    /// The faces of the stock between the jaws.
+    on: Range,
+    pair: Option<(Accessory, Location)>,
+}
+
+impl TurnInVise {
+    /// Turn the part of `setup` by `deg` (about X, then Y, then Z) from where it lies.
+    pub fn new(world: &World, setup: &str, deg: [f64; 3], pivot: TurnPivot) -> Result<Self, CommandError> {
+        let turn = AlignPartToSetup::turn_by(world, setup, deg, pivot)?;
+        let names: Vec<String> = placed_in(world, Some(setup)).into_iter().map(|p| p.name).collect();
+        let held = match held_stock::standing(world, Some(setup)) {
+            Ok(Some(before)) => holdings(world, Some(setup), &before, |_| true).map_err(|(_, why)| CommandError::Invalid(why))?,
+            // Not known yet, or no stock: nothing says where a jaw goes.
+            _ => Vec::new(),
+        };
+        if held.is_empty() {
+            return Ok(Self { batch: BatchCommand::new("turn the part", vec![Box::new(turn)]), refitted: Vec::new(), left: names, moved: Vec::new() });
+        }
+        let mut r = Rehearsal::of(world, Some(setup));
+        r.run(turn);
+        let refitted = close(&mut r, Some(setup), &held).map_err(|(_, why)| CommandError::Invalid(why))?;
+        let moved = r.moved();
+        let left = names.into_iter().filter(|n| !moved.contains(n) && !held.iter().any(|h| h.has(n))).collect();
+        Ok(Self { batch: BatchCommand::new("turn the part", r.into_steps(&names_of(&held))), refitted, left, moved })
+    }
+
+    /// The vises that closed on the turned stock.
+    #[must_use]
+    pub fn refitted(&self) -> &[Closed] {
+        &self.refitted
+    }
+
+    /// The fixtures of the setup that did not move.
+    #[must_use]
+    pub fn left(&self) -> &[String] {
+        &self.left
+    }
+
+    /// Each fixture that the step moves or changes.
+    #[must_use]
+    pub fn moved(&self) -> &[String] {
+        &self.moved
+    }
+}
+
+impl Command for TurnInVise {
+    fn apply(&self, world: &World) {
+        self.batch.apply(world);
+    }
+
+    fn invert(&self, world: &World) {
+        self.batch.invert(world);
+    }
+}
+
+impl Holding {
+    fn has(&self, name: &str) -> bool {
+        self.name == name || self.pair.as_ref().is_some_and(|p| p.name == name)
+    }
+}
+
+pub(super) fn names_of(held: &[Holding]) -> Vec<String> {
+    held.iter().map(|h| h.name.clone()).collect()
+}
+
+/// The vises of `setup` that have the stock `h` between their jaws, of those that `of`
+/// takes. A spare one, with nothing in it, is not among them.
+///
+/// # Errors
+/// A vise does not stand right now, by name: nothing says how it stands after a change.
+pub(super) fn holdings(world: &World, setup: Option<&str>, h: &Held, of: impl Fn(&str) -> bool) -> Result<Vec<Holding>, (String, String)> {
+    let (placed, facts) = (placed_in(world, setup), vise_facts(world, setup));
+    let mut out = Vec::new();
+    for f in facts.iter().filter(|f| !f.spare && of(&f.vise)) {
+        out.push(holding(h, f, &placed).map_err(|why| (f.vise.clone(), why))?);
+    }
+    for v in &mut out {
+        let Some(plan) = Plan::of(&v.at) else { continue };
+        let (on, also) = (vise_grip::jaws(&v.params), supports(&placed, &v.name));
+        let (seat, tips) = lies_at(h, &v.params, &plan, v.pair.as_ref(), on, &also);
+        (v.seat, v.tips) = (seat, tips.is_some());
+    }
+    Ok(out)
+}
+
+fn holding(h: &Held, f: &ViseFact, placed: &[Placed]) -> Result<Holding, String> {
+    let named = |why: &str| format!("'{}' {why}", f.vise);
+    let v = placed.iter().find(|p| p.name == f.vise).ok_or_else(|| named("is not there"))?;
+    let p = v.def.vise.as_ref().ok_or_else(|| named("is not a built-in vise"))?;
+    if v.def.plate.mount.is_some() {
+        return Err(named("stands on the grid of a plate: take it off, turn the part, and place it again"));
+    }
+    let plan = Plan::of(&v.at).ok_or_else(|| named("is tilted: stand it upright first"))?;
+    let all = h.whole()?;
+    let jaws = vise_grip::jaws(p);
+    // Before a word on the seat: what stands in the vise is what the user sees there.
+    let mut pair = None;
+    for o in placed.iter().filter(|o| f.steel.contains(&o.name)) {
+        let bars = against_both(p, &plan, o);
+        if pair.is_some() || bars.is_none() {
+            return Err(match (&o.def.accessory, pair.is_none()) {
+                (Some(Accessory::Parallels { .. }), true) => format!("'{}' in '{}' do not stand against both jaws: put them there or take them out first", o.name, v.name),
+                _ => format!("'{}' stands in '{}' and does not go with the part: take it out first", o.name, v.name),
+            });
+        }
+        pair = bars;
+    }
+    // An opening that is not the stock's is the user's own, or the stock changed:
+    // it is not written over.
+    let open = jaws.1 - jaws.0;
+    if f.seat.is_none() && f.wide.is_none_or(|w| (open - w).abs() > h.tol) {
+        let wide = f.wide.map_or_else(String::new, |w| format!(" (open {open:.3} mm, and the stock there is {w:.3} mm)"));
+        return Err(named(&format!("does not touch the stock now{wide}, and its opening is not changed here: open it to the stock or put the part in the vise first")));
+    }
+    if let Some(found) = f.held() {
+        return Err(format!("'{}': {}. Put the part in the vise first", found.fixture, found.what));
+    }
+    match f.seat.as_ref().map(|s| &s.on) {
+        None => return Err(named("does not touch the stock now: put the part in the vise first")),
+        Some(On::Hangs) => return Err(named("holds the part with nothing under it, by your word for this height: put the part in the vise first")),
+        Some(_) => {}
+    }
+    let middle = plan.local(0.5 * (all.min.x + all.max.x), 0.5 * (all.min.y + all.max.y)).0;
+    Ok(Holding { name: v.name.clone(), params: p.clone(), at: v.at, pair, middle, low: all.min.z, high: all.max.z, seat: all.min.z, tips: false })
+}
+
+/// `o` as a pair of parallels that stands along the jaws of vise `p`, against both.
+fn against_both(p: &ViseParams, plan: &Plan, o: &Placed) -> Option<Pair> {
+    let Some(Accessory::Parallels { height, thickness, length, spacing }) = o.def.accessory else { return None };
+    let (jaws, (along, across)) = (vise_grip::jaws(p), plan.local(o.at.pos.x, o.at.pos.y));
+    let there = (spacing + 2.0 * thickness - p.opening).abs() <= TOL && (across - 0.5 * (jaws.0 + jaws.1)).abs() <= TOL;
+    (there && Plan::of(&o.at)?.parallel_to(plan)).then(|| Pair { name: o.name.clone(), height, rails: Rails { thickness, length, along }, at: o.at })
+}
+
+/// What the other vises of the setup give the part to lie on, as the seat check takes
+/// it: their floors, and the parallels in them.
+fn supports(placed: &[Placed], but: &str) -> Vec<(Plan, Foot)> {
+    let mut out = Vec::new();
+    for v in placed.iter().filter(|v| v.name != but) {
+        let (Some(p), Some(plan)) = (v.def.vise.as_ref(), Plan::of(&v.at)) else { continue };
+        out.push((plan, (around(0.0, p.width), vise_grip::jaws(p))));
+        let bars = placed.iter().filter_map(|o| against_both(p, &plan, o));
+        out.extend(bars.flat_map(|b| b.rails.feet(vise_grip::jaws(p))).map(|foot| (plan, foot)));
+    }
+    out
+}
+
+/// The Z where the stock lies in the vise, on its floor or on the pair in it, and why
+/// it does not lie there right, with `also` under it too.
+fn lies_at(h: &Held, p: &ViseParams, plan: &Plan, pair: Option<&Pair>, on: Range, also: &[(Plan, Foot)]) -> (f64, Option<String>) {
+    let (right, low) = match pair {
+        Some(pair) => (pair.rails.seat(h, plan, on, also), pair.rails.lowest(h, plan, on)),
+        None => (vise_grip::floor_seat(h, p, plan, 0.0, on, also), h.heights(plan, (around(0.0, p.width), on)).map(|r| r.0)),
+    };
+    match right {
+        Ok(z) => (z, None),
+        Err(why) => (low.unwrap_or(f64::NAN), Some(why)),
+    }
+}
+
+/// Close each of `held` on the stock that the steps so far left in `r`, and judge the
+/// setup.
+///
+/// # Errors
+/// The vise at fault, and why, by name.
+pub(super) fn close(r: &mut Rehearsal, setup: Option<&str>, held: &[Holding]) -> Result<Vec<Closed>, (String, String)> {
+    let first = || held.first().map_or_else(String::new, |h| h.name.clone());
+    let stock = held_stock::standing(r.world(), setup).and_then(|h| h.ok_or_else(|| "the setup has no stock".to_owned()));
+    let h = stock.map_err(|why| (first(), format!("'{}' cannot hold the new stock: {why}", first())))?;
+    let mut out = Vec::new();
+    for v in held {
+        let refused = |why: String| (v.name.clone(), format!("'{}' cannot hold the new stock: {why}", v.name));
+        let goes = goes(&h, v).map_err(refused)?;
+        out.push(run(r, &h, v, &goes).map_err(|e| refused(plain(&e)))?);
+    }
+    // The vises have their places: what they give the part to lie on, all together.
+    let placed = placed_in(r.world(), setup);
+    let all = h.whole().map_err(|why| (first(), why))?;
+    for v in held {
+        let refused = |why: String| (v.name.clone(), format!("'{}' cannot hold the new stock: {why}", v.name));
+        let now = goes(&h, v).map_err(refused)?;
+        let (seat, why) = lies_at(&h, &now.params, &now.plan, v.pair.as_ref(), now.on, &supports(&placed, &v.name));
+        if let Some(why) = why.filter(|_| !v.tips) {
+            return Err(refused(why));
+        }
+        let off = ((seat - all.min.z) - (v.seat - v.low)).abs();
+        if off.is_nan() || off > h.tol {
+            return Err(refused(format!("it would lie {off:.3} mm higher or lower in the vise: place the vise again after the change")));
+        }
+    }
+    r.wrong(&names_of(held)).map_or(Ok(out), |(at, why)| {
+        let vise = held.iter().find(|v| v.has(&at)).map_or_else(first, |v| v.name.clone());
+        Err((vise.clone(), format!("'{vise}' cannot hold the new stock: {why}")))
+    })
+}
+
+fn plain(e: &CommandError) -> String {
+    match e {
+        CommandError::Invalid(why) => why.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// Less than this is the rounding of a sum, mm.
+const DUST: f64 = 1e-9;
+
+fn settled(to: Location, was: Location) -> Location {
+    let same = to.rot == was.rot && [to.pos.x - was.pos.x, to.pos.y - was.pos.y, to.pos.z - was.pos.z].iter().all(|d| d.abs() <= DUST);
+    if same { was } else { to }
+}
+
+/// Where vise `v` stands on the stock `h`, and its pair.
+fn goes(h: &Held, v: &Holding) -> Result<Goes, String> {
+    let all = h.whole()?;
+    let up = all.min.z - v.low;
+    let raised = |at: Location, along: f64, plan: &Plan| {
+        let (to, from) = (plan.world(along, 0.0), plan.world(0.0, 0.0));
+        let mut at = at;
+        (at.pos.x, at.pos.y, at.pos.z) = (at.pos.x + to.0 - from.0, at.pos.y + to.1 - from.1, at.pos.z + up);
+        at
+    };
+    let plan = Plan::of(&v.at).ok_or("it is tilted")?;
+    let along = plan.local(0.5 * (all.min.x + all.max.x), 0.5 * (all.min.y + all.max.y)).0 - v.middle;
+    let stood = raised(v.at, along, &plan);
+    let plan = Plan::of(&stood).ok_or("it is tilted")?;
+    let z = (stood.pos.z, stood.pos.z + vise_grip::jaw_reach(&v.params));
+    let on = h.faces(&plan, z, around(0.0, v.params.jaw_width))?.ok_or("its jaws do not reach it")?;
+    let (mut params, at) = vise_grip::closed_on(&v.params, &plan, &stood, on);
+    // The last bit of a sum is no move.
+    let at = settled(at, v.at);
+    if (params.opening - v.params.opening).abs() <= DUST {
+        params = v.params.clone();
+    }
+    params.check()?;
+    let pair = v.pair.as_ref().map(|pair| {
+        let Rails { thickness, length, along } = pair.rails;
+        let bars = Accessory::Parallels { height: pair.height, thickness, length, spacing: params.opening - 2.0 * thickness };
+        bars.check().map_err(|why| format!("the parallels do not fit in it: {why}"))?;
+        let mut to = raised(pair.at, 0.0, &plan);
+        (to.pos.x, to.pos.y) = plan.world(along, 0.5 * (on.0 + on.1));
+        Ok::<_, String>((bars, settled(to, pair.at)))
+    });
+    Ok(Goes { params, at, plan, on, pair: pair.transpose()? })
+}
+
+/// Bring vise `v` there, and say what changes. The shape that an import put in place of
+/// a built-in one is not written over.
+fn run(r: &mut Rehearsal, h: &Held, v: &Holding, to: &Goes) -> Result<Closed, CommandError> {
+    if to.params != v.params {
+        r.keeps_its_shape(&v.name)?;
+        r.run(SetVise::new(r.world(), &v.name, to.params.clone())?);
+    }
+    r.run(MoveFixture::locating(r.world(), &v.name, to.at)?);
+    let all = h.whole().map_err(CommandError::Invalid)?;
+    let reach = vise_grip::jaw_reach(&v.params);
+    let mut said = Closed {
+        vise: v.name.clone(),
+        opening: (v.params.opening, to.params.opening),
+        above: (v.high - v.at.pos.z - reach, all.max.z - to.at.pos.z - reach),
+        low: (v.low, all.min.z),
+        parallels: None,
+    };
+    if let (Some(pair), Some((bars, at))) = (&v.pair, &to.pair) {
+        let gap = |open: f64| open - 2.0 * pair.rails.thickness;
+        if to.params != v.params {
+            r.keeps_its_shape(&pair.name)?;
+            r.run(SetAccessory::new(r.world(), &pair.name, bars.clone())?);
+        }
+        r.run(MoveFixture::locating(r.world(), &pair.name, *at)?);
+        said.parallels = Some(ClosedPair { name: pair.name.clone(), height: pair.height, gap: (gap(v.params.opening), gap(to.params.opening)) });
+    }
+    Ok(said)
+}
+
+/// A self-centering vise with a grip step `deep` mm high in its jaws.
+#[cfg(test)]
+pub(super) fn grip_step(deep: f64) -> ViseParams {
+    let mut all = crate::vise::presets().map(|s| s.half_open());
+    let mut p = all.find(|p| matches!(p.style, crate::vise::ViseStyle::SelfCentering(_)) && p.max_opening >= 100.0).expect("a self-centering vise");
+    if let crate::vise::ViseStyle::SelfCentering(sc) = &mut p.style {
+        (sc.lip_height, sc.lip_depth, sc.grip_depth, sc.grip_width) = (0.0, 0.0, deep, 1.5);
+    }
+    p
+}
+
+#[cfg(test)]
+#[path = "vise_refit_tests.rs"]
+mod tests;

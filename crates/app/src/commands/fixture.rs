@@ -125,6 +125,7 @@ impl TagFixture {
                 profile: prev.as_ref().and_then(|d| d.profile.clone()),
                 gap_word: prev.as_ref().and_then(|d| d.gap_word.clone()),
                 hangs: None, // #8305: the word was given in the setup before
+                fitted: None, // it was put on the stock of that setup
             },
             prev,
         })

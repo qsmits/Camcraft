@@ -176,6 +176,15 @@ pub fn own(world: &World, declared: Option<&str>) -> Result<Option<Held>, String
     Ok(Some(Held { tol, own: true, pieces: kept.pieces, kept, from: said, raw_low: raw.min.z }))
 }
 
+/// The stock that stands in a setup before its first cut: the one that it takes over
+/// ([`rough`]), or its own ([`own`]). `None` without a stock.
+///
+/// # Errors
+/// It is not known, by name.
+pub fn standing(world: &World, declared: Option<&str>) -> Result<Option<Held>, String> {
+    if taken(world, declared).is_some() { rough(world, declared) } else { own(world, declared) }
+}
+
 impl Held {
     /// Are its side faces exact?
     #[must_use]

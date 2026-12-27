@@ -137,11 +137,11 @@ fn floors(s: &Scene, but: &Steel) -> Vec<(Plan, Foot)> {
 
 /// How far the faces `on` stand inside the jaws at `jaws`, on each side:
 /// positive when the jaw does not touch.
-fn gaps(jaws: Range, on: Range) -> (f64, f64) {
+pub(super) fn gaps(jaws: Range, on: Range) -> (f64, f64) {
     (on.0 - jaws.0, jaws.1 - on.1)
 }
 
-fn touches(g: (f64, f64), tol: f64) -> bool {
+pub(super) fn touches(g: (f64, f64), tol: f64) -> bool {
     g.0.abs() <= tol && g.1.abs() <= tol
 }
 
