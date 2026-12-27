@@ -141,7 +141,7 @@ pub(super) fn fit_under_stock(
             (own, vp, pose)
         }
     };
-    let fit = accessory::fit_parallels(&pose, vp.jaw_height, vp.opening, &stock, thickness, above).map_err(named)?;
+    let fit = accessory::fit_parallels(&pose, &vp, &stock, thickness, above).map_err(named)?;
     let fitted = Accessory::Parallels { height: fit.height, thickness, length, spacing: fit.spacing };
     let jaws = if vp == was { None } else { Some(SetVise::new(world, vise, vp)?) };
     let lift = Lift { jaws, drop: MoveFixture::locating(world, vise, fit.vise)? };
