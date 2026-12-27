@@ -200,8 +200,8 @@ fn a_later_model_with_a_notch_in_its_outline_does_not_post() {
     }
 }
 
-/// One stepped blank from a model is the stock of each setup (a row of tank-tbob
-/// on #9273). Nothing is lost, so the job posts. A last stock that is the same
+/// One stepped blank from a model is the stock of each setup (a row of a
+/// pre-read on #9273). Nothing is lost, so the job posts. A last stock that is the same
 /// model 1 mm higher is not the stated block, so it is held.
 #[test]
 fn one_stepped_model_that_each_setup_states_posts() {

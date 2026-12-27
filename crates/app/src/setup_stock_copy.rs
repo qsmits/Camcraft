@@ -175,7 +175,7 @@ pub(crate) fn stands_on(world: &World, name: &str) -> String {
 }
 
 /// Whether `name` starts from its own stock, still the unedited copy.
-fn is_copy(world: &World, name: &str) -> bool {
+pub(crate) fn is_copy(world: &World, name: &str) -> bool {
     setup_stock::effective(world, name) == Some(StockSource::Own) && !setup_stock::has_declared_stock(world, Some(name))
 }
 

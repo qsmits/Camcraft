@@ -8,8 +8,8 @@
 //! has a helix radius for each entry but Plunge, and for a Helix transition. A
 //! helix can also stand in for an Arc or a Ramp that does not fit, so those two
 //! take the salt with each tool. The path about a center on the lattice can
-//! change too, so the center is not read. Pass start Auto and the flat disk
-//! keep their helix and their stamp.
+//! change too, so the center is not read. Pass start Auto has the salt of #9237
+//! in place of this one. The flat disk keeps its helix and its stamp.
 //! Provenance: our own staleness design (`stamp`, the #3704 law, the #9213
 //! pattern); no vendor material.
 
@@ -104,7 +104,7 @@ mod tests {
                 }
                 assert!(!stale(&circular(false, start, Entry3D::Helix, helix)), "{name}, {start:?}: the flat disk");
             }
-            assert!(!stale(&circular(true, PassStart::Auto, Entry3D::Helix, helix)), "{name}: Auto keeps its helix");
+            assert!(!stale(&circular(true, PassStart::Auto, Entry3D::Helix, helix)), "{name}: Auto takes the salt of #9237");
             assert!(!stale(&seed_params(OpType::Pocket.ordinal())), "{name}: another kind keeps its stamp");
         }
     }

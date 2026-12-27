@@ -12,7 +12,7 @@ round section, not by the top or the bottom of its bounds.
   later stock that starts over it holds the post.
 - **The bar is the later stock.** The same test upside down, for the part of the
   block that is lost: the material under the round underside is in no check.
-- **The later stock is a model** (row L5 of uma-mk on the issue). Its outline can
+- **The later stock is a model** (row L5 on #9264). Its outline can
   have a notch, and the bounds do not show it. A model that is not proved to be a
   plain full block holds the post, as the stock that the simulation started on.
   It does not when it is the stated model itself at the same place: a cast blank
@@ -32,7 +32,7 @@ posted a rapid through a shoulder.
 
 - To use the height of the axis as the top of the bar. It is shorter and safe,
   but it holds correct jobs: the same bar that is stated again, and a narrow
-  block inside the round. The reading of m3-tbacon on the issue has the table.
+  block inside the round. A pre-read comment on #9264 has the table.
 - To compare heights. Near the side of the bar the round is vertical, so a strip
   of 0.001 mm has a height of 0.14 mm on a bar of 20 mm. The distance from the
   axis does not have that problem.

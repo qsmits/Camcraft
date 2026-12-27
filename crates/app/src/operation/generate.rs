@@ -5320,9 +5320,10 @@ fn run_job_arms(job: GenJob) -> Result<(Toolpath, Vec<Warning>), GenError> {
             // #104: explain the height mismatch, without replacing any move-level
             // verdict. Tilted, rotary and turning heights are not world-Z tops.
             // #1559: a ladder that carried the stock says so instead.
-            super::top_stock::carried_note(&mut path, hl.top, lk.approach.material_top);
+            let over = super::top_stock::carried_over(&params, hl.top, &lk.approach);
+            super::top_stock::carried_note(&mut path, hl.top, over);
             if stock_aabb.is_some()
-                && lk.approach.material_top.is_none()
+                && over.0.is_none()
                 && matches!(params.kind().info().section, Section::Mill2D | Section::Mill3D)
             {
                 super::top_stock::note(

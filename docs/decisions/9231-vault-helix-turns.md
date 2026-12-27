@@ -2,7 +2,8 @@
 
 **What was decided.** A Circular vault with Pass start Outside or Inside flies
 `helix_closed` (#9213): each turn of a ring's helix ends on its start as it is.
-The flat disk, Pass start Auto, Bore and Pocket keep `helix_about`.
+The flat disk, Pass start Auto, Bore and Pocket keep `helix_about`. (#9237 moved
+Pass start Auto to `helix_closed` later.)
 
 **Why.** The start of that helix is a point of the ring. About a center off the
 1e-6 mm lattice (Y 10/3) that point is off the lattice too. The snapped turns

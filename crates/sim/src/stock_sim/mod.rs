@@ -108,6 +108,8 @@ mod dexel_tip;
 mod dexel_outline;
 mod declared_gaps;
 mod declared_layers;
+mod declared_shells;
+mod declared_walls;
 mod deviate;
 // #7192: how far a convicted gouge reaches into the part.
 mod overcut;

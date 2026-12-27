@@ -56,6 +56,19 @@ fn the_empty_part_of_the_bounds_is_a_gap() {
     assert_eq!([top(&filled, 9.0, 9.0), top(&filled, 5.0, 5.0)], [30.0, 5.0]);
 }
 
+/// #9245: a declared block without its top is as high as its sides, beside the
+/// carried stock too, where its bottom is the only surface.
+#[test]
+fn a_declared_block_without_its_top_is_a_gap_to_its_full_height() {
+    let full = block(-10.0, -10.0, 10.0, 10.0, 30.0);
+    let mut open = full.clone();
+    open.retain(|f| [f.a, f.b, f.c].iter().any(|p| p.z < 29.0));
+    assert_eq!(open.len(), 10);
+    let left = grid().with_tops(&vec![5.0; 1600]);
+    let filled = gaps(&open, &turned(&full)).expect("a gap").fill(&left, Ok).expect("filled");
+    assert_eq!([top(&filled, 9.0, 9.0), top(&filled, 5.0, 5.0)], [30.0, 5.0]);
+}
+
 /// The proof of the module law: no point of the declared block without carried
 /// material is in a column that keeps the carried top.
 #[test]

@@ -75,7 +75,8 @@ impl DeclaredGaps {
         let gap = |k: usize| {
             let inner = between.as_ref().map_or(f64::NEG_INFINITY, |b| b[k]);
             if want[k] > have[k] + LEVEL {
-                Some(want[k])
+                // Over the highest surface where the declared top is missing (#9245).
+                Some(want[k].max(inner))
             } else if inner.is_finite() {
                 Some(inner)
             } else {

@@ -21,6 +21,8 @@ mod stated_carried;
 mod stated_laid_bar;
 #[path = "stated_mesh.rs"]
 mod stated_mesh;
+#[path = "stated_old_copy.rs"]
+mod stated_old_copy;
 
 const DRILL: &str = "DR-0600";
 

@@ -181,12 +181,25 @@ pub(super) fn contour_reach(region: &Region, inside: bool, tool_d: f64) -> Regio
 /// first level engages the whole carried depth, which the user sees.
 pub const CARRIED_STOCK_NOTE: &str = "Carried stock:";
 
-pub(super) fn carried_note(path: &mut Toolpath, top: Option<f64>, material_top: Option<f64>) {
+/// The stock over the Top that the ladder carried, and the most its first level
+/// engages. A Circular vault with Pass start Auto starts each ring over that
+/// stock and cuts it in steps (#9237). Each other ladder takes it whole.
+pub(super) fn carried_over(params: &super::OpParams, top: Option<f64>, a: &camcraft_motion::approach::Approach) -> (Option<f64>, f64) {
+    match params {
+        super::OpParams::Circular { vault: true, pass_start: crate::machining2d::PassStart::Auto, stepdown, .. } => {
+            let over = a.stock_top.filter(|&m| top.is_some_and(|t| m > t + Z_TOL));
+            (a.material_top.or(over), *stepdown)
+        }
+        _ => (a.material_top, f64::INFINITY),
+    }
+}
+
+pub(super) fn carried_note(path: &mut Toolpath, top: Option<f64>, (material_top, step): (Option<f64>, f64)) {
     if let (Some(top), Some(m)) = (top, material_top) {
+        let first = step.min(m - top);
         path.notes.push(format!(
             "{CARRIED_STOCK_NOTE} the operation's top Z{top:.3} is below the material over its region (Z{m:.3}) - \
-             the first descent starts over that material and feeds down; the first level engages {:.3} mm",
-            m - top
+             the first descent starts over that material and feeds down; the first level engages {first:.3} mm"
         ));
     }
 }

@@ -21,6 +21,8 @@
 //!   planned on that stock. Material over its top is the user's word, as in the
 //!   clip: the stock of the setup ends there. So the outline is compared, and
 //!   the bottom: material under a later stock is in no check of that setup.
+//!   An unedited copy is not the user's word, so its top is compared too
+//!   (`old_copy`, #9275).
 //! - **A setup that takes what an earlier one leaves is read by the block where
 //!   that carry starts.** Its paths are judged on that whole block, so it is
 //!   not held when that is the stated block.
@@ -57,6 +59,8 @@ use crate::setup_stock::{self, StockSource};
 use crate::setup_stock_copy::{length, missing, stands_on};
 use crate::stock::StockShape;
 use crate::stock_sim::{Cut, LaidBar, cut_of, route};
+
+mod old_copy;
 
 /// The least length that holds the post, mm: as the check of #8078.
 const TOL: f64 = 1e-3;
@@ -372,20 +376,27 @@ fn not_covered(world: &World, lost: &Lost, stands: &str) -> Option<String> {
         if out(&block) && low.as_ref().is_none_or(out) {
             return Ok(Some("is smaller than that block, seen from +Z".to_owned()));
         }
-        if matches!(own.shape, StockShape::FromModel { .. }) && !own.fills_its_bounds() && !own.is_same(&block) {
-            return Ok(Some("is a model that is not a plain full block, so it is not sure that it covers that block".to_owned()));
-        }
         // The round top of a bar can only make the lost part start lower.
         let over = |low: &Block| {
             let flat = low.bounds.max.z.max(block.bounds.min.z);
             low.bar.as_ref().map_or(flat, |bar| bar.lost_from(&block.facets).map_or(block.bounds.min.z, |z| z.min(flat)))
         };
         let from = low.as_ref().map_or(block.bounds.min.z, over);
-        let under = match &own.bar {
-            Some(bar) => bar.out_under(&block.facets, from) > TOL,
-            None => false,
-        };
-        Ok((under || own.bounds.min.z > from + TOL).then(|| "starts over a part of that material".to_owned()))
+        let starts_over = || Some("starts over a part of that material".to_owned());
+        if own.bounds.min.z > from + TOL {
+            return Ok(starts_over());
+        }
+        // Before the round underside and the model: the line of an old copy says
+        // what to do (#9275).
+        let past = old_copy::ends_inside(world, stands, &own, &block, low.is_some().then_some(from))?;
+        if past.is_some() {
+            return Ok(past);
+        }
+        if own.bar.as_ref().is_some_and(|bar| bar.out_under(&block.facets, from) > TOL) {
+            return Ok(starts_over());
+        }
+        let open = matches!(own.shape, StockShape::FromModel { .. }) && !own.fills_its_bounds() && !own.is_same(&block);
+        Ok(open.then(|| "is a model that is not a plain full block, so it is not sure that it covers that block".to_owned()))
     };
     if not_before(world, &lost.setup, stands) {
         return None;
