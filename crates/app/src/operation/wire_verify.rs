@@ -19,7 +19,7 @@ use super::SrcRef;
 mod passage;
 #[path = "wire_verify_prior.rs"]
 mod prior;
-pub use passage::start_warnings;
+pub use passage::{START_EDGE, START_UNKNOWN, start_warnings};
 use prior::prior_cuts;
 pub(super) use prior::standing_setups;
 
