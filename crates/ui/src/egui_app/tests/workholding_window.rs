@@ -97,11 +97,21 @@ fn add_to_the_setup_places_the_picked_vise_as_one_undo_step_and_closes() {
 fn duplicate_writes_a_copy_that_the_editor_changes_and_the_sources_split_them() {
     let (mut h, dir) = open("dup");
     click(&mut h, "Vise 125 mm");
+    h.key_press(Key::Backspace);
+    h.run_steps(3);
+    let pane = &h.state().state.workholding;
+    assert!(pane.remove.is_none() && pane.note.is_some(), "a shipped item explains why it stays");
     click(&mut h, "Duplicate");
     assert_eq!(selected(&h).as_deref(), Some("Vise 125 mm copy"), "the copy is selected");
     let path = camcraft_app::fixture_library::library_path(&dir);
     let lib = camcraft_app::fixture_library::load_library(&path).expect("the file reads");
     assert_eq!(lib.items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["Vise 125 mm copy"]);
+    h.key_press(Key::Delete);
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Remove Vise 125 mm copy");
+    h.get_by_role_and_label(Role::Button, "Cancel").click();
+    h.run_steps(3);
+    assert!(h.state().state.workholding.remove.is_none());
     assert!(!off(&h, "Edit..."), "the copy can be edited");
     click(&mut h, "Edit...");
     let d = h.state_mut().state.workholding.editor.as_mut().expect("the editor is open");
@@ -137,5 +147,208 @@ fn a_still_frame_builds_no_rows_and_a_search_builds_them_once() {
     h.state_mut().state.workholding.browse.query = "plate".into();
     h.run_steps(5);
     assert_eq!(h.state().state.workholding.rows.builds, builds + 1, "one build for the new search");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Slice 42c: a star is a line of the preferences, not a command; the
+/// window starts on Favourites once a star exists; a copy the user makes is
+/// starred.
+#[test]
+fn a_star_is_a_preference_and_the_window_starts_on_favourites() {
+    let (mut h, dir) = open("stars");
+    assert_eq!(h.state().state.workholding.browse.source, rows::ALL, "no star yet: All");
+    click(&mut h, "Vise 150 mm");
+    click(&mut h, crate::egui_app::library_view::list::ADD);
+    let marks = h.state().state.session_prefs.library.favorite_fixtures.clone();
+    assert_eq!(marks, ["shipped:Vise 150 mm"]);
+    assert!(h.state().state.pending.is_empty(), "a star is not a command");
+    click(&mut h, "Duplicate");
+    assert!(h.state().state.session_prefs.library.fixture_is_favorite("mine:Vise 150 mm copy"), "a copy is starred");
+    h.state_mut().state.workholding.window = None;
+    h.run_steps(2);
+    h.state_mut().state.pending.push_back(CommandKind::FixtureLibraryInsertDialog(String::new()));
+    h.run_steps(4);
+    assert_eq!(h.state().state.workholding.browse.source, rows::FAVOURITES, "a star exists: Favourites first");
+    let view = h.state().state.workholding.rows.view_now();
+    let names: Vec<String> = view.groups.iter().flat_map(|g| g.rows.iter().map(|r| r.cells[rows::NAME].clone())).collect();
+    assert_eq!(names, ["Vise 150 mm", "Vise 150 mm copy"]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A blank shell with one part `dx` x `dy` x 30 in Setup1, its stock the
+/// same box, and the window open for Setup1.
+fn job(tag: &str, dx: f64, dy: f64) -> (H, std::path::PathBuf) {
+    use camcraft_app::commands::{CreateSetup, ImportModel, SetStock};
+    use camcraft_app::geometry::{Point3, cube};
+    let dir = std::env::temp_dir().join(format!("camcraft-workholding-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut h = Harness::builder().with_size(Vec2::new(1280.0, 720.0)).build_ui_state(frame, ShellUi::blank());
+    {
+        let st = &mut h.state_mut().state;
+        st.fixture_lib_dir = Some(dir.clone());
+        let w = &st.world;
+        st.history.execute(w, ImportModel::from_mesh("part", cube(Point3::new(0.0, 0.0, 0.0), Point3::new(dx, dy, 30.0))));
+        st.history.execute(w, CreateSetup::new(w, None, None).expect("Setup1"));
+        let stock = camcraft_app::stock::StockShape::Box { dx, dy, dz: 30.0 };
+        st.history.execute(w, SetStock::new(w, stock, camcraft_app::schema::Location::default()).expect("stock"));
+        st.doc_version += 1;
+        st.pending.push_back(CommandKind::FixtureLibraryInsertDialog("Setup1".into()));
+    }
+    h.run_steps(4);
+    (h, dir)
+}
+
+fn shown_names(h: &H) -> Vec<String> {
+    let view = h.state().state.workholding.rows.view_now();
+    view.groups.iter().flat_map(|g| g.rows.iter().map(|r| r.cells[rows::NAME].clone())).collect()
+}
+
+/// Slice 42d: "Fits the stock" is on for a setup with stock; a vise that
+/// holds the stock in neither turn is hidden and the count line says so;
+/// the Fit cell names the turn; a vise that holds it only turned offers
+/// "Turn the part 90° and add", which turns the part and places the vise in
+/// one undo step.
+#[test]
+fn fits_the_stock_hides_what_does_not_open_and_turns_the_part_to_add() {
+    let (mut h, dir) = job("fits", 100.0, 180.0);
+    assert!(h.state().state.workholding.fits, "on: the setup has a stock");
+    assert!(h.query_by_label("Fits the stock 100.000 × 180.000").is_some(), "the check names the stock");
+    let names = shown_names(&h);
+    assert!(!names.contains(&"Vise 52 mm self-centering".to_owned()), "opens 38.5, the stock is 100 and 180: hidden");
+    assert!(names.contains(&"Vise 100 mm".to_owned()), "opens 110: holds the 100 side");
+    let view = h.state().state.workholding.rows.view_now();
+    assert!(view.count.contains("vises do not open to 100.000 mm"), "{}", view.count);
+    let fit = |h: &H, name: &str| {
+        let v = h.state().state.workholding.rows.view_now();
+        v.groups.iter().flat_map(|g| g.rows.iter()).find(|r| r.cells[rows::NAME] == name).map(|r| r.cells[rows::FIT].clone())
+    };
+    assert_eq!(fit(&h, "Vise 125 mm").as_deref(), Some("part turned 90°"), "opens 160: only turned");
+    assert_eq!(fit(&h, "Vise 200 mm").as_deref(), Some("as it stands"), "opens 260");
+    h.state_mut().state.workholding.fits = false;
+    h.run_steps(3);
+    assert!(shown_names(&h).contains(&"Vise 52 mm self-centering".to_owned()), "one click lifts the check");
+    assert_eq!(fit(&h, "Vise 52 mm self-centering").as_deref(), Some("does not fit"));
+    click(&mut h, "Vise 125 mm");
+    assert!(h.query_by_label("Fits with the part turned 90°: 100.000 mm between the jaws, opens 160.000 mm").is_some(), "the verdict names both sizes");
+    click(&mut h, crate::egui_app::workholding_window::add::TURN_AND_ADD);
+    h.run_steps(4);
+    let w = &h.state().state.world;
+    assert_eq!(camcraft_app::commands::vise_turn_place::part_turn(w, "Setup1"), Some(90), "the part turned");
+    assert_eq!(camcraft_app::fixture::tagged(w, Some("Setup1")).len(), 1, "and the vise is placed");
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(3);
+    let w = &h.state().state.world;
+    assert!(camcraft_app::fixture::tagged(w, Some("Setup1")).is_empty(), "one undo takes both back");
+    assert_eq!(camcraft_app::commands::vise_turn_place::part_turn(w, "Setup1"), Some(0));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Slice 42e: "Save set-up…" on "This setup" writes the vise, the parallels
+/// and the stock's seat as one starred library row; "Add to Setup1" puts
+/// the whole stack back in one undo step.
+#[test]
+fn a_saved_set_up_comes_back_as_one_undo_step() {
+    use camcraft_app::commands::{AccessoryPlacement, InsertAccessory, InsertVise, VisePlacement};
+    let (mut h, dir) = job("setup", 150.0, 100.0);
+    {
+        let st = &mut h.state_mut().state;
+        st.workholding.window = None;
+        let w = &st.world;
+        let v = camcraft_app::vise::size("125 mm").expect("125").half_open();
+        let ins = InsertVise::new(w, &v, Some("Setup1"), VisePlacement::FitStock).expect("vise");
+        let name = ins.name().to_owned();
+        st.history.execute(w, ins);
+        let par = camcraft_app::accessory::Accessory::default_of("parallels").expect("parallels");
+        let placement = AccessoryPlacement::UnderStockInVise { vise: name, above: 5.0 };
+        st.history.execute(w, InsertAccessory::new(w, &par, Some("Setup1"), placement).expect("parallels"));
+        st.doc_version += 1;
+        st.pending.push_back(CommandKind::FixtureLibraryInsertDialog("Setup1".into()));
+    }
+    h.run_steps(4);
+    assert_eq!(h.state().state.workholding.page, Page::Setup, "the setup holds workholding: This setup first");
+    // The group on the page behind the window has the same button: fold it.
+    h.state_mut().state.setup_groups.set_open(crate::setup_groups::HomeGroup::Workholding, false);
+    h.run_steps(2);
+    click(&mut h, crate::egui_app::workholding_window::setup_page::SAVE);
+    let name = "Set-up Vise 125 mm on parallels";
+    assert_eq!(selected(&h).as_deref(), Some(name), "the set-up is selected on the Library page");
+    assert!(h.state().state.session_prefs.library.fixture_is_favorite(&format!("mine:{name}")), "and starred");
+    for _ in 0..2 {
+        h.state_mut().state.pending.push_back(CommandKind::Undo);
+        h.run_steps(3);
+    }
+    assert!(camcraft_app::fixture::tagged(&h.state().state.world, Some("Setup1")).is_empty(), "the setup is empty again");
+    click(&mut h, "Add to Setup1");
+    h.run_steps(3);
+    let w = &h.state().state.world;
+    assert_eq!(camcraft_app::fixture::tagged(w, Some("Setup1")).len(), 2, "the vise and the parallels");
+    let top = camcraft_app::model::stock_world_aabb_for(w, Some("Setup1")).expect("stock").max.z;
+    let jaws = camcraft_app::vise_jaws::jaw_top_z(w, Some("Setup1")).expect("jaws");
+    assert!((top - jaws - 5.0).abs() < 1e-6, "the stock stands 5 over the jaws again: {}", top - jaws);
+    h.state_mut().state.pending.push_back(CommandKind::Undo);
+    h.run_steps(3);
+    assert!(camcraft_app::fixture::tagged(&h.state().state.world, Some("Setup1")).is_empty(), "one undo takes the stack back");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Workholding DESIGN 6: the Setup page's Workholding group is the door of
+/// the library. "Add workholding" starts with "From the library…", which
+/// opens the Library page for this setup, also when the setup holds a vise;
+/// "Save set-up…" beside it saves the stack as one starred set-up.
+#[test]
+fn the_setup_page_opens_the_library_and_saves_the_set_up() {
+    use camcraft_app::commands::{InsertVise, VisePlacement};
+    use crate::egui_app::workholding_window::setup_page::SAVE;
+    let (mut h, dir) = job("door", 150.0, 100.0);
+    h.state_mut().state.workholding.window = None;
+    crate::actions::target(&mut h.state_mut().state, UiTarget::SetupNode("Setup1".into(), crate::state::SetupPage::Fixtures));
+    h.run_steps(4);
+    assert!(h.query_by_role_and_label(Role::Button, SAVE).is_none(), "nothing to save yet");
+    {
+        let st = &mut h.state_mut().state;
+        let w = &st.world;
+        let v = camcraft_app::vise::size("125 mm").expect("125").half_open();
+        st.history.execute(w, InsertVise::new(w, &v, Some("Setup1"), VisePlacement::FitStock).expect("vise"));
+        st.doc_version += 1;
+    }
+    h.run_steps(4);
+    click(&mut h, SAVE);
+    assert!(h.state().state.workholding.window.is_none(), "the page stays");
+    assert!(h.state().state.status.starts_with("Saved Set-up Vise 125 mm"), "{}", *h.state().state.status);
+    click(&mut h, crate::egui_app::fixtures_page::ADD);
+    let row = h.get_by_role_and_label(Role::Button, crate::egui_app::fixtures_page::FROM_LIBRARY).rect().center();
+    super::machines_pane::click_steps(&mut h, row);
+    h.run_steps(4);
+    let p = &h.state().state.workholding;
+    assert_eq!((p.window.as_deref(), p.page), (Some("Setup1"), Page::Library));
+    assert_eq!(shown_names(&h), ["Set-up Vise 125 mm"], "Favourites first: the saved set-up");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+// Slices 42j and 42k.
+#[path = "workholding_zero.rs"]
+mod zero;
+
+/// An entry of a newer CamCraft hides no other: the window lists the rest and
+/// says in one line what it leaves out; an edit in the window keeps the entry.
+#[test]
+fn an_entry_that_does_not_read_hides_no_other_and_stays_in_the_file() {
+    let (mut h, dir) = open("unread");
+    click(&mut h, "Vise 150 mm");
+    click(&mut h, "Duplicate");
+    let path = camcraft_app::fixture_library::library_path(&dir);
+    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("reads")).expect("json");
+    let row = serde_json::json!({ "name": "My zero-point system", "kind": "of tomorrow", "pitch": 52.0 });
+    v["fixtures"].as_array_mut().expect("rows").push(row.clone());
+    std::fs::write(&path, v.to_string()).expect("write");
+    click(&mut h, "Refresh");
+    assert!(shown_names(&h).contains(&"Vise 150 mm copy".to_owned()), "the user's other item is listed");
+    assert!(h.query_by_label_contains("1 not shown and kept in the file: fixture 'My zero-point system'").is_some(), "the line names it");
+    click(&mut h, "Vise 125 mm");
+    click(&mut h, "Duplicate");
+    assert!(h.query_by_label_contains("Duplicated as Vise 125 mm copy").is_some(), "the edit is done, and said");
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).expect("reads")).expect("json");
+    let rows = v["fixtures"].as_array().expect("rows");
+    assert!(rows.contains(&row) && rows.len() == 3, "{rows:?}");
     let _ = std::fs::remove_dir_all(dir);
 }

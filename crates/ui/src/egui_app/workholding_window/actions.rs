@@ -12,7 +12,7 @@
 use egui::{Id, Ui};
 use solidcraft_ui_kit::{Action, Tone};
 
-use camcraft_app::fixture_library::{self, LibraryError, LibraryItem};
+use camcraft_app::fixture_library::{self, LibraryItem};
 
 use super::rows::{Entry, What};
 use super::{add, editor, reread};
@@ -22,6 +22,9 @@ use crate::state::{CommandKind, State};
 
 /// The New… menu: the dialogs of today, each for one kind.
 const NEW: [&str; 4] = ["Built-in vise…", "Fixture plate…", "Accessory…", "Profile fixture…"];
+/// New… > the editor of a new zero-point system (slice 42j): a library
+/// item, not a fixture of the setup.
+pub(crate) const NEW_SYSTEM: &str = "Zero-point system…";
 /// The words of a shipped entry's Edit….
 pub(crate) const READ_ONLY: &str = "A shipped item is read-only: Duplicate it, then edit the copy";
 
@@ -29,6 +32,8 @@ pub(crate) const READ_ONLY: &str = "A shipped item is read-only: Duplicate it, t
 pub(crate) fn item_actions(ui: &mut Ui, state: &mut State, setup: &str) {
     let host = "workholding-actions";
     let mut queue: Option<CommandKind> = None;
+    let free = state.workholding.editor.is_none();
+    let mut system = false;
     kit_menu(ui, (host, "new"), "New...", 0.0, |ui| {
         for (k, label) in NEW.iter().enumerate() {
             if ui.selectable_label(false, *label).clicked() {
@@ -41,10 +46,13 @@ pub(crate) fn item_actions(ui: &mut Ui, state: &mut State, setup: &str) {
                 });
             }
         }
+        system = ui.add_enabled(free, egui::Button::selectable(false, NEW_SYSTEM)).clicked();
     })
-    .on_hover_text("Add a new vise, plate, accessory or profile to the setup with its own figures");
+    .on_hover_text("Add a new vise, plate, accessory or profile to the setup with its own figures, or a zero-point system to the library");
+    if system {
+        state.workholding.editor = Some(editor::Draft::new_system());
+    }
     let picked = add::selected(state).cloned();
-    let free = state.workholding.editor.is_none();
     if button_enabled(ui, free && picked.is_some(), "Duplicate")
         .on_hover_text("A copy in My fixtures that you can edit")
         .on_disabled_hover_text(add::PICK_FIRST)
@@ -70,6 +78,7 @@ pub(crate) fn item_actions(ui: &mut Ui, state: &mut State, setup: &str) {
             queue = Some(CommandKind::FixtureLibrarySaveDialog(setup.to_owned()));
         }
     });
+    let mut remove = crate::egui_app::panes::input_owner::remove(ui);
     kit_menu(ui, (host, "more"), "More", 0.0, |ui| {
         let shape = picked.as_ref().filter(|e| matches!(e.what, What::Mesh { .. }));
         if ui.add_enabled(shape.is_some(), egui::Button::selectable(false, "Place by position…")).clicked()
@@ -81,12 +90,16 @@ pub(crate) fn item_actions(ui: &mut Ui, state: &mut State, setup: &str) {
             }
             state.workholding.window = None;
         }
-        if ui.add_enabled(mine.is_some(), egui::Button::selectable(false, "Remove…")).clicked()
-            && let Some(e) = mine
-        {
-            state.workholding.remove = Some(e.name.clone());
-        }
+        remove |= ui.add_enabled(mine.is_some(), egui::Button::selectable(false, "Remove…")).clicked();
     });
+    if remove {
+        if let Some(e) = mine {
+            state.workholding.remove = Some(std::sync::Arc::new(e.clone()));
+        } else {
+            let why = if picked.is_none() { add::PICK_FIRST } else { READ_ONLY };
+            state.workholding.note = Some(why.into());
+        }
+    }
     if let Some(cmd) = queue {
         state.pending.push_back(cmd);
         state.workholding.window = None;
@@ -105,15 +118,18 @@ fn duplicate(state: &mut State, e: &Entry) {
     let name = free_name(state, &e.name);
     let done = state.fixture_library_path().and_then(|path| {
         let r = match &e.what {
-            What::Item(kind) => fixture_library::add_item(&path, LibraryItem { name: name.clone(), note: e.note.clone(), kind: kind.clone() }, false),
-            What::Mesh { .. } => fixture_library::load_library(&path).and_then(|lib| {
-                let mut copy = lib.fixtures.into_iter().find(|f| f.name == e.name).ok_or_else(|| LibraryError::NotFound(e.name.clone()))?;
+            What::Item(kind) => fixture_library::add_item(&path, LibraryItem { name: name.clone(), note: e.note.clone(), kind: kind.clone(), fits: e.fits.clone() }, false),
+            What::Mesh { original, .. } => {
+                let mut copy = original.as_ref().clone();
                 copy.name.clone_from(&name);
                 fixture_library::add_entries(&path, vec![copy], false)
-            }),
+            }
         };
         r.map_err(|err| err.to_string())
     });
+    if done.is_ok() {
+        super::star_added(state, std::slice::from_ref(&name));
+    }
     finish(state, done.map(|()| format!("Duplicated as {name}")), Some(&name));
 }
 
@@ -123,17 +139,22 @@ fn import_file(state: &mut State) {
     let Some(file) = crate::file_dialog::FileDialog::new().add_filter("Fixture library", &[fixture_library::EXTENSION]).pick_file() else { return };
     let done = state.fixture_library_path().and_then(|path| {
         let other = fixture_library::load_library(&file).map_err(|e| e.to_string())?;
-        let mine = fixture_library::load_library(&path).map_err(|e| e.to_string())?;
-        let (mut added, mut kept) = (0_usize, 0_usize);
-        let mut lib = mine;
-        for f in other.fixtures {
-            if lib.has(&f.name) { kept += 1 } else { lib.fixtures.push(f); added += 1 }
-        }
-        for i in other.items {
-            if lib.has(&i.name) { kept += 1 } else { lib.items.push(i); added += 1 }
-        }
-        fixture_library::save_library(&path, &lib).map_err(|e| e.to_string())?;
-        Ok(format!("Imported {added} items; {kept} kept their name in the library already"))
+        let unread: String = other.unread.iter().map(|u| format!("; not imported: {}", u.why)).collect();
+        let change = fixture_library::change_library(&path, |lib| {
+            let (mut added, mut kept) = (Vec::new(), 0_usize);
+            for f in other.fixtures {
+                if lib.has(&f.name) { kept += 1 } else { added.push(f.name.clone()); lib.fixtures.push(f) }
+            }
+            for i in other.items {
+                if lib.has(&i.name) { kept += 1 } else { added.push(i.name.clone()); lib.items.push(i) }
+            }
+            Ok((added, kept))
+        });
+        change.map(|(added, kept)| (added, kept, unread)).map_err(|e| e.to_string())
+    });
+    let done = done.map(|(added, kept, unread)| {
+        super::star_added(state, &added);
+        format!("Imported {} items; {kept} kept their name in the library already{unread}", added.len())
     });
     finish(state, done, None);
 }
@@ -151,8 +172,9 @@ pub(super) fn finish(state: &mut State, done: Result<String, String>, select: Op
 
 /// The Remove question: a kit prompt over the window.
 pub(crate) fn confirms(ctx: &egui::Context, state: &mut State) {
-    let Some(name) = state.workholding.remove.clone() else { return };
-    let ok = kit_prompt::named("Remove", std::slice::from_ref(&name));
+    let Some(shown) = state.workholding.remove.clone() else { return };
+    let name = &shown.name;
+    let ok = kit_prompt::named("Remove", std::slice::from_ref(name));
     let labels = Labels { ok: &ok, left: None, cancel: "Cancel" };
     let keys = kit_prompt::takes_keys(state, Prompt::FixtureLibrary);
     let answer = kit_prompt::ask(ctx, Id::unique("workholding-remove-prompt"), ("delete", "Remove from the library", Tone::Danger), &labels, keys, |ui| {
@@ -161,7 +183,17 @@ pub(crate) fn confirms(ctx: &egui::Context, state: &mut State) {
     match answer {
         Some(Action::Ok) => {
             state.workholding.remove = None;
-            let done = state.fixture_library_path().and_then(|p| fixture_library::delete_entry(&p, &name).map_err(|e| e.to_string()));
+            let done = state.fixture_library_path().and_then(|p| {
+                fixture_library::change_library(&p, |lib| {
+                    shown.check_original(lib)?;
+                    lib.items.retain(|e| e.name != *name);
+                    lib.fixtures.retain(|e| e.name != *name);
+                    Ok(())
+                }).map_err(|e| e.to_string())
+            });
+            if done.is_ok() && state.session_prefs.library.fixture_is_favorite(&format!("mine:{name}")) {
+                super::library::toggle(state, &format!("mine:{name}"));
+            }
             finish(state, done.map(|()| format!("Removed {name}")), None);
         }
         Some(_) => state.workholding.remove = None,

@@ -7,7 +7,9 @@
 
 use egui::Ui;
 use solidcraft_theme::Tokens;
-use solidcraft_ui_kit::{Text, section, text, value_row};
+use solidcraft_ui_kit::{CheckStatus, Text, check_status_line, section, text, value_row};
+
+use camcraft_app::commands::vise_turn_place::FitTurn;
 
 use camcraft_app::fixture_library::ItemKind;
 use camcraft_app::units::{Unit, len};
@@ -37,18 +39,55 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, setup: &str) {
     if let Some(note) = &e.note {
         text(ui, note, Text::Note("workholding-note"));
     }
+    let mut held = None;
+    if let (What::Item(ItemKind::Accessory(a)), Some(b)) = (&e.what, super::library::stock_of(state))
+        && let Some(h) = camcraft_app::accessory::shank::of(a)
+    {
+        // Slice 42k: a fact, no verdict: a shank takes any stock.
+        let shown = |v: f64| crate::egui_app::stock_info::shown_len(v, u);
+        let (along, across) = (b.max.x - b.min.x, b.max.y - b.min.y);
+        let words = format!("{} × {}", shown(along), shown(across));
+        text(ui, &format!("Stock {words} on the end of a Ø{} shank", mm(h.shank_diameter, u)), Text::Note("workholding-shank"));
+        held = Some(top_view::Held { along, across, turned: false, words });
+    }
+    if let Some((fit, w)) = super::rows::fit_of(&e, super::library::stock_of(state).as_ref()) {
+        // Slice 42d: the two sizes compared, nothing about grip or collision
+        // (those come from the checks after the vise is placed).
+        let stock = |v: f64| format!("{} {}", crate::egui_app::stock_info::shown_len(v, u), u.suffix());
+        let (n, o, tw) = (stock(w.across), mm(w.opens, u), stock(w.turned));
+        let (words, status) = match fit {
+            FitTurn::AsItStands => (format!("Fits as it stands: {n} between the jaws, opens {o}"), CheckStatus::Ok),
+            FitTurn::Turned => (format!("Fits with the part turned 90°: {tw} between the jaws, opens {o}"), CheckStatus::Ok),
+            FitTurn::Neither => (format!("Does not fit: {n} between the jaws ({tw} turned), opens {o}"), CheckStatus::Error),
+        };
+        check_status_line(ui, "workholding-verdict", &words, status);
+        let shown = |v: f64| crate::egui_app::stock_info::shown_len(v, u);
+        held = match fit {
+            FitTurn::AsItStands => Some(top_view::Held { along: w.turned, across: w.across, turned: false, words: format!("{} × {}", shown(w.turned), shown(w.across)) }),
+            FitTurn::Turned => Some(top_view::Held { along: w.across, across: w.turned, turned: true, words: format!("{} × {}", shown(w.across), shown(w.turned)) }),
+            FitTurn::Neither => None,
+        };
+    }
+    let list = state.workholding.list.clone().unwrap_or_default();
     ui.add_space(t.space_4);
     let wide = ui.available_width() > 2.0 * VIEW_W + t.space_16;
     ui.horizontal_top(|ui| {
-        let w = if wide { ui.available_width() - VIEW_W - t.space_16 } else { ui.available_width() };
+        let w = if wide { ui.available_width() - VIEW_W - t.space_16 - 2.0 * ui.spacing().item_spacing.x } else { ui.available_width() };
         ui.vertical(|ui| {
             ui.set_width(w);
+            if let Some(s) = super::system::of(&e) {
+                super::system::figures(ui, s, &list, u);
+                return;
+            }
             sections(ui, &e, u);
+            if let Some(fits) = &e.fits {
+                super::system::fits_section(ui, fits, &list, u);
+            }
             in_setup(ui, state, setup, &e);
         });
         if wide {
             ui.add_space(t.space_16);
-            top_view::draw(ui, &e, VIEW_W);
+            top_view::draw(ui, &e, VIEW_W, held.as_ref());
         }
     });
 }
@@ -83,17 +122,31 @@ fn sections(ui: &mut Ui, e: &Entry, u: Unit) {
                 value_row(ui, "Thread", &p.thread);
             });
         }
+        What::Item(ItemKind::Setup(st)) => {
+            section(ui, ("workholding-sheet", "Stack"), "Stack", true, |ui| {
+                value_row(ui, "Vise", &format!("{}, opens {}", st.vise.base_name(), mm(st.vise.max_opening, u)));
+                value_row(ui, "Parallels", if st.parallels.is_some() { "under the stock, fitted to it" } else { "none" });
+                let seat = st.above_jaws.map_or_else(|| "on the vise floor".to_owned(), |a| format!("{} over the jaws", mm(a, u)));
+                value_row(ui, "Stock top", &seat);
+                value_row(ui, "Jaw opening", "follows the stock");
+            });
+        }
+        // Slice 42j: `system::figures` draws it.
+        What::Item(ItemKind::System(_)) => {}
         What::Item(ItemKind::Accessory(a)) => {
             section(ui, ("workholding-sheet", "Figures"), "Figures", true, |ui| {
                 for (_, label, v) in a.dims() {
                     value_row(ui, label, &mm(v, u));
                 }
+                if let Some(h) = camcraft_app::accessory::shank::of(a) {
+                    value_row(ui, "Key turns", h.turns_words());
+                }
             });
         }
-        What::Mesh { facets, size } => {
+        What::Mesh { original, size } => {
             section(ui, ("workholding-sheet", "Shape"), "Shape", true, |ui| {
                 value_row(ui, "Size", &format!("{} × {} × {}", len(size[0], u, 3), len(size[1], u, 3), mm(size[2], u)));
-                value_row(ui, "Facets", &facets.to_string());
+                value_row(ui, "Facets", &original.facets.len().to_string());
             });
         }
     }
@@ -106,7 +159,7 @@ fn in_setup(ui: &mut Ui, state: &State, setup: &str, e: &Entry) {
     let w = &state.world;
     let n = camcraft_app::fixture::tagged(w, declared)
         .iter()
-        .filter(|(name, ent)| super::rows::fixture_key(w, name, ent) == key)
+        .filter(|(name, ent)| super::rows::fixture_key(name, camcraft_app::fixture::def_of(w, ent).as_ref()) == key)
         .count();
     section(ui, ("workholding-sheet", "In this setup"), "In this setup", true, |ui| {
         let words = if n == 0 { "Not in the setup yet".to_owned() } else { format!("{n} in the setup") };

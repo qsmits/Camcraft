@@ -9,26 +9,35 @@
 
 use std::sync::Arc;
 
-use camcraft_app::fixture_library::{ItemKind, Library, LibraryItem};
+use camcraft_app::commands::vise_turn_place::{FitTurn, fit_turn};
+use camcraft_app::fixture_library::{Fits, FixtureEntry, ItemKind, Library, LibraryError, LibraryItem};
+use camcraft_app::geometry::{Aabb, Point3};
 use camcraft_app::units::{Unit, len};
 use camcraft_app::vise::ViseStyle;
 use solidcraft_ui_kit::natural_cmp;
 
-use crate::egui_app::library_view::{Browse, list::ListRow, matches, sort};
+use crate::egui_app::library_view::{Browse, favourites_first, list::ListRow, matches, sort};
 
 /// The source segments, in the order of `Browse::source`.
-pub(crate) const SOURCES: [&str; 4] = ["All", "Shipped", "My fixtures", "In project"];
+pub(crate) const SOURCES: [&str; 5] = ["All", "Shipped", "My fixtures", "In project", "Favourites"];
+pub(crate) const ALL: usize = 0;
 pub(crate) const SHIPPED: usize = 1;
 pub(crate) const MINE: usize = 2;
 pub(crate) const IN_PROJECT: usize = 3;
+/// Slice 42c: the starred items; the window starts on it when one exists.
+pub(crate) const FAVOURITES: usize = 4;
 
 /// The group rows, in their order (set-ups first: a whole stack is the
 /// shortest way to a held part).
-pub(crate) const GROUPS: [&str; 5] = ["Set-ups", "Vises", "Pallets and plates", "Accessories", "Own shapes"];
+pub(crate) const GROUPS: [&str; 7] = ["Set-ups", "Vises", "Pallets and plates", "Holders", "Accessories", "Own shapes", "Zero-point systems"];
 pub(crate) const VISES: usize = 1;
 pub(crate) const PLATES: usize = 2;
-pub(crate) const ACCESSORIES: usize = 3;
-pub(crate) const OWN: usize = 4;
+/// Slice 42k: the shank holders.
+pub(crate) const HOLDERS: usize = 3;
+pub(crate) const ACCESSORIES: usize = 4;
+pub(crate) const OWN: usize = 5;
+/// Slice 42j: the systems an item can fit, last: they are not placed.
+pub(crate) const SYSTEMS: usize = 6;
 
 /// The columns: the place of a cell's text in [`Row::cells`].
 pub(crate) const NAME: usize = 0;
@@ -45,7 +54,7 @@ pub enum What {
     /// A parameter entry (a vise, a plate, an accessory).
     Item(ItemKind),
     /// A saved mesh: its facet count and the size of its box (mm).
-    Mesh { facets: usize, size: [f64; 3] },
+    Mesh { original: Arc<FixtureEntry>, size: [f64; 3] },
 }
 
 /// One entry of the catalogue.
@@ -56,11 +65,35 @@ pub struct Entry {
     /// A shipped entry is read-only and is not in the file.
     pub shipped: bool,
     pub what: What,
+    /// The zero-point system it states that it fits (slice 42j).
+    pub fits: Option<Fits>,
 }
 
 impl Entry {
     fn item(e: LibraryItem, shipped: bool) -> Self {
-        Self { name: e.name, note: e.note, shipped, what: What::Item(e.kind) }
+        Self { name: e.name, note: e.note, shipped, what: What::Item(e.kind), fits: e.fits }
+    }
+
+    pub(crate) fn mesh(&self) -> Option<&FixtureEntry> {
+        match &self.what {
+            What::Mesh { original, .. } => Some(original),
+            What::Item(_) => None,
+        }
+    }
+
+    /// Check the full catalogue entry inside the library write lock.
+    pub(super) fn check_original(&self, lib: &Library) -> Result<(), LibraryError> {
+        let same = match &self.what {
+            What::Mesh { original, .. } => lib.fixtures.contains(original),
+            What::Item(kind) => lib.items.iter().any(|e| {
+                e.name == self.name && e.note == self.note && &e.kind == kind && e.fits == self.fits
+            }),
+        };
+        if !self.shipped && !lib.cannot_read(&self.name) && same {
+            Ok(())
+        } else {
+            Err(LibraryError::Refused(format!("'{}' changed or was removed. Refresh the list.", self.name)))
+        }
     }
 
     /// Its id in the favourites: the source and the name.
@@ -69,13 +102,26 @@ impl Entry {
         format!("{}:{}", if self.shipped { "shipped" } else { "mine" }, self.name)
     }
 
+    /// The vise of a vise entry or of a saved set-up (slice 42e).
+    #[must_use]
+    pub fn vise(&self) -> Option<&camcraft_app::vise::ViseParams> {
+        match &self.what {
+            What::Item(ItemKind::Vise(p)) => Some(p),
+            What::Item(ItemKind::Setup(st)) => Some(&st.vise),
+            _ => None,
+        }
+    }
+
     /// Its group's place in [`GROUPS`].
     #[must_use]
     pub fn slot(&self) -> usize {
         match &self.what {
             What::Item(ItemKind::Vise(_)) => VISES,
             What::Item(ItemKind::Plate(_)) => PLATES,
+            What::Item(ItemKind::Accessory(a)) if camcraft_app::accessory::shank::of(a).is_some() => HOLDERS,
             What::Item(ItemKind::Accessory(_)) => ACCESSORIES,
+            What::Item(ItemKind::Setup(_)) => 0,
+            What::Item(ItemKind::System(_)) => SYSTEMS,
             What::Mesh { .. } => OWN,
         }
     }
@@ -88,6 +134,8 @@ impl Entry {
             What::Item(ItemKind::Vise(_)) => "Vise",
             What::Item(ItemKind::Plate(_)) => "Fixture plate",
             What::Item(ItemKind::Accessory(a)) => a.label(),
+            What::Item(ItemKind::Setup(_)) => "Saved set-up",
+            What::Item(ItemKind::System(_)) => "Zero-point system",
             What::Mesh { .. } => "Own shape",
         }
     }
@@ -100,17 +148,18 @@ impl Entry {
             What::Item(ItemKind::Vise(p)) => format!("vise:{}", p.size),
             What::Item(ItemKind::Plate(p)) => format!("plate:{}", p.size),
             What::Item(ItemKind::Accessory(a)) => format!("accessory:{}", a.kind()),
+            What::Item(ItemKind::Setup(st)) => format!("vise:{}", st.vise.size),
+            What::Item(ItemKind::System(_)) => format!("system:{}", self.name),
             What::Mesh { .. } => format!("mesh:{}", self.name),
         }
     }
 }
 
-/// The key of fixture `name` (entity `e`) of the document, as
+/// The key of fixture `name` (its definition `d`) of the document, as
 /// [`Entry::key`] names the entry it came from.
 #[must_use]
-pub fn fixture_key(world: &flecs_ecs::prelude::World, name: &str, e: &flecs_ecs::prelude::Entity) -> String {
-    let d = camcraft_app::fixture::def_of(world, e);
-    match d.as_ref().map(|d| (&d.vise, &d.plate.plate, &d.accessory)) {
+pub fn fixture_key(name: &str, d: Option<&camcraft_app::schema::FixtureDef>) -> String {
+    match d.map(|d| (&d.vise, &d.plate.plate, &d.accessory)) {
         Some((Some(v), _, _)) => format!("vise:{}", v.size),
         Some((_, Some(p), _)) => p.params.as_ref().map_or_else(|| format!("mesh:{name}"), |p| format!("plate:{}", p.size)),
         Some((_, _, Some(a))) => format!("accessory:{}", a.kind()),
@@ -129,7 +178,7 @@ pub fn catalogue(lib: Library) -> Vec<Entry> {
             ([lo[0].min(p.x), lo[1].min(p.y), lo[2].min(p.z)], [hi[0].max(p.x), hi[1].max(p.y), hi[2].max(p.z)])
         });
         let size = [0, 1, 2].map(|k| (hi[k] - lo[k]).max(0.0));
-        Entry { name: e.name, note: e.note, shipped: false, what: What::Mesh { facets: e.facets.len(), size } }
+        Entry { name: e.name.clone(), note: e.note.clone(), shipped: false, fits: e.fits.clone(), what: What::Mesh { original: Arc::new(e), size } }
     });
     shipped.chain(items).chain(meshes).collect()
 }
@@ -182,6 +231,8 @@ pub struct View {
     pub groups: Vec<Group>,
     /// The line under the list.
     pub count: String,
+    /// The rows that "Fits the stock" hides.
+    pub more: usize,
 }
 
 impl View {
@@ -197,32 +248,81 @@ pub struct Inputs {
     /// The keys of the fixtures in the document (`Entry::key`).
     pub used: Vec<String>,
     pub unit: Unit,
+    /// The starred ids (slice 42c).
+    pub stars: Vec<String>,
+    /// Slice 42d: the setup's stock box (min, max), if it has a stock.
+    pub stock: Option<[f64; 6]>,
+    /// Slice 42d: "Fits the stock" is on: a vise that holds the stock in
+    /// neither turn is hidden.
+    pub fits: bool,
+}
+
+impl Inputs {
+    /// The stock as a box.
+    #[must_use]
+    pub fn stock_box(&self) -> Option<Aabb> {
+        self.stock.map(|[a, b, c, d, e, f]| Aabb { min: Point3::new(a, b, c), max: Point3::new(d, e, f) })
+    }
+}
+
+/// Slice 42d: how a vise entry (or a set-up's vise, 42e) holds the stock
+/// (`None`: no vise, or no stock).
+#[must_use]
+pub fn fit_of(e: &Entry, stock: Option<&Aabb>) -> Option<(FitTurn, camcraft_app::commands::vise_turn_place::Widths)> {
+    Some(fit_turn(e.vise()?, stock?))
+}
+
+/// The Fit cell's words.
+#[must_use]
+pub fn fit_words(fit: FitTurn) -> &'static str {
+    match fit {
+        FitTurn::AsItStands => "as it stands",
+        FitTurn::Turned => "part turned 90°",
+        FitTurn::Neither => "does not fit",
+    }
 }
 
 /// The view for `list` under `browse`.
 #[must_use]
 pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
     let query = browse.query.to_lowercase();
+    let stock = inputs.stock_box();
+    let (mut hidden, mut narrowest) = (0_usize, f64::MAX);
     let mut rows: Vec<(usize, Row)> = Vec::new();
     for (index, e) in list.iter().enumerate() {
         let in_use = inputs.used.contains(&e.key());
-        let shown = match browse.source {
+        let favorite = inputs.stars.contains(&e.id());
+        let shown = match browse.place() {
             SHIPPED => e.shipped,
             MINE => !e.shipped,
             IN_PROJECT => in_use,
+            FAVOURITES => favorite,
             _ => true,
         };
         if !shown {
             continue;
         }
-        let row = row(index, e, in_use, inputs.unit);
-        let text = [row.cells[NAME].as_str(), GROUPS[e.slot()], e.kind_word(), e.note.as_deref().unwrap_or("")].join("\n");
-        if matches(&text.to_lowercase(), &query) {
-            rows.push((e.slot(), row));
+        let fit = fit_of(e, stock.as_ref());
+        let mut row = row(index, e, (in_use, favorite), inputs.unit);
+        if let Some((f, _)) = fit {
+            row.cells[FIT] = fit_words(f).to_owned();
         }
+        let text = [row.cells[NAME].as_str(), GROUPS[e.slot()], e.kind_word(), e.note.as_deref().unwrap_or("")].join("\n");
+        if !matches(&text.to_lowercase(), &query) {
+            continue;
+        }
+        if inputs.fits
+            && let Some((FitTurn::Neither, w)) = fit
+        {
+            hidden += 1;
+            narrowest = narrowest.min(w.across.min(w.turned));
+            continue;
+        }
+        rows.push((e.slot(), row));
     }
     rows.sort_by(|(_, a), (_, b)| natural_cmp(&a.cells[NAME], &b.cells[NAME]).then_with(|| a.key.cmp(&b.key)));
     sort::apply(&mut rows, browse.order, |(_, r), column| r.cells.get(column).map_or("", String::as_str));
+    favourites_first(browse, &mut rows, |(_, r)| r.favorite);
     let shown = rows.len();
     let mut groups: Vec<Group> = (0..GROUPS.len()).map(|slot| Group { slot, rows: Vec::new() }).collect();
     for (slot, row) in rows {
@@ -231,24 +331,35 @@ pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
         }
     }
     groups.retain(|g| !g.rows.is_empty());
-    let count = if browse.filters() { format!("{shown} of {} items", list.len()) } else { format!("{shown} items") };
-    View { groups, count }
+    favourites_first(browse, &mut groups, |g| g.rows.first().is_some_and(|r| r.favorite));
+    let all = if browse.filters() || hidden > 0 { format!("{shown} of {} items", list.len()) } else { format!("{shown} items") };
+    let count = if hidden > 0 {
+        let what = if hidden == 1 { "vise does" } else { "vises do" };
+        format!("{all} · {hidden} {what} not open to {} {}", crate::egui_app::stock_info::shown_len(narrowest, inputs.unit), inputs.unit.suffix())
+    } else {
+        all
+    };
+    View { groups, count, more: hidden }
 }
 
-fn row(index: usize, e: &Entry, in_use: bool, unit: Unit) -> Row {
-    let (jaw, opens) = match &e.what {
-        What::Item(ItemKind::Vise(p)) => (len(p.jaw_width, unit, 3), len(p.max_opening, unit, 3)),
-        _ => (String::new(), String::new()),
-    };
+fn row(index: usize, e: &Entry, (in_use, favorite): (bool, bool), unit: Unit) -> Row {
+    let (jaw, opens) = e.vise().map_or_else(Default::default, |p| (len(p.jaw_width, unit, 3), len(p.max_opening, unit, 3)));
     let state = if in_use { "in project" } else { "" };
     Row {
         index,
         key: e.name.clone(),
-        cells: [e.name.clone(), jaw, opens, String::new(), state.to_owned(), String::new()],
+        cells: [e.name.clone(), jaw, opens, String::new(), state.to_owned(), if favorite { "*" } else { "" }.to_owned()],
         id: e.id(),
-        favorite: false,
+        favorite,
         from: if e.shipped { "Shipped with CamCraft".to_owned() } else { "My fixtures".to_owned() },
     }
+}
+
+/// Slice 42c: the source the window starts on: Favourites when an item of
+/// the catalogue carries a star, else All (as the Machines window, #7699).
+#[must_use]
+pub fn start_source(list: &[Entry], stars: &[String]) -> usize {
+    if list.iter().any(|e| stars.contains(&e.id())) { FAVOURITES } else { ALL }
 }
 
 /// What a view was built from: the catalogue, the inputs, the search, the

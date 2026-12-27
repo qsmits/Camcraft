@@ -12,7 +12,7 @@
 
 use std::sync::Arc;
 
-use egui::{Id, Rect, ScrollArea, Ui, pos2};
+use egui::{Id, Rect, Ui, pos2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::Action;
 
@@ -26,7 +26,8 @@ mod detail;
 pub(crate) mod editor;
 pub(crate) mod library;
 pub(crate) mod rows;
-mod setup_page;
+pub(crate) mod setup_page;
+pub(crate) mod system;
 mod top_view;
 
 /// The window's pages.
@@ -57,6 +58,8 @@ pub struct Pane {
     /// Why the library file did not read, if it did not (the shipped
     /// entries still show).
     pub read_error: Option<String>,
+    /// The entries of the file that this version cannot read, in one line.
+    pub left_out: Option<String>,
     /// The selected row, an index into `list`.
     pub selected: Option<usize>,
     /// The row that the next frame scrolls into view.
@@ -68,7 +71,14 @@ pub struct Pane {
     /// The entry open in the editor (in the detail card's place).
     pub editor: Option<editor::Draft>,
     /// The entry that the Remove question asks about.
-    pub remove: Option<String>,
+    pub remove: Option<Arc<rows::Entry>>,
+    /// The next read of the catalogue picks the starting source (42c).
+    pub start: bool,
+    /// Slice 42d: the check "Fits the stock" is on.
+    pub fits: bool,
+    /// The "This setup" page's selected item and its table's view state.
+    pub setup_selected: Option<usize>,
+    pub setup_browse: Browse,
 }
 
 impl State {
@@ -81,8 +91,18 @@ impl State {
             let holds = !camcraft_app::fixture::tagged(&self.world, declared).is_empty();
             self.workholding.page = if holds { Page::Setup } else { Page::Library };
             self.workholding.list = None;
+            self.workholding.start = true;
+            // Slice 42d: "Fits the stock" is on when the setup has a stock.
+            self.workholding.fits = camcraft_app::vise_fit::has_stock(&self.world, declared);
         }
         self.workholding.window = Some(name);
+    }
+
+    /// The same window on its Library page: "From the library…" of the Setup
+    /// page, also on a setup that holds workholding.
+    pub(crate) fn open_workholding_library(&mut self, name: String) {
+        self.open_workholding_window(name);
+        self.workholding.page = Page::Library;
     }
 }
 
@@ -97,9 +117,28 @@ pub(crate) fn refresh(state: &mut State) {
         Ok(lib) => (lib, None),
         Err(why) => (Default::default(), Some(why)),
     };
+    let left_out = lib.left_out();
+    let list = rows::catalogue(lib);
     let p = &mut state.workholding;
+    if std::mem::take(&mut p.start) {
+        // Slice 42c: the window starts on Favourites when a star exists.
+        p.browse.source = rows::start_source(&list, &state.session_prefs.library.favorite_fixtures);
+    }
     p.read_error = error;
-    p.list = Some(Arc::new(rows::catalogue(lib)));
+    p.left_out = left_out;
+    p.list = Some(Arc::new(list));
+}
+
+/// Slice 42c: star each of the user's items `names` (an item the user adds
+/// is starred, as a machine file is).
+pub(crate) fn star_added(state: &mut State, names: &[String]) {
+    let mut changed = false;
+    for n in names {
+        changed |= state.session_prefs.library.star_fixture(&format!("mine:{n}"));
+    }
+    if changed {
+        state.persist_prefs();
+    }
 }
 
 /// Read the catalogue again (after a file edit) and select the entry named
@@ -129,7 +168,7 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     let title = if setup.is_empty() { TITLE.to_owned() } else { format!("{TITLE} - {setup}") };
     let on_library = state.workholding.page == Page::Library;
     let gate = add::gate(state, &setup);
-    let frame = Frame { id: window_id(), icon: "folder", title: &title, primary: &gate.label, ready: on_library && gate.why.is_none() };
+    let frame = Frame { id: window_id(), icon: "folder", title: &title, primary: &gate.label, ready: on_library && gate.why.is_none(), close: "Close", third: None };
     let (closed, action) = frame::window(
         ctx,
         &frame,
@@ -139,6 +178,8 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
             if on_library {
                 super::kit_window::primary_hint(ui, || gate.hint());
                 actions::item_actions(ui, s, &setup);
+            } else {
+                setup_page::actions(ui, s, &setup);
             }
         },
     );
@@ -147,13 +188,6 @@ pub(crate) fn window(ctx: &egui::Context, state: &mut State) {
     if closed || action == Action::Cancel || added {
         state.workholding.window = None;
     }
-}
-
-/// "This setup" stands in a column of the Machines window's width, centred:
-/// wider, a value runs far from its label.
-fn setup_column(below: Rect) -> Rect {
-    let half = (super::machines_window::SETUP_W / 2.0).min(below.width() / 2.0);
-    Rect::from_x_y_ranges(below.center().x - half..=below.center().x + half, below.y_range())
 }
 
 /// The page switch, then the page, in a block `height` tall.
@@ -167,11 +201,6 @@ fn body(ui: &mut Ui, state: &mut State, setup: &str, height: f32) {
     let below = Rect::from_min_max(pos2(under.left(), under.top() + t.space_12), under.max);
     match state.workholding.page {
         Page::Library => place(ui, "workholding-library", below, |ui| library::page(ui, state, setup)),
-        Page::Setup => place(ui, "workholding-setup", setup_column(below), |ui| {
-            super::kit_window::wrap_text(ui);
-            ScrollArea::vertical().id_salt("workholding_setup").auto_shrink([false, false]).show(ui, |ui| {
-                solidcraft_ui_kit::scope(ui, |ui| setup_page::draw(ui, state, setup));
-            });
-        }),
+        Page::Setup => place(ui, "workholding-setup", below, |ui| setup_page::draw(ui, state, setup)),
     }
 }
