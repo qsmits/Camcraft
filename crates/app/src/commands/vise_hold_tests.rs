@@ -23,6 +23,9 @@ use crate::{fixture, model, project};
 
 type World = flecs_ecs::prelude::World;
 
+#[path = "vise_claims_tests.rs"]
+mod claims;
+
 fn at(x: f64, y: f64, z: f64) -> Location {
     Location { pos: Point3::new(x, y, z), ..Location::default() }
 }
@@ -216,8 +219,8 @@ fn what_the_user_did_makes_it_a_placement_of_the_user() {
     }
 }
 
-/// A pair that hangs out at the end of the jaws is the pair of this vise: it goes under
-/// the middle, and the step names it.
+/// The pair that CamCraft put in gets a new height, and there is one pair. A pair that the
+/// user moved is the user's: the step stops at it, by name, and it stays.
 #[test]
 fn one_vise_never_gets_a_second_pair() {
     let mut j = Job::new(Some("Setup1"), (100.0, 60.0));
@@ -225,16 +228,21 @@ fn one_vise_never_gets_a_second_pair() {
     j.raise(&v, 5.0);
     let bars = j.bars();
     let z = j.pos(&bars[0])[2];
-    j.place(&bars[0], at(65.0, 0.0, z));
     let moved = j.raise(&v, 6.0);
-    assert_eq!(j.bars(), bars, "the same pair");
-    assert!(moved.contains(&bars[0]) && moved.contains(&v) && moved.len() == 2, "{moved:?}");
+    assert!(j.bars() == bars && moved == [bars[0].clone(), v.clone()], "the same pair: {moved:?}");
     assert!(near(j.pos(&bars[0]), [0.0, 0.0, z - 1.0]), "{:?}", j.pos(&bars[0]));
-    // Two pairs: which one is not for the program to say.
-    let more = Accessory::Parallels { height: 5.0, thickness: 3.0, length: 40.0, spacing: 20.0 };
-    j.h.execute(&j.w, InsertAccessory::new(&j.w, &more, j.setup, AccessoryPlacement::At(at(0.0, 0.0, z - 1.0))).expect("a second pair"));
+    j.place(&bars[0], at(65.0, 0.0, z));
+    let was = j.file();
     let why = RaiseInVise::new(&j.w, j.setup, &v, 7.0).err().expect("refused").to_string();
-    assert!(j.bars().iter().all(|b| why.contains(b.as_str())) && why.contains("take it out first"), "{why}");
+    assert!(why.contains(&format!("'{}' stands in '{v}'", bars[0])) && why.contains("take it out first"), "{why}");
+    assert_eq!(j.file(), was);
+    // Of a vise that the user placed, the pair of CamCraft is CamCraft's too.
+    let mut j = Job::new(Some("Setup1"), (100.0, 60.0));
+    let v = j.vise(&listed("125 mm").with_opening(60.0), VisePlacement::At(at(5.0, 30.0, 0.0)));
+    j.raise(&v, 5.0);
+    j.raise(&v, 6.0);
+    assert!(j.bars().len() == 1 && !Fit::stands(&j.w, &v));
+    assert!(j.follow(100.0, 70.0).moved.is_empty(), "but the vise follows nothing");
 }
 
 /// 2 mm lower than the vise floor the pair carries nothing.
@@ -251,9 +259,10 @@ fn a_pair_that_does_not_touch_carries_nothing() {
     let f = j.fact(&v);
     assert!(f.sound().is_none() && f.held().is_some(), "{f:?}");
     assert!(j.turn([0.0, 0.0, 90.0]).err().expect("refused").contains("2.000 mm"));
-    // A height that is typed again puts them right.
-    j.raise(&v, 5.0);
+    // "Put the part in the vise" puts them right, and they are CamCraft's again.
+    j.h.execute(&j.w, SeatFixture::new(&j.w, &v).expect("seats"));
     assert!(j.fact(&v).sound().is_some());
+    j.raise(&v, 6.0);
 }
 
 /// Bars that the user moved by 5 mm stay, whatever happens to the stock.
@@ -284,7 +293,7 @@ fn two_vises_that_hold_one_part_are_judged_together() {
     names.sort();
     assert_eq!(names, [a.clone(), b.clone()]);
     j.h.execute(&j.w, turn);
-    assert!(j.fact(&a).sound().is_some() && j.fact(&b).sound().is_some());
+    assert!([&a, &b].iter().all(|v| j.fact(v).seat.is_some() && j.fact(v).found.is_empty()));
     // Across the jaws the bar is 400: refused, by name.
     let why = j.turn([0.0, 0.0, 90.0]).err().expect("too wide");
     assert!(why.contains(&a) && why.contains("cannot hold"), "{why}");
