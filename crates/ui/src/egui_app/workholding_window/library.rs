@@ -55,7 +55,7 @@ fn fits_check(ui: &mut Ui, state: &mut State) {
     let shown = |v: f64| crate::egui_app::stock_info::shown_len(v, u);
     let words = format!("Fits the stock {} × {}", shown(b.max.x - b.min.x), shown(b.max.y - b.min.y));
     solidcraft_ui_kit::checkbox(ui, &words, &mut state.workholding.fits)
-        .on_hover_text("Show only the vises that open to the stock, as it stands or with the part turned 90°");
+        .on_hover_text("Show only the vises that open to the stock");
 }
 
 /// The view for the catalogue and what the user browses by now.

@@ -315,9 +315,7 @@ fn the_setup_page_opens_the_library_and_saves_the_set_up() {
     click(&mut h, SAVE);
     assert!(h.state().state.workholding.window.is_none(), "the page stays");
     assert!(h.state().state.status.starts_with("Saved Set-up Vise 125 mm"), "{}", *h.state().state.status);
-    click(&mut h, crate::egui_app::fixtures_page::ADD);
-    let row = h.get_by_role_and_label(Role::Button, crate::egui_app::fixtures_page::FROM_LIBRARY).rect().center();
-    super::machines_pane::click_steps(&mut h, row);
+    click(&mut h, crate::egui_app::fixtures_page::FROM_LIBRARY);
     h.run_steps(4);
     let p = &h.state().state.workholding;
     assert_eq!((p.window.as_deref(), p.page), (Some("Setup1"), Page::Library));

@@ -11,7 +11,6 @@ use egui::{Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{Text, text};
 
-use camcraft_app::accessory::{Accessory, ShankHolder};
 use camcraft_app::fixture_library::system::Pattern;
 use camcraft_app::fixture_library::{ItemKind, ZeroPointSystem};
 
@@ -21,11 +20,10 @@ use super::rows::{Entry, What};
 const MAX_DOTS: usize = 400;
 
 /// The stock as the fit holds it (slice 42d): its side along the jaws, its
-/// side between them, whether the part is turned, and its size in words.
+/// side between them, and its size in words.
 pub(super) struct Held {
     pub along: f64,
     pub across: f64,
-    pub turned: bool,
     pub words: String,
 }
 
@@ -56,7 +54,6 @@ pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
                     at.rect(0.5 * (wide - h.along), back + v.jaw_thickness, h.along, open, p, t.accent_soft, Stroke::new(1.0, t.accent));
                 }
                 match held {
-                    Some(h) if h.turned => format!("Top view · part turned 90° · stock {} between the jaws", h.words),
                     Some(h) => format!("Top view · stock {} between the jaws", h.words),
                     None => "Top view · fixed jaw at the back".to_owned(),
                 }
@@ -79,7 +76,6 @@ pub(super) fn draw(ui: &mut Ui, e: &Entry, width: f32, held: Option<&Held>) {
                 "Top view · its box".to_owned()
             }
             (None, What::Item(ItemKind::System(s))) => paint_system(p, rect, s),
-            (None, What::Item(ItemKind::Accessory(Accessory::ShankHolder(h)))) => paint_holder(p, rect, h, held),
             (None, What::Item(_)) => "No top view for an accessory".to_owned(),
         }
     });
@@ -103,24 +99,6 @@ fn framed(ui: &mut Ui, width: f32, paint: impl FnOnce(&egui::Painter, Rect) -> S
         crate::egui_app::kit_window::wrap_text(ui);
         text(ui, &caption, Text::Note("workholding-top-view"));
     });
-}
-
-/// A shank holder (slice 42k): the block, the shank with its key, and the
-/// stock over the shank's end.
-fn paint_holder(p: &egui::Painter, rect: Rect, h: &ShankHolder, stock: Option<&Held>) -> String {
-    let t = Tokens::get();
-    let steel = Stroke::new(1.0, t.text_dim);
-    let (sx, sy) = stock.map_or((0.0, 0.0), |s| (s.along, s.across));
-    let (w, d) = (h.block_length.max(sx), h.block_width.max(sy));
-    let at = scale(rect, w, d);
-    let (cx, cy) = (0.5 * w, 0.5 * d);
-    at.rect(cx - 0.5 * h.block_length, cy - 0.5 * h.block_width, h.block_length, h.block_width, p, t.panel_header, steel);
-    let r = 0.5 * h.shank_diameter;
-    p.circle(at.point(cx, cy), r as f32 * at.k, t.border, steel);
-    at.rect(cx + r, cy - 0.5 * h.key_size, h.key_size, h.key_size, p, t.text_dim, steel);
-    let Some(s) = stock else { return "Top view · block and shank, key at 0°".to_owned() };
-    at.rect(cx - 0.5 * sx, cy - 0.5 * sy, sx, sy, p, Color32::TRANSPARENT, Stroke::new(1.0, t.accent));
-    format!("Top view · stock {} over the shank end", s.words)
 }
 
 /// Studs as circles, the key at the stud's +X side, the body under them and

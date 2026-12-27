@@ -9,7 +9,6 @@
 
 use std::sync::Arc;
 
-use camcraft_app::commands::vise_turn_place::{FitTurn, fit_turn};
 use camcraft_app::fixture_library::{Fits, FixtureEntry, ItemKind, Library, LibraryError, LibraryItem};
 use camcraft_app::geometry::{Aabb, Point3};
 use camcraft_app::units::{Unit, len};
@@ -29,15 +28,13 @@ pub(crate) const FAVOURITES: usize = 4;
 
 /// The group rows, in their order (set-ups first: a whole stack is the
 /// shortest way to a held part).
-pub(crate) const GROUPS: [&str; 7] = ["Set-ups", "Vises", "Pallets and plates", "Holders", "Accessories", "Own shapes", "Zero-point systems"];
+pub(crate) const GROUPS: [&str; 6] = ["Set-ups", "Vises", "Pallets and plates", "Accessories", "Own shapes", "Zero-point systems"];
 pub(crate) const VISES: usize = 1;
 pub(crate) const PLATES: usize = 2;
-/// Slice 42k: the shank holders.
-pub(crate) const HOLDERS: usize = 3;
-pub(crate) const ACCESSORIES: usize = 4;
-pub(crate) const OWN: usize = 5;
+pub(crate) const ACCESSORIES: usize = 3;
+pub(crate) const OWN: usize = 4;
 /// Slice 42j: the systems an item can fit, last: they are not placed.
-pub(crate) const SYSTEMS: usize = 6;
+pub(crate) const SYSTEMS: usize = 5;
 
 /// The columns: the place of a cell's text in [`Row::cells`].
 pub(crate) const NAME: usize = 0;
@@ -118,7 +115,6 @@ impl Entry {
         match &self.what {
             What::Item(ItemKind::Vise(_)) => VISES,
             What::Item(ItemKind::Plate(_)) => PLATES,
-            What::Item(ItemKind::Accessory(a)) if camcraft_app::accessory::shank::of(a).is_some() => HOLDERS,
             What::Item(ItemKind::Accessory(_)) => ACCESSORIES,
             What::Item(ItemKind::Setup(_)) => 0,
             What::Item(ItemKind::System(_)) => SYSTEMS,
@@ -252,8 +248,8 @@ pub struct Inputs {
     pub stars: Vec<String>,
     /// Slice 42d: the setup's stock box (min, max), if it has a stock.
     pub stock: Option<[f64; 6]>,
-    /// Slice 42d: "Fits the stock" is on: a vise that holds the stock in
-    /// neither turn is hidden.
+    /// Slice 42d: "Fits the stock" is on: a vise that does not open to the
+    /// stock is hidden.
     pub fits: bool,
 }
 
@@ -265,20 +261,38 @@ impl Inputs {
     }
 }
 
+/// How a vise holds the stock (slice 42d): as it stands, or not at all.
+/// Turning the part to suit the vise is the setup page's job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fit {
+    AsItStands,
+    Neither,
+}
+
+/// The two widths that the verdict names: the stock across the jaws and how
+/// far the vise opens (mm).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Widths {
+    pub across: f64,
+    pub opens: f64,
+}
+
 /// Slice 42d: how a vise entry (or a set-up's vise, 42e) holds the stock
 /// (`None`: no vise, or no stock).
 #[must_use]
-pub fn fit_of(e: &Entry, stock: Option<&Aabb>) -> Option<(FitTurn, camcraft_app::commands::vise_turn_place::Widths)> {
-    Some(fit_turn(e.vise()?, stock?))
+pub fn fit_of(e: &Entry, stock: Option<&Aabb>) -> Option<(Fit, Widths)> {
+    let (vise, stock) = (e.vise()?, stock?);
+    let widths = Widths { across: stock.max.y - stock.min.y, opens: vise.max_opening };
+    let fit = if camcraft_app::vise::fit_to_stock(vise, stock).is_ok() { Fit::AsItStands } else { Fit::Neither };
+    Some((fit, widths))
 }
 
 /// The Fit cell's words.
 #[must_use]
-pub fn fit_words(fit: FitTurn) -> &'static str {
+pub fn fit_words(fit: Fit) -> &'static str {
     match fit {
-        FitTurn::AsItStands => "as it stands",
-        FitTurn::Turned => "part turned 90°",
-        FitTurn::Neither => "does not fit",
+        Fit::AsItStands => "fits",
+        Fit::Neither => "does not fit",
     }
 }
 
@@ -312,10 +326,10 @@ pub fn build(list: &[Entry], inputs: &Inputs, browse: &Browse) -> View {
             continue;
         }
         if inputs.fits
-            && let Some((FitTurn::Neither, w)) = fit
+            && let Some((Fit::Neither, w)) = fit
         {
             hidden += 1;
-            narrowest = narrowest.min(w.across.min(w.turned));
+            narrowest = narrowest.min(w.across);
             continue;
         }
         rows.push((e.slot(), row));

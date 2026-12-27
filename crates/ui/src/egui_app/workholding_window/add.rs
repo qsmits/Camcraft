@@ -7,7 +7,6 @@
 //! Provenance: our own glue over this repo's fixture commands; no HSMWorks
 //! material involved.
 
-use camcraft_app::commands::vise_turn_place::FitTurn;
 use camcraft_app::fixture_library::ItemKind;
 use camcraft_app::{fixture, vise_fit};
 
@@ -43,17 +42,6 @@ pub(crate) fn selected(state: &State) -> Option<&Entry> {
     p.selected.and_then(|i| p.list.as_ref()?.get(i))
 }
 
-/// The primary's words when the picked vise holds the stock only turned.
-pub(crate) const TURN_AND_ADD: &str = "Turn the part 90° and add";
-
-/// Slice 42d: whether the picked entry is a vise that holds the stock only
-/// with the part turned 90 degrees.
-fn turned_only(state: &State) -> bool {
-    selected(state).is_some_and(|e| {
-        matches!(e.what, What::Item(ItemKind::Vise(_))) && matches!(super::rows::fit_of(e, super::library::stock_of(state).as_ref()), Some((FitTurn::Turned, _)))
-    })
-}
-
 /// The primary now.
 pub(crate) fn gate(state: &State, setup: &str) -> Gate {
     let why = match selected(state) {
@@ -61,8 +49,7 @@ pub(crate) fn gate(state: &State, setup: &str) -> Gate {
         Some(e) if super::system::of(e).is_some() => Some(super::system::NOT_PLACED.to_owned()),
         Some(_) => None,
     };
-    let label = if turned_only(state) { TURN_AND_ADD.to_owned() } else { label(setup) };
-    Gate { label, why }
+    Gate { label: label(setup), why }
 }
 
 /// The command that adds `e` to `setup`, as its dialog would with its
@@ -119,15 +106,7 @@ pub(crate) fn add(state: &mut State, setup: &str) -> bool {
     if let What::Item(ItemKind::Setup(stack)) = &e.what {
         return add_stack(state, setup, &e.name, stack);
     }
-    // Slice 42d: a vise that holds the part only turned: the part turns and
-    // the vise is placed, one undo step (owner test 9, `vise_turn_place::plan`).
-    let turned = match &e.what {
-        What::Item(ItemKind::Vise(params)) if turned_only(state) => {
-            Some(CommandKind::TurnPartPlaceVise { setup: setup.to_owned(), params: params.clone(), yaw_deg: 0.0 })
-        }
-        _ => None,
-    };
-    let Some(cmd) = turned.or_else(|| command(state, setup, &e)) else { return false };
+    let Some(cmd) = command(state, setup, &e) else { return false };
     state.pending.push_back(cmd);
     true
 }

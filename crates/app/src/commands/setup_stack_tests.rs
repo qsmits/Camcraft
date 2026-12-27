@@ -11,7 +11,7 @@ use crate::geometry::{Point3, cube};
 use crate::schema::Location;
 use crate::stock::StockShape;
 use crate::world::new_world;
-use crate::{fixture, model, vise, vise_jaws};
+use crate::{fixture, model, vise};
 
 fn job(dx: f64, dy: f64, dz: f64) -> (flecs_ecs::prelude::World, History) {
     let world = new_world();
@@ -76,26 +76,4 @@ fn a_set_up_round_trips_the_library_file_and_a_bad_one_is_refused() {
 fn a_setup_without_a_vise_has_nothing_to_save() {
     let (world, _h) = job(100.0, 100.0, 20.0);
     assert!(capture(&world, Some("Setup1")).expect_err("no vise").contains("no built-in vise"));
-}
-
-#[test]
-fn the_jaws_that_count_are_those_of_the_vise_round_the_stock() {
-    let (world, mut h) = job(64.0, 54.0, 30.0);
-    let v = vise::size("125 mm").expect("125").half_open();
-    let first = InsertVise::new(&world, &v, Some("Setup1"), VisePlacement::FitStock).expect("vise");
-    h.execute(&world, first);
-    let own = vise_jaws::jaw_top_z(&world, Some("Setup1")).expect("jaws");
-    let second = InsertVise::new(&world, &v, Some("Setup1"), VisePlacement::FitStock).expect("second vise");
-    let e = second.name().to_owned();
-    h.execute(&world, second);
-    let e = model::find_by_name(&world, &e).expect("placed");
-    let mut at = model::transform_of(&world, &e).expect("pose");
-    (at.pos.x, at.pos.z) = (at.pos.x + 170.0, at.pos.z + 16.0);
-    model::set_transform(&world, &e, at);
-    assert_eq!(vise_jaws::jaw_top_z(&world, Some("Setup1")), Some(own), "the one beside the part does not count");
-    // Round the stock again: the higher one counts.
-    at.pos.x -= 170.0;
-    model::set_transform(&world, &e, at);
-    let both = vise_jaws::jaw_top_z(&world, Some("Setup1")).expect("jaws");
-    assert!((both - own - 16.0).abs() < 1e-6, "{both} over {own}");
 }

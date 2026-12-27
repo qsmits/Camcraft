@@ -43,6 +43,9 @@ pub(super) fn fixtures_section(ui: &mut Ui, state: &mut State, ctx: Option<&str>
     group(ui, "Add workholding", None, |ui| adds(ui, state, ctx));
 }
 
+/// The first button of the adds: the Workholding library.
+pub(crate) const FROM_LIBRARY: &str = "From the library\u{2026}";
+
 /// What stands in the setup now: the fixtures' rows and the machine table.
 fn holding(
     ui: &mut Ui,
@@ -83,6 +86,13 @@ fn holding(
 fn adds(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let setup = ctx.unwrap_or_default().to_owned();
     let size = Vec2::new(ui.available_width().max(24.0), BUTTON_H);
+    // Workholding library: the first way in, then the save of the whole stack.
+    if super::wcs_page::even_row(ui, &[FROM_LIBRARY], size).is_some() {
+        state.open_workholding_library(setup.clone());
+    }
+    if !fixture::tagged(&state.world, ctx).is_empty() {
+        super::workholding_window::setup_page::save_button(ui, state, ctx);
+    }
     let labels = [
         "Import fixture…",
         "Add built-in vise…",

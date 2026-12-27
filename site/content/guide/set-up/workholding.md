@@ -66,6 +66,33 @@ ticked when the stock is round. A jaw chuck has two more choices:
   step, so a fitted chuck's face stands the step height under the stock.
   Leave both at 0 for plain jaws.
 
+## The Workholding library
+
+**From the library…** on the Fixtures page opens the Workholding window for
+that setup. It lists the shipped vises, plates and accessories and your own
+fixtures, with stars and a Favourites view. **Fits the stock** shows only the
+vises that open to the stock of the setup. **Add to** puts the picked item in
+the setup, in one undo step. Your own items live in one file; a copy of a
+shipped item is a way to keep your own figures. A library entry that this
+version cannot read is named, kept in the file and left out of the list.
+
+**Save set-up…** on the Fixtures page keeps the vise, its parallels and the
+seat of the stock (how far the stock stands over the jaws) as one item. Adding
+it to another setup fits the vise to the stock of that setup, and the parallels
+to the same seat, in one undo step.
+
+## Zero-point systems
+
+The library can also hold the zero-point system of your shop: **New…**,
+**Zero-point system…** opens its editor with the pattern (one stud with a
+key, or studs on a grid), the stud diameter, the clamping height, the datum,
+the turns that the key permits and an optional body. The three shipped
+systems are generic patterns with round figures; **Duplicate** one and enter
+yours. **Edit…** on an item of your own has **Fits**: the system it fits. The
+card of a system lists the items that fit it. A system only says what fits
+together: it is not checked for collisions, also not its body, it places no
+fixture and it sets no work zero.
+
 ## Fixture plates and mod vises
 
 **Add fixture plate…** adds a grid (tooling) plate: size, hole pitch, first

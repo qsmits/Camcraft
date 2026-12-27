@@ -9,7 +9,7 @@ use egui::Ui;
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::{CheckStatus, Text, check_status_line, section, text, value_row};
 
-use camcraft_app::commands::vise_turn_place::FitTurn;
+use super::rows::Fit;
 
 use camcraft_app::fixture_library::ItemKind;
 use camcraft_app::units::{Unit, len};
@@ -40,32 +40,23 @@ pub(super) fn draw(ui: &mut Ui, state: &mut State, setup: &str) {
         text(ui, note, Text::Note("workholding-note"));
     }
     let mut held = None;
-    if let (What::Item(ItemKind::Accessory(a)), Some(b)) = (&e.what, super::library::stock_of(state))
-        && let Some(h) = camcraft_app::accessory::shank::of(a)
-    {
-        // Slice 42k: a fact, no verdict: a shank takes any stock.
-        let shown = |v: f64| crate::egui_app::stock_info::shown_len(v, u);
-        let (along, across) = (b.max.x - b.min.x, b.max.y - b.min.y);
-        let words = format!("{} × {}", shown(along), shown(across));
-        text(ui, &format!("Stock {words} on the end of a Ø{} shank", mm(h.shank_diameter, u)), Text::Note("workholding-shank"));
-        held = Some(top_view::Held { along, across, turned: false, words });
-    }
     if let Some((fit, w)) = super::rows::fit_of(&e, super::library::stock_of(state).as_ref()) {
         // Slice 42d: the two sizes compared, nothing about grip or collision
         // (those come from the checks after the vise is placed).
         let stock = |v: f64| format!("{} {}", crate::egui_app::stock_info::shown_len(v, u), u.suffix());
-        let (n, o, tw) = (stock(w.across), mm(w.opens, u), stock(w.turned));
+        let (n, o) = (stock(w.across), mm(w.opens, u));
         let (words, status) = match fit {
-            FitTurn::AsItStands => (format!("Fits as it stands: {n} between the jaws, opens {o}"), CheckStatus::Ok),
-            FitTurn::Turned => (format!("Fits with the part turned 90°: {tw} between the jaws, opens {o}"), CheckStatus::Ok),
-            FitTurn::Neither => (format!("Does not fit: {n} between the jaws ({tw} turned), opens {o}"), CheckStatus::Error),
+            Fit::AsItStands => (format!("Fits: {n} between the jaws, opens {o}"), CheckStatus::Ok),
+            Fit::Neither => (format!("Does not fit: {n} between the jaws, opens {o}"), CheckStatus::Error),
         };
         check_status_line(ui, "workholding-verdict", &words, status);
-        let shown = |v: f64| crate::egui_app::stock_info::shown_len(v, u);
-        held = match fit {
-            FitTurn::AsItStands => Some(top_view::Held { along: w.turned, across: w.across, turned: false, words: format!("{} × {}", shown(w.turned), shown(w.across)) }),
-            FitTurn::Turned => Some(top_view::Held { along: w.across, across: w.turned, turned: true, words: format!("{} × {}", shown(w.across), shown(w.turned)) }),
-            FitTurn::Neither => None,
+        let (along, across) = (super::library::stock_of(state).map(|b| b.max.x - b.min.x), w.across);
+        held = match (fit, along) {
+            (Fit::AsItStands, Some(along)) => {
+                let shown = |v: f64| crate::egui_app::stock_info::shown_len(v, u);
+                Some(top_view::Held { along, across, words: format!("{} × {}", shown(along), shown(across)) })
+            }
+            _ => None,
         };
     }
     let list = state.workholding.list.clone().unwrap_or_default();
@@ -137,9 +128,6 @@ fn sections(ui: &mut Ui, e: &Entry, u: Unit) {
             section(ui, ("workholding-sheet", "Figures"), "Figures", true, |ui| {
                 for (_, label, v) in a.dims() {
                     value_row(ui, label, &mm(v, u));
-                }
-                if let Some(h) = camcraft_app::accessory::shank::of(a) {
-                    value_row(ui, "Key turns", h.turns_words());
                 }
             });
         }
