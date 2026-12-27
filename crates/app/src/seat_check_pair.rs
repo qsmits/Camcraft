@@ -6,6 +6,8 @@
 //! - **Right is one of two**: each bar against its jaw, or both bars between the jaws
 //!   and under the stock, with their top at it. The second is a pair that somebody
 //!   placed by hand.
+//! - **One that carries is enough.** A second pair that lies lower beside or under it is
+//!   not judged, and neither is one beside a block with its top at the stock.
 //! - **Only in a vise that has stock between its jaws.** A pair in a spare vise, or
 //!   beside a vise, is not judged here. A vise with a grip step takes no parallels.
 //! - **Also in a document that names no setup**: there the stock is read by its box.
@@ -22,6 +24,7 @@ use crate::geometry::{Aabb, Point3};
 use crate::held_stock::{Foot, Held, Plan, Range, TOL};
 use crate::machine::Kind;
 use crate::schema::Location;
+use crate::vise::ViseParams;
 use crate::vise_grip::{self, around};
 use crate::{fixture, model, part_in_spindle};
 
@@ -75,6 +78,8 @@ fn span(b: &Aabb, plan: &Plan) -> (Range, Range) {
 pub(super) fn judge(setup: &str, from: &str, steel: &[Steel], stock: &Stock) -> Vec<(Finding, String)> {
     let vises = || steel.iter().filter_map(|v| v.def.vise.as_ref().map(|p| (v, p)));
     let mut out = Vec::new();
+    // The vises in which something is shown to carry the part.
+    let mut carried: Vec<&str> = vises().filter(|(v, p)| steel.iter().any(|t| block_carries(t, v, p, stock))).map(|(v, _)| v.name.as_str()).collect();
     for t in steel {
         let Some(Accessory::Parallels { height, thickness, length, spacing }) = t.def.accessory else { continue };
         let own = Plan::of(&t.at);
@@ -100,6 +105,7 @@ pub(super) fn judge(setup: &str, from: &str, steel: &[Steel], stock: &Stock) -> 
                 between && stock.low(&plan, (around(along, length), *b)).is_some_and(|low| (low - top).abs() <= stock.tol())
             };
             if off <= TOL || bars.iter().all(carries) {
+                carried.push(&v.name);
                 right = true;
                 break;
             }
@@ -109,7 +115,11 @@ pub(super) fn judge(setup: &str, from: &str, steel: &[Steel], stock: &Stock) -> 
             match pair.check() {
                 Ok(()) => {
                     let (px, py) = plan.world(along, 0.5 * (jaws.0 + jaws.1));
-                    f.steps = vec![Step::Accessory(t.name.clone(), pair), Step::Move(t.name.clone(), Location { pos: Point3::new(px, py, v.at.pos.z), rot: t.at.rot })];
+                    // Sizes that do not change are not written: that asks for a review.
+                    if (p.opening - 2.0 * thickness - spacing).abs() > TOL {
+                        f.steps.push(Step::Accessory(t.name.clone(), pair));
+                    }
+                    f.steps.push(Step::Move(t.name.clone(), Location { pos: Point3::new(px, py, v.at.pos.z), rot: t.at.rot }));
                 }
                 Err(why) => f.refusal = Some(why),
             }
@@ -117,7 +127,19 @@ pub(super) fn judge(setup: &str, from: &str, steel: &[Steel], stock: &Stock) -> 
         }
         out.extend(wrong.filter(|_| !right));
     }
+    out.retain(|(_, vise)| !carried.contains(&vise.as_str()));
     out
+}
+
+/// Is `t` a block between the jaws of the vise `v` with its top at the stock over it?
+fn block_carries(t: &Steel, v: &Steel, p: &ViseParams, stock: &Stock) -> bool {
+    let Some(Accessory::Block { length, width, height }) = t.def.accessory else { return false };
+    let (Some(plan), Some(own)) = (Plan::of(&v.at), Plan::of(&t.at)) else { return false };
+    let (along, across) = plan.local(t.at.pos.x, t.at.pos.y);
+    let jaws = vise_grip::jaws(p);
+    let inside = across > jaws.0 && across < jaws.1 && along.abs() < 0.5 * (p.jaw_width + length);
+    let low = stock.low(&own, (around(0.0, length), around(0.0, width)));
+    inside && low.is_some_and(|low| (low - t.at.pos.z - height).abs() <= stock.tol())
 }
 
 /// The pairs of a document that names no setup: its one stock, by its box.

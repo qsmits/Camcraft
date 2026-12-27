@@ -305,7 +305,7 @@ fn a_vise_beside_the_middle_stays_beside_it_and_a_spare_one_stays() {
     let spare = cmd.name().to_owned();
     h.execute(&world, cmd);
     let turn = TurnInVise::new(&world, "Setup1", QUARTER, TurnPivot::PartCentre).expect("turns");
-    assert_eq!(turn.left(), [spare.clone()]);
+    assert_eq!(turn.left(), std::slice::from_ref(&spare));
     h.execute(&world, turn);
     is(&world, &vise, [12.0, 50.0, 0.0], 100.0);
     assert!((stands(&world, &spare).0[0] - 900.0).abs() < 1e-9);

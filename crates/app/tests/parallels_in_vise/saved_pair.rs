@@ -99,6 +99,25 @@ fn a_pair_by_hand_that_carries_the_part_gives_no_finding() {
     }
 }
 
+/// A second pair that lies lower under the part, and a pair beside a block that carries
+/// the part, are not judged: the part lies on the other one.
+#[test]
+fn one_that_carries_is_enough() {
+    let mut j = job(CENTRED, (60.0, 44.0), (0.0, 0.0), VisePlacement::FitStock);
+    let pair = j.fitted(5.0);
+    let at = j.pose(&pair);
+    let low = Accessory::default_of("parallels").and_then(|a| a.with_dim("height", 1.0).ok()).and_then(|a| a.with_dim("spacing", 10.0).ok()).expect("a low pair");
+    let cmd = InsertAccessory::new(&j.world, &low, None, AccessoryPlacement::At(at)).expect("a second pair");
+    let second = cmd.name().to_owned();
+    j.h.execute(&j.world, cmd);
+    assert!(holds(&j).is_empty(), "{:?}", holds(&j));
+    j.h.execute(&j.world, DeleteFixture::new(&j.world, &pair).expect("gone"));
+    assert!(holds(&j).len() == 1 && holds(&j)[0].contains(&second), "alone it does not carry: {:?}", holds(&j));
+    let block = Accessory::Block { length: 40.0, width: 6.0, height: -at.pos.z };
+    j.h.execute(&j.world, InsertAccessory::new(&j.world, &block, None, AccessoryPlacement::At(at)).expect("a block"));
+    assert!(holds(&j).is_empty(), "a block with its top at the stock: {:?}", holds(&j));
+}
+
 /// A fixed jaw, a grip step with no pair, a pair that is not in a vise, and no stock
 /// between the jaws: nothing new is said.
 #[test]
