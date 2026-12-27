@@ -132,24 +132,9 @@ each mode. A post that cannot write the control offset refuses it by name.
 the lower guide is at Z0. The guide-reach check does not read float
 round-off as a gap, and its messages never print "-0.000".
 
-**Start hole.** Take a start hole of the setup, or type X and Y. For a
-die it is a hole in the slug, inside the profile; for a punch it is a
-hole or the stock's edge outside it. Either way it must stand more than
-the kerf offset off the profile.
+**Start hole.** Take a start hole of the setup, or type X and Y. For a die it is a hole in the slug, inside the profile; for a punch it is a hole or the stock's edge outside it. Either way it must stand more than the kerf offset off the profile.
 
-**Start holes of a setup.** The Stock page of a wire EDM setup keeps the
-start holes of the setup. **Take 2 drilled holes** ties a start hole to
-each hole that an earlier setup drills through the stock with room for the
-wire. **Pick start holes** adds one with a click in the view: a hole's edge
-or wall gives its centre, a flat face gives the point; Esc ends the pick.
-The page and Issues say when a tied hole is not made any more: the drilling
-is deleted, suppressed, changed or not deep enough. A Wire Contour whose
-start stands on such a hole is refused at the post. A start in the stock on
-no hole that CamCraft knows gets a row in Issues, and the program still
-posts: make sure that the hole is drilled. In a setup that turns or flips
-the part, type the start where the hole stands in that setup. **Wire** on
-the same page puts another wire on all Wire Contours of the setup: it lists
-the new offsets first, and **Apply** changes them in one undo step.
+**Start holes of a setup.** The Stock page of a wire EDM setup keeps the start holes of the setup. **Take 2 drilled holes** ties a start hole to each hole that an earlier setup drills through the stock with room for the wire. **Pick start holes** adds one with a click in the view: a hole's edge or wall gives its centre, a flat face gives the point; Esc ends the pick. The page and Issues say when a tied hole is not made any more: the drilling is deleted, suppressed, changed or not deep enough. A Wire Contour whose start stands on such a hole is refused at the post. A start in the stock on no hole that CamCraft knows gets a row in Issues, and the program still posts: make sure that the hole is drilled. In a setup that turns or flips the part, type the start where the hole stands in that setup. **Wire** on the same page puts another wire on all Wire Contours of the setup: it lists the new offsets first, and **Apply** changes them in one undo step.
 
 **Heights.** One pass through the workpiece. The profile is read on the
 top, and the path is programmed on the bottom plane; the bottom must
@@ -159,28 +144,11 @@ stand below the top.
 machine states. A condition the machine no longer states stays shown as
 "... (not stated by the machine)" until you pick another.
 
-**Passes.** The table lists the cuts in their order, with the condition and
-the offset of each one: the main cut, the stop that cuts off the tabs, then
-the skims. **Add skim** adds a pass and proposes the next skim or finish
-condition of the machine whose offset is not larger. The menu of a skim
-reverses, moves or removes it. Skims cannot be combined with taper, 4-axis
-or burnout. **Burn out the pocket (no core)**, under Advanced, removes the
-interior with offset rings; **Wall clearance** must be at least the kerf
-offset.
+**Passes.** The table lists the cuts in their order, with the condition and the offset of each one: the main cut, the stop that cuts off the tabs, then the skims. **Add skim** adds a pass and proposes the next skim or finish condition of the machine whose offset is not larger. The menu of a skim reverses, moves or removes it. Skims cannot be combined with taper, 4-axis or burnout. **Burn out the pocket (no core)**, under Advanced, removes the interior with offset rings; **Wall clearance** must be at least the kerf offset.
 
-**Tabs and release.** **Freed piece captured** states that a catcher, magnet
-or machine retention catches the freed piece. **Hold with tabs** starts with
-one tab, a width of a tenth of the thickness (1 to 5 mm) and a place on a
-long side; you can change each of them. The count is the number of places.
-The condition of the cut-off is in the table of the passes. An incomplete
-release plan is refused.
+**Tabs and release.** **Freed piece captured** states that a catcher, magnet or machine retention catches the freed piece. **Hold with tabs** starts with one tab, a width of a tenth of the thickness (1 to 5 mm) and a place on a long side; you can change each of them. The count is the number of places. The condition of the cut-off is in the table of the passes. An incomplete release plan is refused.
 
-**Tabs with skims.** A die can have both. The program cuts the main cut and
-stops, so that you can secure the slug. It cuts the tabs off and stops again,
-so that you can take the slug out. Then each skim cuts a full lap. The
-**Generic ISO** and **Sodick Mark 21** wire posts write such a program; the
-other wire posts refuse it by name. Another side than a die takes tabs or
-skims, not both.
+**Tabs with skims.** A die can have both. The program cuts the main cut and stops, so that you can secure the slug. It cuts the tabs off and stops again, so that you can take the slug out. Then each skim cuts a full lap. The **Generic ISO** and **Sodick Mark 21** wire posts write such a program; the other wire posts refuse it by name. Another side than a die takes tabs or skims, not both.
 
 **Closing overlap** (closed profiles) rides the cut past its seam by the
 stated length before the lead-out, so no witness mark is left at the
@@ -265,11 +233,7 @@ within the 350 × 250 mm XY span, with the first, unrotated work origin
 on the stock top. The preview gap places the wire in CamCraft. The
 control uses its own technology to offset the nominal contour.
 
-When the machine has no such condition, the **Passes** group of a Wire
-Contour asks for the quality name that you use on your control. The choice
-writes the condition to the machine of this document in one undo step. The
-page also names a wire that is not 0.25 mm, for which the post has no
-quality.
+When the machine has no such condition, the **Passes** group of a Wire Contour asks for the quality name that you use on your control. The choice writes the condition to the machine of this document in one undo step. The page also names a wire that is not 0.25 mm, for which the post has no quality.
 
 Generate a vertical **Wire Contour** and select **Agie Wire EDM
 (AgieVision)** in **Post**. Choose **One program** and a new job directory.
