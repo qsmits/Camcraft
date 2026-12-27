@@ -1,0 +1,181 @@
+new|1366,768
+theme|light
+settle
+drop|testdata/models/Milling-test.step
+settle
+settle
+click|b:Choose machine…
+settle
+click|tab:Library or b:Library or label:Library
+settle
+type|text:Search machines|Picomax
+settle
+click|label:Fehlmann Picomax 55 (iTNC 530)
+settle
+click|b:Use for Setup1
+settle
+try|b:Close#0
+settle
+click|b:Use this stock
+settle
+click|b:Browser: Work zero
+settle
+click|b:NW or label:NW
+settle
+facts|zero
+click|b:Browser: Tools
+settle
+click|b:Open tool library…
+settle
+click|tab:Library
+settle
+type|text:Search tools|EM-1000
+settle
+click|label:EM-1000-4FL
+settle
+click|b:Add to document
+settle
+type|text:Search tools|DR-0600
+settle
+click|label:DR-0600
+settle
+click|b:Add to document
+settle
+click|b:Close#0
+settle
+shot|01-tools
+click|b:Browser: Fixtures
+settle
+click|b:Add workholding
+settle
+shot|02-add-menu
+click|item:Add built-in vise… or label:Add built-in vise… or b:Add built-in vise…
+settle
+click|125 mm
+settle
+shot|03-vise-dialog
+dump|03-vise-dialog
+click|b:Place
+settle
+shot|04-vise
+dump|04-vise
+facts|vise
+type|field:Above the jaws|5
+settle
+shot|05-raised
+dump|05-raised
+click|b:Right view
+settle
+shot|05-raised-side
+click|b:Isometric view
+settle
+facts|raised
+click|b:Browser: Stock
+settle
+type|field:Add sides|4
+settle
+shot|05b-stock-wider
+dump|05b-stock-wider
+click|b:Browser: Fixtures
+settle
+shot|05c-vise-followed
+dump|05c-vise-followed
+click|b:Right view
+settle
+shot|05c-vise-followed-side
+click|b:Isometric view
+settle
+click|b:Browser: Stock
+settle
+click|b:90°
+settle
+shot|06-turned
+dump|06-turned
+facts|turned
+click|b:0°
+settle
+facts|turned-back
+click|b:Face#0
+settle
+click|b:Generate#-1
+settle
+shot|07-face
+facts|setup1-done
+click|b:Post#0
+settle
+steps|60
+settle
+shot|09-post
+dump|09-post
+savedialog|setup1.H
+click|b:Post…#-1 or b:Post#-1
+settle
+steps|60
+settle
+shot|10-posted
+dump|10-posted
+facts|posted
+key|Escape
+settle
+click|b:Browser: Setup1
+settle
+click|b:Setup actions
+settle
+click|New setup with this stock and work zero
+settle
+shot|11-setup2
+dump|11-setup2
+click|b:Browser: Stock#-1
+settle
+click|b:Turn over X
+settle
+shot|12-turned-over
+dump|12-turned-over
+facts|setup2-over
+click|b:Browser: Fixtures#-1
+settle
+click|b:Add workholding
+settle
+click|item:Add built-in vise… or label:Add built-in vise… or b:Add built-in vise…
+settle
+click|125 mm
+settle
+shot|13-vise-dialog2
+dump|13-vise-dialog2
+click|b:Place
+settle
+type|field:Above the jaws|8
+settle
+shot|14-vise2
+dump|14-vise2
+click|b:Right view
+settle
+shot|14-vise2-side
+click|b:Isometric view
+settle
+facts|vise2
+click|b:Browser: Work zero#-1
+settle
+click|b:NW or label:NW
+settle
+click|b:Face#0
+settle
+click|b:Generate#-1
+settle
+shot|15-face2
+facts|face2
+dump|15-face2
+click|b:Post#0
+settle
+steps|60
+settle
+shot|16-post2
+dump|16-post2
+savedialog|both.H
+click|b:Post…#-1 or b:Post#-1
+settle
+steps|60
+settle
+shot|17-posted2
+dump|17-posted2
+facts|end
