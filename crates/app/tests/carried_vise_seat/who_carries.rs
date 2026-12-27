@@ -21,6 +21,12 @@ mod seen;
 mod skin;
 #[path = "spare.rs"]
 mod spare;
+#[path = "raw_stock.rs"]
+mod raw_stock;
+#[path = "parallels_rows.rs"]
+mod parallels_rows;
+#[path = "usual_jobs.rs"]
+mod usual_jobs;
 #[path = "table.rs"]
 mod table;
 #[path = "uncut.rs"]

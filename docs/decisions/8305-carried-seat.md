@@ -47,7 +47,13 @@
 10. **Nothing moves by itself.** An older project opens unchanged. `SeatFixture` (Issues: "Seat on the stock",
    MCP: `seat_fixture`) moves the vise, its parallels, a chuck, or a plate with its mod vise, in one undo step.
    The parallels keep their height: they are real bars.
-11. **A setup with its own stock is not changed.** It is fitted to the block that the user stated for it.
+11. **Each setup of a mill is judged by the same law.** A setup with a stock of its own is judged against that stock as it
+   is. A vise that fitted once is held when the stock changes, with the same two answers: seat it on the stock, or confirm
+   the height. The check moves nothing: a fitted vise goes with a stock that is changed on the setup page
+   (#788). What cannot be judged there (a tilted vise or chuck, a stock with no
+   exact faces) is a warning, not a hold: those are normal jobs. A lathe setup is not judged. With imported fixtures only,
+   nothing is said, as before. *Replaces:* "a setup with its own stock is not changed", because a vise that stood 2 mm
+   under the part, or 4 mm in it, went to the post without a word. **Limit:** a document that names no setup is not judged.
 12. **Exact faces only.** The rule reads faces to 0.02 mm. A stock body that knows its side faces to a grid cell only
    (the field engine, which no release build uses, or an open stock mesh) is refused by name, with the cell size.
    *Dropped:* to widen the tolerance to a cell, because a real gap of that size would then pass.

@@ -187,7 +187,7 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
         on = match s.held.faces(&plan, (to, to + reach), wide) {
             Ok(Some(on)) => on,
             Ok(None) => {
-                f.what = format!("its jaws do not reach the stock that '{}' leaves", s.held.from);
+                f.what = format!("its jaws do not reach {}", s.held.stock());
                 f.refusal = Some("the part stands higher than the jaws on what lies between them".into());
                 return seen(Some(f), false);
             }
@@ -215,9 +215,9 @@ fn judge<'a>(s: &Scene, v: &'a Steel, p: &ViseParams) -> Seen<'a> {
     if up.abs() > tol {
         let on_what = on_top.first().map_or("its floor".to_owned(), |t| format!("the {} on its floor", t.word()));
         what.push(if up > 0.0 {
-            format!("the stock that '{}' leaves starts {up:.3} mm over {on_what}", s.held.from)
+            format!("{} starts {up:.3} mm over {on_what}", s.held.stock())
         } else {
-            format!("the stock that '{}' leaves reaches {:.3} mm under the top of {on_what}", s.held.from, -up)
+            format!("{} reaches {:.3} mm under the top of {on_what}", s.held.stock(), -up)
         });
     }
     for t in &loose {

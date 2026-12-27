@@ -15,7 +15,7 @@ use std::hash::Hasher;
 use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::World;
 
-use super::{Finding, of_setup};
+use super::{Finding, of_setup, own};
 use crate::held_stock::{self, Meshes};
 use crate::{active_program, fixture, model, operation, part_in_spindle, setup};
 
@@ -94,8 +94,9 @@ fn sum(world: &World) -> Option<u64> {
 fn all(world: &World) -> Vec<Finding> {
     let mut out = Vec::new();
     for name in setup::names(world) {
-        if let Some((_, from)) = held_stock::taken(world, Some(&name)) {
-            of_setup(world, name, from, &mut out);
+        match held_stock::taken(world, Some(&name)) {
+            Some((_, from)) => of_setup(world, name, from, &mut out),
+            None => own::judge(world, &name, &mut out),
         }
     }
     out

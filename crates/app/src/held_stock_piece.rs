@@ -96,6 +96,9 @@ fn of_the_part(world: &World, name: &str, from: &str, body: &Body) -> Result<(Ve
         size.iter().max_by(|a, b| a.1.total_cmp(b.1)).map_or(0, |(id, _)| *id)
     } else {
         with_the_part(world, name, body, &columns, &labels).map_err(|why| {
+            if from == name {
+                return format!("the stock of '{name}' is in {pieces} pieces, and {why} - set the stock to the piece that you clamp");
+            }
             format!(
                 "what '{from}' leaves for '{name}' is in {pieces} pieces, and {why} - give '{name}' its own stock: the piece that you clamp"
             )

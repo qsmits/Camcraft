@@ -23,8 +23,8 @@ use super::piece::Read;
 use crate::geometry::Triangle;
 use crate::{model, setup};
 
-/// How many stocks are kept: one for each later setup of a usual job.
-const CAP: usize = 4;
+/// How many stocks are kept: one for each setup of a usual job.
+const CAP: usize = 8;
 
 thread_local! {
     static LAST: RefCell<Vec<(Key, Read)>> = const { RefCell::new(Vec::new()) };
