@@ -36,9 +36,13 @@ active machine. A tool that runs on other machines only gives way to the tool
 that has its number there, and the export names it. Two tools that stand on that
 machine with one number refuse the table by name.
 
-**File.** The keys `numbers_on` and `numbers_moved` on a tool step the project version to 109. An
-older build ignores an unknown key and would post the tool's own number, which
-can load another tool, so it must refuse the file.
+**File.** The keys `numbers_on` and `numbers_moved` on a tool step the project
+version above every other step. An older build ignores an unknown key and
+would post the tool's own number, which can load another tool, so it must
+refuse the file. **Open point:** the number of the step is 909, a number that
+every build refuses as newer, so that no build reads the keys wrongly. The
+final number is taken when the step reaches its place in the plan. A project
+that states no number keeps the version it had.
 
 **Readers without a machine.** The NC simulation does not know the machine of a
 program. This holds in a document that states a number on a machine; without one
