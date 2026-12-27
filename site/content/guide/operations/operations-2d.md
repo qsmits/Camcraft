@@ -1795,8 +1795,8 @@ inside the thread's ... mm major diameter ...".
 {{ <icon name="op-drill" /> }} ![Side view of an axial drilling stroke and retract.](../../../operation-paths.svg#Drill)
 
 **For:** drilling, spot drilling, tapping and cycle boring with canned
-cycles. **Detect holes** fills the hole list from the model; a new Drill
-starts empty and refuses to generate until it has holes.
+cycles. A new Drill takes one size of the holes that are left; see
+[Drill and tap a hole pattern](@/guide/getting-started/workflows.md#drill-and-tap-a-hole-pattern).
 
 | Tab | Setting | Default |
 |---|---|---|

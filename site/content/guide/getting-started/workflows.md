@@ -75,8 +75,14 @@ More: [Setups](@/guide/set-up/setups.md).
 
 ## Drill and tap a hole pattern
 
-1. Add **Drill** from the Drill group. Click **Detect holes** to find the holes in the
-   model, or pick the holes yourself: click **Pick holes** on the Geometry
+1. Add **Drill** from the Drill group. It takes one size of the holes that are
+   left in the part. To take another size, click its button on the Geometry
+   tab, or **All holes**. **Detect holes** finds the holes that the tool
+   makes; a spot drill takes every hole. When the tool does not make the size
+   in the list, the page says so and offers the drill that does. A hole with
+   a modeled thread is not offered to a drill that would cut into the thread:
+   add a tap for it first, and a new Drill then takes the tap drill and stands
+   before the tap. You can also pick the holes yourself: click **Pick holes** on the Geometry
    tab, then click a hole's wall or round edge in the view to add it, and
    click a listed hole to take it out. Each pick is one undo step. The
    clicks work in the default Models selection mode, and the second click
