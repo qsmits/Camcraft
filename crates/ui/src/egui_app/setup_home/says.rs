@@ -1,5 +1,5 @@
-//! What the page of a setup says about a group that is no row of the Issues card:
-//! the warnings, the refusals of the post and the notes that the pages of before
+//! What the page of a setup says about a group. For the workholding these are its rows
+//! of the Issues card. For the others it is what is no row there: the warnings, the refusals of the post and the notes that the pages of before
 //! drew between their fields. They stand under the header of the group, so a fold
 //! hides none of them, and the header has no tick beside one. A line that a row
 //! behind "Advanced" says too (`Line::More`) leaves the header while that row is drawn.
@@ -76,4 +76,10 @@ pub(super) fn tools(state: &mut State, ctx: Option<&str>) -> Vec<Line> {
     let names: Vec<String> = tool_list_page::table_rows(state, ctx).into_iter().map(|(tool, _)| tool).collect();
     let rate = rows.iter().any(|r| r.rotary_rate_missing).then(|| format!("Time: {}", camcraft_app::op_time::ROTARY_RATE_MISSING_NOTE));
     tool_numbers::clash(&state.world, &names).into_iter().map(Line::Here).chain(rate.map(Line::More)).collect()
+}
+
+/// The Issues lines about the fixtures of the setup: a hold is not behind the fold of
+/// the group whose buttons answer it.
+pub(super) fn workholding(state: &mut State, ctx: Option<&str>) -> Vec<Line> {
+    super::super::fixture_says::lines(state, ctx).into_iter().map(Line::Here).collect()
 }

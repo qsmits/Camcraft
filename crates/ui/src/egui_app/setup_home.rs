@@ -32,6 +32,7 @@ use super::op_page::groups::{self, Check, Marks};
 use super::theme::Tokens;
 
 mod bodies;
+pub(super) mod part_turn;
 pub(super) mod checklist;
 pub(super) mod menu;
 pub(super) mod says;
@@ -44,7 +45,7 @@ type Body = fn(&mut Ui, &mut State, Option<&str>);
 /// The mark and the summary of a group.
 type Fact = fn(&State, Option<&str>) -> (Check, String);
 
-/// What the page says about a group that no Issues row says: each line stands under
+/// What the page says about a group (`says`): each line stands under
 /// the header, also while the group is folded.
 type Says = fn(&mut State, Option<&str>) -> Vec<says::Line>;
 
@@ -66,7 +67,7 @@ static CUTTING: [Group; 5] = [
     Group { id: HomeGroup::Stock, title: "Stock", fact: checklist::stock, says: says::stock, body: bodies::stock, more: Some(bodies::stock_more) },
     Group { id: HomeGroup::WorkZero, title: "Work zero", fact: checklist::work_zero, says: says::work_zero, body: bodies::work_zero, more: Some(bodies::work_zero_more) },
     Group { id: HomeGroup::Tools, title: "Tools", fact: checklist::tools, says: says::tools, body: bodies::tools, more: Some(bodies::tools_more) },
-    Group { id: HomeGroup::Workholding, title: "Workholding", fact: checklist::workholding, says: |_, _| Vec::new(), body: bodies::workholding, more: None },
+    Group { id: HomeGroup::Workholding, title: "Workholding", fact: checklist::workholding, says: says::workholding, body: bodies::workholding, more: None },
 ];
 
 /// The five groups for a machine kind. A match without a rest arm: a new kind

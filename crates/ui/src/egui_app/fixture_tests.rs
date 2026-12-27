@@ -58,6 +58,8 @@ fn the_fixed_row_toggles_through_the_command_and_undo_walks_it_back() {
     // status line is the dispatch arm's voice: only `SetFixtureFixed`
     // through the queue writes it, so it proves the route was the
     // command, never a poke - and the undo below proves the history has it.
+    harness.get_by_label(super::fixture_rows::CHECK).click();
+    harness.run_steps(3);
     harness.get_by_label(ROW).click();
     harness.run();
     assert!(is_fixed(harness.state()), "the drain lands the flag through the command");

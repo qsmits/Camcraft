@@ -322,9 +322,8 @@ fn layout_window_debug_info() {
     assert!(leaf.contains_rect(copy), "Debug info panel: Copy {copy:?} leaves its leaf {leaf:?}");
 }
 
-/// The Setup fixtures page with one selected model: its Mark button sits
-/// below the add buttons. #6191: the same left edge and width (pixel pins)
-/// left; Mark and the adds stay reachable at 1280 x 720.
+/// The Workholding group with one selected model: the menu of its button offers
+/// Mark under the adds.
 #[test]
 fn layout_page_setup_fixtures_mark() {
     let _g = snapshot_guard();
@@ -335,11 +334,11 @@ fn layout_page_setup_fixtures_mark() {
         st.drain_actions();
     }
     h.run_steps(2);
-    let mark = h.get_by_label("Mark Block as fixture").rect();
-    let plate = h.get_by_label("Add fixture plate…").rect();
-    let import = h.get_by_label("Import fixture…").rect();
-    assert!(mark.top() > plate.bottom() && plate.top() > import.top(), "Mark under the adds: {mark:?} vs {plate:?} vs {import:?}");
-    assert_page_reachable(&mut h, "Setup fixtures", &["Import fixture…", "Add fixture plate…", "Mark Block as fixture"]);
+    assert_page_reachable(&mut h, "Setup fixtures", &["Add workholding"]);
+    h.get_by_label("Add workholding").click();
+    h.run_steps(3);
+    let (mark, plate) = (h.get_by_label("Mark Block as fixture").rect(), h.get_by_label("Add fixture plate…").rect());
+    assert!(mark.top() > plate.bottom(), "Mark under the adds: {mark:?} vs {plate:?}");
 }
 
 /// The G-code viewer window: inside the screen, a line wider than the
