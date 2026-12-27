@@ -204,7 +204,7 @@ impl State {
             fixture_mesh_cache: Default::default(),
             fixture_lib: None,
             fixture_lib_dir: None,
-            vise_opening: HashMap::new(),
+            holding: Default::default(),
             plate_place: HashMap::new(),
             mod_vise: HashMap::new(),
             mod_jaw_edit: HashMap::new(),

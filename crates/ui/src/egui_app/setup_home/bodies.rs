@@ -38,6 +38,7 @@ pub(super) fn machine(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         layout::note(ui, DEFAULT_MACHINE);
     }
     setup_settings_page::summary_rows(ui, state, ctx.unwrap_or_default());
+    fixtures_page::table_rows(ui, state, ctx);
 }
 
 /// The facts of the machine file, and the part held in the spindle.
@@ -57,6 +58,10 @@ pub(super) fn stock(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         setup_stock_pick::picker(ui, state, name);
     }
     stock_page::stock_body(ui, state);
+    // How the part lies: before any vise.
+    if let Some(name) = ctx {
+        super::part_turn::rows(ui, state, name);
+    }
 }
 
 pub(super) fn stock_more(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {

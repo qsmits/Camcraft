@@ -157,6 +157,9 @@ pub struct FixtureUi {
     pub roll_deg: f64,
     pub pitch_deg: f64,
     pub yaw_deg: f64,
+    /// The pose that the numbers were read from: when the fixture stands at another
+    /// one (a seat, an undo, an agent), they are read again.
+    pub of: Option<camcraft_app::schema::Location>,
 }
 
 /// The Model page's placement draft (M5.2 G): one part's full rigid
