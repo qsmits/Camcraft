@@ -98,7 +98,7 @@ pub fn owns(world: &World, vise: &str, steel: &str) -> bool {
 
 /// Is `to` another place than `from`, by more than the rounding of a sum?
 #[must_use]
-pub fn moves(from: &Location, to: &Location) -> bool {
+pub fn stands_off(from: &Location, to: &Location) -> bool {
     let of = |l: &Location| [l.pos.x, l.pos.y, l.pos.z, l.rot[0], l.rot[1], l.rot[2], l.rot[3]];
     !same(&of(from), &of(to))
 }

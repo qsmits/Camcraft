@@ -13,7 +13,7 @@ use crate::fixture;
 use crate::model;
 use crate::plate::RiderMove;
 use crate::schema::{FixtureDef, Location};
-use crate::vise_print::{Drops, moves};
+use crate::vise_print::{Drops, stands_off};
 
 /// Move a fixture: the same rigid placement any model receives, named
 /// for the page that offers it. A fixture that is not a tagged model is
@@ -75,7 +75,7 @@ impl MoveFixture {
             warning: None,
             moves: BodyMoves::new(world, moves)?,
             unmount,
-            drops: if moves(&prev, &next) { Drops::of(world, name) } else { Drops::default() },
+            drops: if stands_off(&prev, &next) { Drops::of(world, name) } else { Drops::default() },
         })
     }
 
