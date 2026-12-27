@@ -128,6 +128,10 @@ mod f0_wire_stamp;
 mod f0_wire_start_holes;
 #[path = "../wire_tabs.rs"]
 mod f0_wire_tabs;
+#[path = "../wire_tabs_drilled.rs"]
+mod f0_wire_tabs_drilled;
+#[path = "../wire_tabs_skims.rs"]
+mod f0_wire_tabs_skims;
 #[path = "../wire_taper.rs"]
 mod f0_wire_taper;
 #[path = "../wire_taper_angle.rs"]
