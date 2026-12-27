@@ -180,13 +180,17 @@ fn a_stock_that_fits_only_turned_offers_to_turn_the_part_and_place() {
         st.history.execute(w, CreateSetup::new(w, None, None).expect("Setup1"));
         st.history.execute(w, SetStock::new(w, camcraft_app::stock::StockShape::Box { dx, dy, dz: 30.0 }, camcraft_app::schema::Location::default()).expect("stock"));
         st.doc_version += 1;
+        // The harness opens the dialog with no setup: open it for Setup1 after that.
+        let mut h = dialog(st);
+        let st = h.state_mut();
         st.open_vise_dialog("Setup1".into());
         let size = camcraft_app::vise::presets().position(|s| s.label == "125 mm").expect("a size");
         let Some(FixtureLibDialog::Vise(d)) = st.fixture_lib.as_mut() else { panic!("open") };
         d.pick(size);
-        st
+        h.run();
+        h
     };
-    let mut h = dialog(job(100.0, 180.0));
+    let mut h = job(100.0, 180.0);
     h.run();
     let top = h.state().history.top_id();
     h.get_by_label("Turn the part 90° and place").click();
@@ -199,7 +203,7 @@ fn a_stock_that_fits_only_turned_offers_to_turn_the_part_and_place() {
     assert!(open.is_some_and(|o| (o - 100.0).abs() < 1e-6) && st.fixture_lib.is_none(), "{open:?}");
     assert!(st.history.undo(&st.world) && st.history.top_id() == top, "one undo step");
 
-    let mut h = dialog(job(240.0, 250.0));
+    let mut h = job(240.0, 250.0);
     h.run();
     assert!(h.query_by_label("Turn the part 90° and place").is_none());
     h.get_by_label("Choose 200 mm").click();

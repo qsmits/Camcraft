@@ -215,7 +215,9 @@ fn a_command_without_a_new_version_is_read() {
     let of = |st: &State| crate::egui_app::vise_facts::of(st, &name, Some("Setup1")).opening;
     assert!(of(&state).is_some_and(|o| near(o, 60.0)));
     let version = state.doc_version;
-    let wide = SetStock::new(&state.world, StockShape::Box { dx: 100.0, dy: 64.0, dz: 30.0 }, Location::default()).expect("stock");
+    // Its back side stays at the fixed jaw, Y 30.
+    let to = Location { pos: Point3::new(0.0, -2.0, 0.0), ..Location::default() };
+    let wide = SetStock::new(&state.world, StockShape::Box { dx: 100.0, dy: 64.0, dz: 30.0 }, to).expect("stock");
     state.history.execute(&state.world, wide);
     assert_eq!(state.doc_version, version);
     assert!(of(&state).is_some_and(|o| near(o, 64.0)), "{:?}", of(&state));

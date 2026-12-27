@@ -209,9 +209,7 @@ mod xyz_rows;
 // #3592: the trunnion-mount rows of a setup's Machine page.
 mod setup_trunnion_page;
 // #509: one fixture's row on the Fixtures page, sized to the pane.
-mod fixture_rows;
-mod fixture_says;
-mod fixtures_page;
+mod fixture_rows; mod fixture_says; mod fixtures_page;
 // #561: the locate-in-fixture mate tools (Fixtures page and Model page).
 mod locate_form;
 // #326: the Setups page's part-alignment control.
@@ -225,9 +223,7 @@ mod setup_axis_pick;
 mod setup_commit; mod setup_home; mod setup_home_fit;
 #[cfg(test)]
 mod fixture_menu_util;
-mod vise_card;
-mod vise_facts;
-pub(crate) use vise_facts::ViseFacts;
+mod vise_card; mod vise_facts; pub(crate) use vise_facts::ViseFacts;
 mod setup_orient_pick;
 // #555: the Setups page's lay-on-three-points row.
 mod setup_points_pick;
