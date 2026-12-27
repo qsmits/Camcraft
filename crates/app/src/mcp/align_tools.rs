@@ -93,6 +93,21 @@ fn turn_part(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         Some("part_centre") => TurnPivot::PartCentre,
         Some(other) => return Err(format!("\"pivot\" must be wcs_origin or part_centre, got \"{other}\"")),
     };
+    let in_vise = flag(a, "in_vise")?;
+    if in_vise && !flag(a, "by")? {
+        return Err("\"in_vise\" turns the part from where it sits now: give \"by\": true too".into());
+    }
+    if in_vise {
+        let cmd = crate::commands::vise_refit::TurnInVise::new(env.session.world(), &setup, deg, pivot).map_err(cmd_err)?;
+        let closed: Vec<Value> = cmd.refitted().iter().map(|c| {
+            let pair = c.parallels.as_ref().map(|p| json!({ "fixture": p.name, "height": fnum(p.height), "gap": [fnum(p.gap.0), fnum(p.gap.1)] }));
+            json!({ "fixture": c.vise, "opening": [fnum(c.opening.0), fnum(c.opening.1)], "above": [fnum(c.above.0), fnum(c.above.1)], "stock_low": [fnum(c.low.0), fnum(c.low.1)], "parallels": pair })
+        }).collect();
+        let left = cmd.left().to_vec();
+        env.session.execute(cmd);
+        let held = setup_align::stored(env.session.world(), &setup);
+        return Ok(json!({ "setup": setup, "alignment": held.as_ref().map(loc_view), "description": setup_align::describe(held), "closed": closed, "not_moved": left }));
+    }
     let cmd = if flag(a, "by")? {
         AlignPartToSetup::turn_by(env.session.world(), &setup, deg, pivot)
     } else {
@@ -149,7 +164,8 @@ fn s_turn_part() -> Value {
         "setup": { "type": "string", "description": "Declared setup; defaults to the active one." },
         "deg": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "Degrees about X, then Y, then Z." },
         "by": { "type": "boolean", "default": false, "description": "Turn by the angles from where the parts sit now, not to them from as modelled." },
-        "pivot": { "type": "string", "enum": ["wcs_origin", "part_centre"], "default": "wcs_origin" }
+        "pivot": { "type": "string", "enum": ["wcs_origin", "part_centre"], "default": "wcs_origin" },
+        "in_vise": { "type": "boolean", "default": false, "description": "With by: each built-in vise that holds the stock closes on the turned stock, with its parallels, in the same undo step (the setup page's Part turned row); closed gives each value as [before, after]. Refused by name when a vise cannot hold it, or when its opening is not the width of the stock now. Other fixtures do not move and are named in not_moved." }
     }), &["deg"])
 }
 

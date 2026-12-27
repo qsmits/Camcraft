@@ -55,7 +55,9 @@ pub(super) fn seen_word(world: &World, setup: &str, tagged: &[Steel]) -> Option<
 /// is not one of them, and neither is the word that a gap is right (#8329:
 /// confirming a gap must not unconfirm a seat).
 pub(super) fn sizes(def: &FixtureDef) -> [f64; 2] {
-    digest(&format!("{:?}", FixtureDef { hangs: None, gap_word: None, ..def.clone() }), None)
+    let words = format!("{:?}", FixtureDef { hangs: None, gap_word: None, fitted: false, ..def.clone() });
+    // No size either: a word of a file that is older than the field stands.
+    digest(&words.replace(", fitted: false", ""), None)
 }
 
 /// Two numbers that change with `words` and with a mesh.
@@ -133,4 +135,22 @@ pub(super) fn unless_held(s: &Scene, mut f: Finding, t: &Steel, holders: &[&Stee
         let what = format!("{}. By your word, something that is not in the model holds the part", f.what);
         Some(s.unchecked(&t.name, what))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{digest, sizes};
+    use crate::schema::FixtureDef;
+
+    /// A word that is in a file of before stands for the numbers of before: the mark
+    /// of a fitted vise is not one of them.
+    #[test]
+    fn a_word_of_an_older_file_stands() {
+        let before = "FixtureDef { setup: Some(\"Setup1\"), fixed: true, vise: None, plate: PlateLink { plate: None, mount: None }, \
+                      mod_jaw: None, accessory: None, profile: None, gap_word: None, hangs: None }";
+        for fitted in [false, true] {
+            let def = FixtureDef { setup: Some("Setup1".into()), fixed: true, fitted, ..FixtureDef::default() };
+            assert_eq!(sizes(&def), digest(before, None));
+        }
+    }
 }
