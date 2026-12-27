@@ -25,6 +25,8 @@ use crate::state::{CommandKind, HoldingCmd, HoldingEdit, HoldingField, State, Ui
 pub(crate) const JAW_OPENING: &str = "Jaw opening";
 pub(crate) const PART_TURNED: &str = "Part turned";
 pub(crate) const ABOVE: &str = "Above the jaws";
+/// How much of the height of the stock the jaws hold: a small number is normal.
+pub(crate) const GRIP: &str = "Grip depth";
 /// The button that opens or closes the jaws to the stock.
 pub(crate) const CLOSE: &str = "Open to stock";
 
@@ -39,7 +41,8 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, s
     match facts.opening {
         Some(asked) if (asked - p.opening).abs() > vise_facts::SAME => {
             note(ui, format!("The stock is {} {} wide between the jaws.", units::len(asked, u, 3), u.suffix()));
-            if button(ui, CLOSE).on_hover_text("Move the jaws against the stock, as the vise stands").clicked() {
+            // "Put the part in the vise" closes the jaws too: one way out at a time.
+            if !super::fixture_says::held(state, name) && button(ui, CLOSE).on_hover_text("Move the jaws against the stock, as the vise stands").clicked() {
                 state.pending.push_back(CommandKind::SetVise { name: name.to_owned(), params: p.clone(), from_stock: true });
             }
         }
@@ -62,11 +65,15 @@ pub(super) fn rows(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, s
             crate::actions::target(state, UiTarget::Stock);
         }
     }
+    if let Some(grip) = facts.grip {
+        let words = if grip > vise_facts::SAME { format!("{} {}", units::len(grip, u, 3), u.suffix()) } else { "The jaws do not reach the stock".to_owned() };
+        prop_row(ui, GRIP, |ui| ui.label(words));
+    }
     let Some(above) = facts.above else { return };
     if p.seat_height() > 0.0 {
         // The stock lies on the step of the jaws: no pair goes under it.
         prop_row(ui, ABOVE, |ui| ui.label(format!("{} {}", units::len(above, u, 3), u.suffix())));
-        note(ui, format!("The jaws hold {} {} on their step.", units::len(p.jaw_height - p.seat_height(), u, 3), u.suffix()));
+        note(ui, "On the step of the jaws.");
         return;
     }
     field(ui, state, name, setup, ABOVE, HoldingField::Above, above);

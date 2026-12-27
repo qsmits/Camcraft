@@ -73,7 +73,7 @@ impl InsertVise {
             step_source: None,
             profile: None,
         };
-        let inner = InsertFixture::new(world, &entry, setup, pick)?.with_vise(params);
+        let inner = InsertFixture::new(world, &entry, setup, pick)?.with_vise(params).with_fitted(!matches!(placement, VisePlacement::At(_)));
         Ok(Self { inner })
     }
 

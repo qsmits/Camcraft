@@ -108,6 +108,7 @@ impl ImportFixture {
                 profile: None,
                 gap_word: None,
                 hangs: None,
+                fitted: false,
                 plate: crate::plate::PlateLink { plate: None, mount: prev.as_ref().and_then(|d| d.plate.mount.clone()) },
             },
             riders,

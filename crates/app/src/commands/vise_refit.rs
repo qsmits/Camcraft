@@ -40,6 +40,14 @@ pub struct Closed {
     pub parallels: Option<ClosedPair>,
 }
 
+impl Closed {
+    /// Did the jaws or the height change? The vise can also have gone along only.
+    #[must_use]
+    pub fn moved(&self) -> bool {
+        [self.opening, self.above, self.low].iter().any(|(a, b)| (a - b).abs() > TOL)
+    }
+}
+
 /// The parallels that went with it: real bars, so their height does not change.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClosedPair {
@@ -84,7 +92,7 @@ struct Pair {
 }
 
 /// One vise with the stock between its jaws, before the turn.
-struct Holding {
+pub(super) struct Holding {
     name: String,
     params: ViseParams,
     at: Location,
@@ -164,7 +172,7 @@ fn refits_after(world: &World, setup: &str, turn: &dyn Command) -> Result<Refits
 ///
 /// # Errors
 /// The vise does not stand right now, so nothing says how it stands after the turn.
-fn holding(h: &Held, v: &Placed, placed: &[Placed]) -> Result<Option<Holding>, String> {
+pub(super) fn holding(h: &Held, v: &Placed, placed: &[Placed]) -> Result<Option<Holding>, String> {
     let Some(p) = v.def.vise.as_ref() else { return Ok(None) };
     let named = |why: String| format!("'{}' {why}", v.name);
     if v.def.plate.mount.is_some() {
@@ -213,7 +221,7 @@ fn lies_at(h: &Held, p: &ViseParams, plan: &Plan, pair: Option<&Pair>, on: Range
 }
 
 /// The steps that close vise `v` on the turned stock `h`, and what they change.
-fn refit(world: &World, h: &Held, v: &Holding, out: &mut Vec<Box<dyn Command>>) -> Result<Closed, CommandError> {
+pub(super) fn refit(world: &World, h: &Held, v: &Holding, out: &mut Vec<Box<dyn Command>>) -> Result<Closed, CommandError> {
     let refused = |why: String| CommandError::Invalid(format!("'{}' cannot hold the turned stock: {why}", v.name));
     let all = h.whole().map_err(refused)?;
     let up = all.min.z - v.low;

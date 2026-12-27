@@ -55,7 +55,9 @@ pub(super) fn seen_word(world: &World, setup: &str, tagged: &[Steel]) -> Option<
 /// is not one of them, and neither is the word that a gap is right (#8329:
 /// confirming a gap must not unconfirm a seat).
 pub(super) fn sizes(def: &FixtureDef) -> [f64; 2] {
-    digest(&format!("{:?}", FixtureDef { hangs: None, gap_word: None, ..def.clone() }), None)
+    let words = format!("{:?}", FixtureDef { hangs: None, gap_word: None, fitted: false, ..def.clone() });
+    // No size either: a word of a file that is older than the field stands.
+    digest(&words.replace(", fitted: false", ""), None)
 }
 
 /// Two numbers that change with `words` and with a mesh.

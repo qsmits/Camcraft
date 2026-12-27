@@ -20,6 +20,8 @@ pub(super) struct Facts {
     /// `None`: no stock stands between the jaws, or it is not known.
     pub opening: Option<f64>,
     pub above: Option<f64>,
+    /// How much of the height of the stock stands between the jaws.
+    pub grip: Option<f64>,
     pub parallels: Option<f64>,
 }
 
@@ -63,6 +65,13 @@ fn read(state: &State, name: &str, setup: Option<&str>) -> Facts {
     let Some(e) = model::find_by_name(w, name) else { return Facts::default() };
     let Some(p) = fixture::def_of(w, &e).and_then(|d| d.vise) else { return Facts::default() };
     let opening = SetVise::from_stock(w, name, p).ok().and_then(|c| c.params().map(|p| p.opening));
-    let top = held_stock::box_to_hold(w, setup, "the vise to").ok().map(|b| b.max.z);
-    Facts { opening, above: top.zip(vise_jaws::top_of(w, &e)).map(|(stock, jaws)| stock - jaws), parallels: vise_raise::parallels_in(w, setup, name) }
+    // Only of a stock that stands between the jaws: a spare vise says nothing.
+    let stock = held_stock::box_to_hold(w, setup, "the vise to").ok().filter(|_| opening.is_some());
+    let seen = stock.zip(vise_jaws::span_of(w, &e));
+    Facts {
+        opening,
+        above: seen.map(|(b, jaws)| b.max.z - jaws.1),
+        grip: seen.map(|(b, jaws)| b.max.z.min(jaws.1) - b.min.z.max(jaws.0)),
+        parallels: vise_raise::parallels_in(w, setup, name),
+    }
 }

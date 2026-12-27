@@ -41,6 +41,10 @@ pub(super) fn fixtures_section(ui: &mut Ui, state: &mut State, ctx: Option<&str>
     if fixtures.is_empty() {
         note(ui, if fixture::table_box(&state.world, ctx).is_some() { TABLE_ONLY } else { NONE_YET });
     }
+    let ink = super::colorvision::text_inks(ui, &state.session_prefs).warn;
+    for line in super::fixture_says::lines(state, ctx) {
+        ui.add(egui::Label::new(egui::RichText::new(line).small().color(ink)).wrap());
+    }
     for (name, entity) in fixtures {
         let loc = model::transform_of(&state.world, &entity).unwrap_or_default();
         let fixed = fixture::def_of(&state.world, &entity).is_some_and(|d| d.fixed);

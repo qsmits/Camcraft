@@ -5,7 +5,7 @@
 //! are view state, never history.
 //! Provenance: our own dialog state over our own vise commands.
 
-use camcraft_app::commands::{Command, CommandError, ConfirmHang, InsertVise, SeatFixture, SetVise, VisePlacement, vise_raise::RaiseInVise, vise_refit::{Closed, TurnInVise}, vise_turn_place};
+use camcraft_app::commands::{Command, CommandError, ConfirmHang, InsertVise, SeatFixture, SetStock, SetVise, VisePlacement, vise_follow::StockInVise, vise_raise::RaiseInVise, vise_refit::{Closed, TurnInVise}, vise_turn_place};
 use camcraft_app::setup_turn::TurnPivot;
 use camcraft_app::commands::from_euler_degrees;
 use camcraft_app::geometry::Point3;
@@ -84,12 +84,15 @@ pub enum HoldingField {
     Above,
 }
 
+/// The document and its newest history step.
+type Step = (u64, Option<u64>);
+
 /// The view state of the Workholding rows.
 #[derive(Default)]
 pub struct HoldingUi {
     pub edit: Option<HoldingEdit>,
     /// The document and the history step of the last move, and its line for each vise.
-    said: Option<((u64, Option<u64>), Vec<(String, String)>)>,
+    said: Option<(Step, Vec<(String, String)>)>,
     pub(crate) facts: crate::egui_app::ViseFacts,
 }
 
@@ -227,6 +230,30 @@ impl State {
         Ok(words)
     }
 
+    /// The stock of the active setup, changed by `stock`, with each vise that
+    /// CamCraft put on it (`vise_follow`): one undo step.
+    pub(super) fn land_stock(&mut self, stock: SetStock, done: &str) {
+        let setup = camcraft_app::setup::active(&self.world);
+        let step = StockInVise::new(&self.world, setup.as_deref(), stock);
+        let u = self.units();
+        let place = |s: &Self, name: &str| camcraft_app::model::find_by_name(&s.world, name).and_then(|e| camcraft_app::model::transform_of(&s.world, &e));
+        let went: Vec<_> = step.closed().iter().map(|c| (c.clone(), place(self, &c.vise))).collect();
+        let stayed = step.stayed().to_vec();
+        self.edit_fixture(step);
+        // A stock that is set again as it was moves nothing, and says nothing.
+        let went = went.into_iter().filter(|(c, was)| c.moved() || place(self, &c.vise) != *was);
+        let lines: Vec<(String, String)> = went.map(|(c, _)| (c.vise.clone(), closed_words(&c, u))).collect();
+        let mut words = done.to_owned();
+        for (vise, line) in &lines {
+            words.push_str(&format!("; {vise} goes with it: {line}"));
+        }
+        for (vise, why) in &stayed {
+            words.push_str(&format!("; {vise} stays: {}", why.trim_start_matches("invalid parameters: ")));
+        }
+        self.holding.said = Some((self.step(), lines));
+        *self.status = words;
+    }
+
     fn raise_in_vise(&mut self, setup: Option<&str>, vise: &str, above: f64) -> Result<String, CommandError> {
         let raise = RaiseInVise::new(&self.world, setup, vise, above)?;
         let u = self.units();
@@ -247,7 +274,7 @@ impl State {
     }
 
     /// The document and its newest history step.
-    fn step(&self) -> (u64, Option<u64>) {
+    fn step(&self) -> Step {
         (self.history.identity(), self.history.top_id())
     }
 

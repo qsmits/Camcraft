@@ -12,8 +12,16 @@ use crate::{fixture, model, vise_grip};
 /// of a grip-jaw vise stands on its ledge, so its jaws reach less far over it.
 #[must_use]
 pub fn top_of(world: &World, e: &Entity) -> Option<f64> {
+    span_of(world, e).map(|(_, top)| top)
+}
+
+/// Where the jaws of the built-in vise `e` can hold: from its floor, or the ledge of
+/// a grip jaw, to the jaw top, as world Z.
+#[must_use]
+pub fn span_of(world: &World, e: &Entity) -> Option<(f64, f64)> {
     let vise = fixture::def_of(world, e)?.vise?;
     let pose = model::transform_of(world, e).unwrap_or_default();
-    let top = transform_point(Point3::new(0.0, 0.0, vise_grip::jaw_reach(&vise)), pose.pos, pose.rot).z;
-    top.is_finite().then_some(top)
+    let z = |up: f64| transform_point(Point3::new(0.0, 0.0, up), pose.pos, pose.rot).z;
+    let (low, top) = (z(0.0), z(vise_grip::jaw_reach(&vise)));
+    (low.is_finite() && top.is_finite()).then_some((low, top))
 }

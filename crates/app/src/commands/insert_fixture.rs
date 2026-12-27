@@ -117,6 +117,13 @@ impl InsertFixture {
         self
     }
 
+    /// CamCraft put it on the stock: it goes with a changed stock (`vise_follow`).
+    #[must_use]
+    pub fn with_fitted(mut self, fitted: bool) -> Self {
+        self.def.fitted = fitted;
+        self
+    }
+
     /// Mark the insert as fixture plate `plate` (#819): the marker carries
     /// its hole grid (and a built-in plate's parameters).
     #[must_use]

@@ -1795,11 +1795,7 @@ impl State {
     /// the same undoable `SetStock` the MCP `fit_stock` tool runs.
     fn apply_stock_fit(&mut self, kind: StockFitKind) {
         match camcraft_app::stock_fit::fit_command(&self.world, kind) {
-            Ok((command, _)) => {
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
-                *self.status = String::from("stock fitted to models");
-            }
+            Ok((command, _)) => self.land_stock(command, "stock fitted to models"),
             Err(err) => self.refuse(ErrorScope::Setup, err),
         }
     }

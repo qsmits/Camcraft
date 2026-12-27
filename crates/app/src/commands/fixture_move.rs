@@ -40,6 +40,12 @@ impl MoveFixture {
         let mut warnings: Vec<String> = crate::fixture_clash::after_fixture_move(world, name, command.next).into_iter().collect();
         warnings.extend(command.rider_warnings(world));
         command.warning = crate::fixture_clash::join(warnings);
+        // A place that the user typed is the user's: it stays under a changed stock.
+        let def = model::find_by_name(world, name).and_then(|e| fixture::def_of(world, &e));
+        if let Some(d) = def.filter(|d| d.fitted) {
+            let off = command.unmount.take().map_or_else(|| d.clone(), |(_, off)| off);
+            command.unmount = Some((d, FixtureDef { fitted: false, ..off }));
+        }
         Ok(command)
     }
 
