@@ -23,8 +23,6 @@ use crate::model;
 use crate::schema::Location;
 
 pub mod items;
-mod parallels;
-pub use parallels::{ParallelSize, check_parallels, matching_parallel, save_parallels, starter_parallels};
 mod stack;
 mod store;
 pub mod system;
@@ -44,14 +42,11 @@ pub const VERSION: u64 = 1;
 /// The `version` of a library that holds a parameter entry (slice 42a):
 /// each entry names its `kind`.
 pub const VERSION_2: u64 = 2;
-/// The `version` of a library that holds a kind or a key of slices 42j and
-/// 42k: a zero-point system, a shank holder, or an entry that states the
-/// system it fits. A reader of version 2 would refuse the kinds without a
+/// The `version` of a library that holds a kind or a key of slice 42j: a
+/// zero-point system, or an entry that states the system it fits. A reader of version 2 would refuse the kinds without a
 /// reason that the user can act on, and drop the key in silence. The entries
 /// have the shape of version 2.
 pub const VERSION_3: u64 = 3;
-/// Older readers would drop the user's set or resize a fixed pair in a saved setup.
-pub const VERSION_4: u64 = 4;
 /// The extension of a library file.
 pub const EXTENSION: &str = "camfixtures";
 /// A sanity cap on one entry's facets (a library entry is a vise, not
@@ -218,10 +213,6 @@ pub fn library_text(lib: &Library) -> Result<String, String> {
         s(&json!(FORMAT))?,
         lib.version()
     ));
-    if let Some(rows) = &lib.parallels {
-        check_parallels(rows)?;
-        out.push_str(&format!("  \"parallels\": {},\n", s(&json!(rows))?));
-    }
     out.push_str("  \"fixtures\": [");
     for (i, e) in sorted.iter().enumerate() {
         check_entry(e)?;
@@ -359,8 +350,8 @@ pub fn read_library(text: &str) -> Result<Library, String> {
         None => return Err(format!("not a fixture library: no \"format\": \"{FORMAT}\"")),
     }
     let version = match o.get("version").and_then(Value::as_u64) {
-        Some(v @ (VERSION | VERSION_2 | VERSION_3 | VERSION_4)) => v,
-        Some(v) => return Err(format!("fixture library version {v} is not supported (this build reads {VERSION} to {VERSION_4})")),
+        Some(v @ (VERSION | VERSION_2 | VERSION_3)) => v,
+        Some(v) => return Err(format!("fixture library version {v} is not supported (this build reads {VERSION} to {VERSION_3})")),
         None => return Err("not a fixture library: no \"version\"".into()),
     };
     // #8342: absent, null or "mm" is mm; any other value, text or not, refuses by name.
@@ -382,7 +373,6 @@ pub fn read_library(text: &str) -> Result<Library, String> {
             out.unread.push(Unread { name, why, row: row.clone(), from: version });
         }
     }
-    parallels::read(&mut out, o.get("parallels"), version)?;
     Ok(out)
 }
 

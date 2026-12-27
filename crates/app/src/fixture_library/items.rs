@@ -87,8 +87,6 @@ pub struct Library {
     pub items: Vec<LibraryItem>,
     /// The entries of the file that this version cannot read.
     pub unread: Vec<Unread>,
-    /// None means the user has not yet saved a set. An empty set is intentional.
-    pub parallels: Option<Vec<super::ParallelSize>>,
 }
 
 /// An entry of the file that this version cannot read (a kind of a newer
@@ -124,9 +122,6 @@ impl Library {
     /// one says for certain who can read it.
     #[must_use]
     pub fn version(&self) -> u64 {
-        if self.parallels.is_some() || self.items.iter().any(|e| matches!(&e.kind, ItemKind::Setup(s) if s.fixed_parallels)) {
-            return super::VERSION_4;
-        }
         let new = |e: &LibraryItem| e.fits.is_some() || matches!(e.kind, ItemKind::System(_));
         let own = if self.fixtures.iter().any(|e| e.fits.is_some()) || self.items.iter().any(new) {
             super::VERSION_3

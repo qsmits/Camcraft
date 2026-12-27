@@ -105,7 +105,7 @@ pub fn load_library(path: &Path) -> Result<Library, LibraryError> {
 }
 
 /// Replace just the meshes. A caller of the mesh-only API has never
-/// seen the parameter entries or the user's set of parallels.
+/// seen the parameter entries.
 pub fn save(path: &Path, entries: &[FixtureEntry]) -> Result<(), LibraryError> {
     change_library(path, |lib| {
         for entry in entries {

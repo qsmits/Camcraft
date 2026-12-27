@@ -1,6 +1,6 @@
 //! Workholding library slice 42e: add a saved set-up to a setup in one undo
 //! step: the vise fitted to the setup's stock (fixed jaw at the back), then
-//! the parallels in it, keeping a chosen pair or a typed projection.
+//! the parallels in it at the saved seat.
 //! The vise drops to suit. Each step is the command the dialogs use
 //! (`InsertVise`, `InsertAccessory`); this only plans them in order.
 //! Provenance: our own composition (the `vise_turn_place::plan` pattern).
@@ -21,11 +21,7 @@ pub fn plan(world: &World, setup: Option<&str>, stack: &SetupStack) -> Result<Ba
         (Some(p), Some(above)) => {
             let name = vise.name().to_owned();
             vise.apply(world);
-            let placement = if stack.fixed_parallels {
-                AccessoryPlacement::FixedParallels { vise: name, above: None }
-            } else {
-                AccessoryPlacement::UnderStockInVise { vise: name, above }
-            };
+            let placement = AccessoryPlacement::UnderStockInVise { vise: name, above };
             let par = InsertAccessory::new(world, p, setup, placement);
             vise.invert(world);
             let par = par.map_err(|e| CommandError::Invalid(format!("the parallels of the set-up do not fit: {e}")))?;
