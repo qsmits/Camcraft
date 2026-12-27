@@ -19,7 +19,7 @@ pub(crate) fn texts(state: &State) -> [(String, &'static str); 3] {
     let post = posting::post_label(&state.world);
     [
         (state.units().suffix().to_owned(), "Units"),
-        (crate::gizmo_label::offset_words(&state.world, active.as_deref()), "Work offset"),
+        (setup_chip(state, active.as_deref()), "Work offset"),
         (post_chip(state, &post), "Post"),
     ]
 }
@@ -39,6 +39,17 @@ pub(crate) fn experimental(state: &State) -> Option<&'static str> {
     let crate::state::UiTarget::Operation(name) = state.pane_target() else { return None };
     let entity = camcraft_app::model::find_by_name(&state.world, &name)?;
     camcraft_app::operation::planner_choice::is_v2_path(&state.world, &entity).then_some(EXPERIMENTAL)
+}
+
+/// The work offset chip. With more than one setup it names the active
+/// setup first ("Setup2 \u{b7} G55"): the setup follows the selection
+/// (slice 43, flow v2 4.2), so the chip says which one the view shows.
+fn setup_chip(state: &State, active: Option<&str>) -> String {
+    let offset = crate::gizmo_label::offset_words(&state.world, active);
+    match active {
+        Some(name) if setup::names(&state.world).len() > 1 => format!("{name} \u{b7} {offset}"),
+        _ => offset,
+    }
 }
 
 /// The post chip before a machine or a post is chosen.

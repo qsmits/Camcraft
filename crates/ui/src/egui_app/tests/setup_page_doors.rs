@@ -177,3 +177,19 @@ fn a_new_setup_has_its_page_open() {
     assert_ne!(state.pane_target(), UiTarget::SetupNode(new, crate::state::SetupPage::Settings));
     assert!(h.query_by_label("Machine group").is_some(), "the page of {first}");
 }
+
+/// An operation of another setup is not selected any more when a setup is opened: Del
+/// and Generate would act on the setup that was left.
+#[test]
+fn an_operation_of_the_setup_that_was_left_is_not_selected() {
+    let mut sh = ShellUi::seeded();
+    let st = &mut sh.state;
+    st.run(CommandKind::AddSetup { carry: false });
+    st.run(CommandKind::AddSetup { carry: false });
+    let names = camcraft_app::setup::names(&st.world);
+    st.run(CommandKind::Select(Some("Contour1".into())));
+    st.run(CommandKind::ActivateSetup(names.first().cloned()));
+    assert_eq!(st.selected_operation().as_deref(), Some("Contour1"), "it is of this setup");
+    st.run(CommandKind::ActivateSetup(names.last().cloned()));
+    assert_eq!(st.selected_operation(), None, "{}", *st.status);
+}

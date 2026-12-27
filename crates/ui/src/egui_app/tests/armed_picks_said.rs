@@ -63,7 +63,7 @@ fn the_line_of_an_ended_pick_wipes_no_other_line_and_gives_its_reason() {
             crate::actions::target(st(h), UiTarget::Stock);
             st(h).pending.push_back(CommandKind::DeleteByName("Contour2".into()));
         }, "deleted Contour2"),
-        ("another setup, said", |h| st(h).pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into()))), "setup Setup2 active"),
+        ("another setup, said", |h| st(h).pending.push_back(CommandKind::ActivateSetup(Some("Setup2".into()))), "Setup2 is active \u{b7} no machine yet"),
         ("another setup, not said", |h| {
             let s = st(h);
             s.history.execute(&s.world, camcraft_app::commands::ActivateSetup::new(&s.world, Some("Setup2")).expect("Setup2"));

@@ -17,7 +17,7 @@ use std::time::Duration;
 use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
-    ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
+    SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, DeleteFixture, DeleteOperation, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
@@ -2470,21 +2470,7 @@ impl State {
             CommandKind::AddSetup { carry } => self.add_setup(carry),
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
             CommandKind::DeleteSetup(name) => self.delete_setup_named(&name),
-            CommandKind::ActivateSetup(name) => {
-                match ActivateSetup::new(&self.world, name.as_deref()) {
-                    Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
-                        *self.status = match &name {
-                            Some(n) => format!("setup {n} active"),
-                            None => "active-setup cursor cleared".to_owned(),
-                        };
-                    }
-                    Err(err) => {
-                        self.refuse(ErrorScope::Setup, format!("setup not activated: {err}"));
-                    }
-                }
-            }
+            CommandKind::ActivateSetup(name) => self.follow_setup(name), // view state, as a selection
             CommandKind::SetSetupWorkOffset { setup, slot } => self.set_setup_work_offset(&setup, slot),
             CommandKind::SetDocumentWorkOffset { slot } => self.set_document_work_offset(slot),
             CommandKind::SetSetupProbeWorkOffset { setup, enabled } => {
