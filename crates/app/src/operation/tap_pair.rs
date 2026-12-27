@@ -132,12 +132,23 @@ fn threads_of(tool: &Tool, params: &OpParams) -> Vec<Thread> {
 /// inside each band (D1 <= d <= D1 + TD1); else `None`.
 #[must_use]
 pub fn pair_of(world: &World, op_name: &str, tool_name: &str, params: &OpParams, setup: Option<&str>) -> Option<TapPair> {
+    let tool = model::find_by_name(world, tool_name).and_then(|t| model::tool_of(world, &t))?;
+    pair_with(world, op_name, &tool, params, setup)
+}
+
+/// The allowance that a Tap of `major` x `pitch` gives a drill of `d` on its
+/// hole, or `None` for a drill outside the thread's 6H band.
+pub(super) fn tap_allowance(major: f64, pitch: f64, d: f64) -> Option<f64> {
+    band(Thread { xy: Point2::new(0.0, 0.0), major, pitch, insert: None }, d).ok().flatten()
+}
+
+/// [`pair_of`] for a tool that need not be in the document yet.
+pub(super) fn pair_with(world: &World, op_name: &str, tool: &Tool, params: &OpParams, setup: Option<&str>) -> Option<TapPair> {
     let OpParams::Drill { holes, cross, .. } = params else { return None };
     if holes.is_empty() || !cross.is_empty() || params.tilt().is_some() {
         return None;
     }
-    let tool = model::find_by_name(world, tool_name).and_then(|t| model::tool_of(world, &t))?;
-    if taps(&tool, params) || form::is_thread_mill(tool.kind) {
+    if taps(tool, params) || form::is_thread_mill(tool.kind) {
         return None;
     }
     let d = tool.diameter;

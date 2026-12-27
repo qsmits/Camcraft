@@ -676,7 +676,7 @@ fn detect_holes_fills_a_drill_from_its_model_and_undo_empties_it() {
     c.ok("import_model", json!({ "path": stl.display().to_string() }));
     c.ok("set_stock", json!({ "box": { "dx": 30.0, "dy": 30.0, "dz": 10.0 } }));
     c.ok("add_tool", json!({ "catalog": "DR-0400" }));
-    c.ok("add_operation", json!({ "kind": "drill", "tool": "DR-0400", "source": "disc", "name": "D1" }));
+    c.ok("add_operation", json!({ "kind": "drill", "tool": "DR-0400", "source": "disc", "name": "D1", "params": { "holes": [] } }));
     let before = c.refused("generate", json!({ "name": "D1" }));
     assert!(before.contains("no holes"), "an undetected drill has nothing to machine: {before}");
 

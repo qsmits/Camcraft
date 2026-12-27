@@ -74,7 +74,11 @@ pub(super) fn detect_notes(world: &World, name: &str, params: &OpParams) -> Vec<
     else {
         return Vec::new();
     };
-    undersize_holes(&tool, params)
+    notes_for(&tool, params)
+}
+
+pub(super) fn notes_for(tool: &Tool, params: &OpParams) -> Vec<String> {
+    undersize_holes(tool, params)
         .into_iter()
         .map(|h| {
             format!(

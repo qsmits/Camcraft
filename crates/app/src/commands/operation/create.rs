@@ -18,7 +18,7 @@ use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, name_
 /// same lifecycle the tree and status surface are built around.
 pub struct CreateOperation {
     name: String,
-    operation: Operation,
+    pub(super) operation: Operation,
     /// The op's explicit position: the end of its setup's program order
     /// (#167), so the post and the tree run it after every sibling.
     meta: OperationMeta,

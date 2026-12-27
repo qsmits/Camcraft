@@ -12,9 +12,9 @@ use flecs_ecs::prelude::World;
 use serde_json::Value;
 
 use super::fields::split_spindle_rpm;
-use crate::commands::{CommandError, CreateOperation, EditOperationParams};
+use crate::commands::{AddTool, BatchCommand, Command, CommandError, CreateOperation, EditOperationParams, HolderPick, ReorderOperation};
 use crate::model;
-use crate::operation::{OpParams, SrcRef};
+use crate::operation::{self, OpParams, SrcRef, hole_proposal};
 
 /// Does the patch name an entry (#3863)?
 fn names_entry(patch: &Value) -> bool {
@@ -56,12 +56,114 @@ impl CreateOperation {
         seed: OpParams,
         patch: Option<&Value>,
     ) -> Result<Self, CommandError> {
-        let Some(patch) = patch else {
-            return Self::with_named_entry(world, name, tool, src, seed, false);
+        Self::patched(world, name, tool, src, seed, patch, None).map(|(cmd, _)| cmd)
+    }
+
+    /// A new hole operation of the window that states no holes: it takes the
+    /// largest size that is left on its source, and a Drill the one drill of
+    /// that size, from the document or else from the library, when `tool` is
+    /// `""` (`proposed_tool`). A tool that is named stays. One undo step.
+    pub fn proposing(
+        world: &World,
+        name: &str,
+        tool: &str,
+        src: SrcRef,
+        mut seed: OpParams,
+    ) -> Result<(BatchCommand, Option<hole_proposal::Summary>), CommandError> {
+        let setup = crate::setup::active(world);
+        let take = if tool.is_empty() && matches!(seed, OpParams::Drill { cycle: crate::drilling::CycleChoice::Auto, .. }) {
+            hole_proposal::new_drill(world, setup.as_deref(), &src, &seed)
+        } else {
+            None
         };
-        let (rpm, rest) = split_spindle_rpm(patch).map_err(CommandError::Needs)?;
-        let params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
-        Self::with_spindle_rpm(world, name, tool, src, params, rpm.flatten(), names_entry(&rest))
+        let mut notes = Vec::new();
+        let mut add = None;
+        let selected = match &take {
+            Some((key, cutter)) => {
+                if model::find_by_name(world, key).is_none() {
+                    let mut cmd = AddTool::with_holder(world, key, cutter.clone(), HolderPick::MachineDefault)?;
+                    notes.extend(cmd.clamp_to_spindle(world));
+                    notes.extend(cmd.warning());
+                    notes.extend(cmd.note());
+                    // The operation is checked with its tool in the document;
+                    // the tool goes out again below, also on a refusal.
+                    cmd.apply(world);
+                    add = Some(cmd);
+                }
+                operation::seed_for_tool(world, &mut seed, add.as_ref().map_or(cutter, AddTool::definition));
+                key.as_str()
+            }
+            None => tool,
+        };
+        let proposed = Self::patched(world, name, selected, src, seed, None, Some(true)).map(|(cmd, report)| {
+            // A tap drill goes before its Tap, as the user would drag it.
+            let holes = hole_proposal::list(&cmd.operation.params).unwrap_or_default();
+            let tap = matches!(cmd.operation.params, OpParams::Drill { .. })
+                .then(|| hole_proposal::first_tap(world, setup.as_deref(), &cmd.operation.src, holes))
+                .flatten()
+                .filter(|_| report.is_some());
+            let order = tap.and_then(|tap| {
+                cmd.apply(world);
+                let order = ReorderOperation::new(world, name, &tap, false);
+                cmd.invert(world);
+                order.ok()
+            });
+            (cmd, report, order)
+        });
+        let mut steps: Vec<Box<dyn Command>> = Vec::new();
+        if let Some(cmd) = add {
+            cmd.invert(world);
+            steps.push(Box::new(cmd));
+        }
+        let (cmd, mut report, order) = proposed?;
+        if let Some(summary) = &mut report {
+            summary.tool_taken = take.map(|(key, _)| key);
+            summary.tool_note = (!notes.is_empty()).then(|| notes.join(". "));
+        }
+        steps.push(Box::new(cmd));
+        if let Some(order) = order {
+            steps.push(Box::new(order));
+        }
+        Ok((BatchCommand::new(format!("Add {name}"), steps), report))
+    }
+
+    /// The same proposal for MCP, which names its tool.
+    pub(crate) fn proposing_with_tool(
+        world: &World,
+        name: &str,
+        tool: &str,
+        src: SrcRef,
+        seed: OpParams,
+        patch: Option<&Value>,
+    ) -> Result<(Self, Option<hole_proposal::Summary>), CommandError> {
+        Self::patched(world, name, tool, src, seed, patch, Some(false))
+    }
+
+    /// `suggest`: propose holes for a hole operation on a model that states
+    /// none, and whether its tap drill can go before a Tap.
+    fn patched(
+        world: &World,
+        name: &str,
+        tool: &str,
+        src: SrcRef,
+        seed: OpParams,
+        patch: Option<&Value>,
+        suggest: Option<bool>,
+    ) -> Result<(Self, Option<hole_proposal::Summary>), CommandError> {
+        let (rpm, rest) = match patch {
+            Some(p) => split_spindle_rpm(p).map_err(CommandError::Needs)?,
+            None => (None, Value::Object(serde_json::Map::new())),
+        };
+        let mut params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
+        let stated = rest.get("holes").is_some() || rest.get("cross").is_some();
+        let mut report = None;
+        if let Some(taps) = suggest.filter(|_| !stated && matches!(src, SrcRef::Entity(_)) && hole_proposal::list(&params).is_some()) {
+            let cutter = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e));
+            let setup = crate::setup::active(world);
+            report = Some(hole_proposal::propose(world, setup.as_deref(), &src, cutter.as_ref(), &mut params, taps));
+        }
+        let cmd = Self::with_spindle_rpm(world, name, tool, src, params, rpm.flatten(), names_entry(&rest))?;
+        Ok((cmd, report))
     }
 }
 

@@ -76,7 +76,7 @@ mod pick_adaptive; mod pick_tabs; // #7882
 mod pick_kinds;
 pub use pick_kinds::*;
 mod seed;
-pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params, seed_source};
+pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params, seed_source, the_one_part};
 // #6888: the seed behind every Auto row, one home for the pages and MCP.
 mod auto_seed;
 mod auto_seed_field;
@@ -87,7 +87,7 @@ pub mod tool_gate;
 mod indexable_gate;
 mod params;
 mod hole_digest;
-mod hole_openings;
+mod hole_openings; mod drawn_threads;
 mod hole_dips;
 pub mod slot_floor;
 // #1531: which 3D Finish patterns a flat end mill or bull-nose cuts.
@@ -123,7 +123,7 @@ pub use hole_pick::{HolePick, HolePickAction, PickedHole, hole_pick_frame_proble
 mod sheet_tab_pick;
 pub use sheet_tab_pick::{PickedTab, SheetTabView, TabPickAction, pick_sheet_tab, sheet_tabs_of};
 // #6131: group detected holes by diameter and type; plan one op per group.
-mod hole_groups;
+pub mod hole_proposal; mod hole_groups;
 pub use hole_groups::*;
 // #3525: a cut deeper than the flute length is named first.
 mod flute_law;

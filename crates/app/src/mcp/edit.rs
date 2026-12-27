@@ -121,9 +121,13 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
         // taken range refuses instead of reusing a taken name.
         None => operation::free_name(env.session.world(), label).ok_or_else(|| format!("no free name for {label}"))?,
     };
+    // Holes that the request states keep the source of before; a Drill, Bore or
+    // Thread that states none takes the one part, as the ribbon's does.
+    let states_holes = a.get("params").is_some_and(|p| ["holes", "cross"].iter().any(|k| p.get(k).is_some()) || p.get("external") == Some(&Value::Bool(true)));
     let src = match opt_str(a, "source")? {
         // #8332: a turning kind takes the one part, as the ribbon's does.
-        None => operation::seed_source(env.session.world(), kind),
+        None if states_holes => operation::seed_source(env.session.world(), kind),
+        None => operation::hole_proposal::source_for_new(env.session.world(), crate::setup::active(env.session.world()).as_deref(), kind),
         Some(s) if s.eq_ignore_ascii_case("stock") => SrcRef::Stock,
         Some(s) => SrcRef::Entity(s.to_owned()),
     };
@@ -137,10 +141,13 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     }
     operation::seed_condition(env.session.world(), tool, &mut params);
     // #6883: the patch is read and checked by the command's own door.
-    let cmd = CreateOperation::with_params_patch(env.session.world(), &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
+    let (cmd, proposal) = CreateOperation::proposing_with_tool(env.session.world(), &name, tool, src, params, a.get("params")).map_err(cmd_err)?;
     let after = opt_str(a, "after")?.map(super::program_entry_tools::parse_after).transpose()?;
     super::program_entry_tools::apply_add(env, cmd, &name, after)?;
     let mut out = json!({ "operation": name, "kind": label, "status": "never" });
+    if let Some(report) = proposal {
+        out["hole_proposal"] = json!({ "count": report.count, "diameter_mm": report.diameter, "message": report.says() });
+    }
     // #5172: the command took the override; report it back.
     if let Some(rpm) = a.get("params").and_then(|p| p.get("spindle_rpm")).and_then(Value::as_f64) {
         out["spindle_rpm"] = json!(rpm);

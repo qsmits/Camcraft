@@ -26,11 +26,11 @@ pub struct DetectedHoles {
 /// A Bore op's freshly detected list, cut to the holes its ring plan
 /// clears; every other kind passes untouched. All holes too wide is a
 /// refusal naming each one - an empty Bore op is never stored.
-pub(super) fn skip_unborable(world: &World, name: &str, params: &mut OpParams) -> Result<Vec<String>, String> {
+pub(super) fn skip_unborable(world: &World, name: &str, params: &mut OpParams, draft: Option<&crate::tools::Tool>) -> Result<Vec<String>, String> {
     let OpParams::Bore { holes, stock_to_leave, break_through, strategy, .. } = params else {
         return Ok(Vec::new());
     };
-    let Some((d, corner)) = op_tool_size(world, name) else {
+    let Some((d, corner)) = draft.map(|t| (t.diameter, t.corner_r)).or_else(|| op_tool_size(world, name)) else {
         return Ok(Vec::new());
     };
     let helical = *strategy != BoreStrategy::Rings;

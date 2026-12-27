@@ -75,7 +75,7 @@ fn job(kind: &str, tool: &str) -> (Client, String, std::path::PathBuf) {
     c.request("initialize", json!({ "protocolVersion": "2025-06-18" }));
     let model = c.ok("import_model", json!({ "path": stl.display().to_string() }))["model"].as_str().expect("the model").to_owned();
     c.ok("add_tool", json!({ "catalog": tool }));
-    c.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": model, "name": "H1" }));
+    c.ok("add_operation", json!({ "kind": kind, "tool": tool, "source": model, "name": "H1", "params": { "holes": [] } }));
     (c, model, dir)
 }
 

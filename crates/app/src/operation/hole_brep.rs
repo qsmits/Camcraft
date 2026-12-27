@@ -192,7 +192,7 @@ pub fn refine_rings(rings: &mut [Counterbore], before: &[Hole], after: &[Hole], 
 
 /// The face table of the model `name` and the frame of its facets in
 /// `setup` (`setup_align::facets_in`), or none when the model is gone.
-fn frame(world: &World, setup: Option<&str>, name: &str) -> Option<(Option<std::sync::Arc<BrepFaces>>, Location)> {
+pub(super) fn frame(world: &World, setup: Option<&str>, name: &str) -> Option<(Option<std::sync::Arc<BrepFaces>>, Location)> {
     let entity = crate::model::find_by_name(world, name)?;
     let own = crate::model::transform_of(world, &entity).unwrap_or_default();
     let loc = match crate::setup_align::alignment(world, setup).filter(|_| crate::setup_align::is_part(world, &entity)) {
@@ -210,11 +210,4 @@ pub fn brep_hole_centres(world: &World, setup: Option<&str>, name: &str, holes: 
         return holes.iter().map(|_| mesh(NO_TABLE)).collect();
     };
     refine_hole_centres(holes, table.as_deref(), facets, loc)
-}
-
-/// [`refine_rings`] for the rings found on the facets of the model `name`.
-pub fn brep_ring_centres(world: &World, setup: Option<&str>, name: &str, rings: &mut [Counterbore], before: &[Hole], after: &[Hole], facets: &[Triangle]) {
-    if let Some((table, loc)) = frame(world, setup, name) {
-        refine_rings(rings, before, after, table.as_deref(), facets, loc);
-    }
 }
