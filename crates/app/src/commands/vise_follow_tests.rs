@@ -124,6 +124,18 @@ fn a_vise_that_the_user_placed_stays_and_is_held() {
     }
 }
 
+/// A vise that was only too low is a fitted one too, once it is seated.
+#[test]
+fn a_seat_that_only_goes_up_marks_the_vise() {
+    let (world, mut h, vise) = job(VisePlacement::At(at(0.0, 30.0, -4.0)));
+    assert_eq!(holds(&world), 1);
+    h.execute(&world, SeatFixture::new(&world, &vise).expect("seats"));
+    is(&world, &vise, [0.0, 30.0, 0.0, 60.0]);
+    assert!(def(&world, &vise).fitted);
+    assert!(follow(&world, &mut h, (100.0, 70.0, 30.0), at(0.0, 0.0, 0.0)).is_empty());
+    is(&world, &vise, [0.0, 35.0, 0.0, 70.0]);
+}
+
 /// "Apply" in the place form with the numbers that stand there moves nothing: the vise
 /// is still the one that CamCraft put on the stock.
 #[test]

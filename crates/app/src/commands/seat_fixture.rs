@@ -66,10 +66,8 @@ impl SeatFixture {
         }
         built?;
         // CamCraft puts it there: it goes with a later change of the stock.
-        for step in &finding.steps {
-            if let Step::Vise(n, _) = step {
-                steps.push(Box::new(super::vise_follow::MarkFitted::new(world, n)));
-            }
+        if let Some(mark) = super::vise_follow::MarkFitted::of_vise(world, name) {
+            steps.push(Box::new(mark));
         }
         Ok(Self { batch: BatchCommand::new(format!("seat {name} on the stock"), steps), finding })
     }

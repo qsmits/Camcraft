@@ -148,3 +148,25 @@ fn what_holds_the_part_stands_first() {
     assert!(name.as_str() > "Parallels");
     assert!(h.get_by_label(&name).rect().top() < h.get_by_label("Parallels").rect().top());
 }
+
+/// The place form is open while the vise is put right: its numbers are read again, so
+/// Apply does not move the vise back.
+#[test]
+fn an_open_place_form_follows_the_vise() {
+    let mut st = job(1);
+    let name = place(&mut st, "Setup1", &vise_60(), VisePlacement::At(at(0.0, 30.0, -4.0)));
+    let mut h = page_of(st, Some("Setup1"));
+    crate::egui_app::fixture_menu_util::item_menu(&mut h, &name, "Place…");
+    assert!((h.state().fixture_ui.z + 4.0).abs() < 1e-9);
+    h.get_by_label(PUT_IN_VISE).click();
+    h.run_steps(4);
+    is(h.state(), &name, (30.0, 0.0, 60.0));
+    assert!(h.state().fixture_ui.z.abs() < 1e-9, "{}", h.state().fixture_ui.z);
+    h.get_by_label("Apply").click();
+    h.run_steps(4);
+    is(h.state(), &name, (30.0, 0.0, 60.0));
+    // A number that is typed and not applied is not read over by a still page.
+    crate::egui_app::suites::fixture_vise_tests::type_in(&mut h, "Place Z", 0, "-9");
+    h.run_steps(4);
+    assert!((h.state().fixture_ui.z + 9.0).abs() < 1e-9);
+}

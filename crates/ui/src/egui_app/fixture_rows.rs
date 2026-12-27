@@ -34,6 +34,7 @@ fn draft_of(name: &str, loc: &Location) -> FixtureUi {
         roll_deg: roll,
         pitch_deg: pitch,
         yaw_deg: yaw,
+        of: Some(*loc),
     }
 }
 
@@ -56,6 +57,9 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, loc: &Location, fi
     item_line(ui, state, name, loc, def.as_ref());
     super::fixture_says::answers(ui, state, name);
     if state.fixture_ui.name == name {
+        if state.fixture_ui.of != Some(*loc) {
+            state.fixture_ui = draft_of(name, loc);
+        }
         place_form(ui, state, name);
     }
     if super::locate_form::armed_for(state, name, None) {

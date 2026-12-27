@@ -102,9 +102,10 @@ pub(super) struct MarkFitted {
 }
 
 impl MarkFitted {
-    pub(super) fn new(world: &World, name: &str) -> Self {
-        let def = model::find_by_name(world, name).and_then(|e| crate::fixture::def_of(world, &e));
-        Self { name: name.to_owned(), was: def.is_some_and(|d| d.fitted) }
+    /// `None` for a fixture that is no built-in vise.
+    pub(super) fn of_vise(world: &World, name: &str) -> Option<Self> {
+        let def = model::find_by_name(world, name).and_then(|e| crate::fixture::def_of(world, &e)).filter(|d| d.vise.is_some())?;
+        Some(Self { name: name.to_owned(), was: def.fitted })
     }
 
     /// Only the mark: the steps before it wrote the rest of the record.
