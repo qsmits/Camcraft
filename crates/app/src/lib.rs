@@ -129,8 +129,6 @@ pub mod post_run;
 pub mod posting_readback;
 // One change at a time of a file that several windows share.
 pub mod file_change;
-// The one check of a typed file name.
-pub mod file_name;
 // #2070: the user post store and the read-only post preview service.
 pub mod post_preview;
 pub mod post_store;

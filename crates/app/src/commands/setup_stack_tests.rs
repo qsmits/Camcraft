@@ -24,7 +24,10 @@ fn job(dx: f64, dy: f64, dz: f64) -> (flecs_ecs::prelude::World, History) {
 
 fn above(world: &flecs_ecs::prelude::World) -> f64 {
     let top = model::stock_world_aabb_for(world, Some("Setup1")).expect("stock").max.z;
-    top - vise_jaws::jaw_top_z(world, Some("Setup1")).expect("jaws")
+    let tagged = fixture::tagged(world, Some("Setup1"));
+    let (_, vise_entity) = tagged.iter().find(|(_, e)| fixture::def_of(world, e).is_some_and(|d| d.vise.is_some())).expect("a vise");
+    let jaw = fixture::def_of(world, vise_entity).and_then(|d| d.vise).expect("vise").jaw_height;
+    top - (model::transform_of(world, vise_entity).expect("placed").pos.z + jaw)
 }
 
 /// The 125 mm vise with parallels, the stock 8 mm over the jaws.

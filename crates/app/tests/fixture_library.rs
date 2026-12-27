@@ -45,6 +45,7 @@ fn entry(name: &str) -> FixtureEntry {
         facets: cube(p(0.0, 0.0, 0.0), p(100.0, 40.0, 30.125)),
         step_source: None,
         profile: None,
+        fits: None,
     }
 }
 

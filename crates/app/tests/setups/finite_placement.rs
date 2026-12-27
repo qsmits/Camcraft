@@ -149,6 +149,7 @@ fn insert_fixture_refuses_a_non_finite_datum_pick() {
         facets: block().facets.to_vec(),
         step_source: None,
         profile: None,
+        fits: None,
     };
     for pos in [[NOT_A_NUMBER, 0.0, 0.0], [0.0, TOO_BIG, 0.0]] {
         let why = refusal(InsertFixture::new(&world, &entry, None, at(pos)));

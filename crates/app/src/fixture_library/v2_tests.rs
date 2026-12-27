@@ -127,14 +127,13 @@ fn the_first_version_2_write_keeps_the_version_1_file_and_edits_keep_the_items()
 }
 
 /// A file says version 3 only for what a reader of version 2 does not know: a
-/// system, a shank holder, a system that an entry fits. Without them it goes
+/// system, a system that an entry fits. Without them it goes
 /// back to the version before, and each version reads.
 #[test]
 fn only_a_new_kind_or_key_makes_version_3() {
     let all = shipped();
     let pick = |f: &dyn Fn(&LibraryItem) -> bool| all.iter().find(|e| f(e)).expect("shipped").clone();
     let system = pick(&|e| matches!(e.kind, ItemKind::System(_)));
-    let holder = pick(&|e| matches!(e.kind, ItemKind::Accessory(crate::accessory::Accessory::ShankHolder(_))));
     let ItemKind::System(own) = system.kind.clone() else { panic!("a system") };
     let fits = Some(super::Fits { name: system.name.clone(), system: own });
     let fitted = LibraryItem { fits: fits.clone(), ..vise("Fitted", 160.0) };
@@ -146,7 +145,7 @@ fn only_a_new_kind_or_key_makes_version_3() {
     };
     assert_eq!(of(vec![mesh("Jig")], vec![]), 1);
     assert_eq!(of(vec![mesh("Jig")], vec![vise("My vise", 160.0)]), 2);
-    for new in [system, holder, fitted] {
+    for new in [system, fitted] {
         assert_eq!(of(vec![], vec![new.clone()]), 3, "{}", new.name);
     }
     assert_eq!(of(vec![FixtureEntry { fits, ..mesh("Jig") }], vec![]), 3);
