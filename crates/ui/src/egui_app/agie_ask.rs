@@ -138,3 +138,7 @@ pub(super) fn conditions_here(ui: &mut Ui) {
         ui.scroll_to_cursor(Some(egui::Align::TOP));
     }
 }
+
+#[cfg(test)]
+#[path = "agie_ask_tests.rs"]
+mod tests;
