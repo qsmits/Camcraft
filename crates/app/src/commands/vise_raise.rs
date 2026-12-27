@@ -4,12 +4,12 @@
 //!
 //! - **The stock stays where it is.** The part, its work zero and its operations do
 //!   not move: the vise and the parallels do.
-//! - **One pair for one vise.** What reaches into the room between the jaws is in the
-//!   vise, also a pair that stands out at the side: it goes under the middle again, and
-//!   [`RaiseInVise::moved`] names it. Another vise of the setup keeps its own pair.
+//! - **Only a pair that CamCraft put into this vise** is changed or taken out
+//!   (`vise_refit::own_steel`). Each other thing that reaches into the room between the
+//!   jaws, or that a second vise has too, stops the step by its name.
 //! - **The height that the vise floor gives** takes the pair out again.
 //! - **Refused by name**: a lower height than on the floor, a grip-jaw vise, a pair
-//!   that does not fit between the jaws, other steel in this vise, and each result that
+//!   that does not fit between the jaws, and each result that
 //!   is not right as a whole setup (`rehearsal`).
 //!
 //! Provenance: our own composition of the parallels fit (`accessory`) and the
@@ -19,8 +19,9 @@ use flecs_ecs::prelude::World;
 
 use super::accessory::fit_under_stock;
 use super::rehearsal::{Placed, Rehearsal, placed_in};
+use super::vise_refit::own_steel;
 use crate::accessory::Accessory;
-use crate::commands::{AccessoryPlacement, BatchCommand, Command, CommandError, DeleteFixture, InsertAccessory, MoveFixture, SetAccessory};
+use crate::commands::{AccessoryPlacement, BatchCommand, Command, CommandError, DeleteEntity, InsertAccessory, MoveFixture, SetAccessory};
 use crate::held_stock::{self, Plan, TOL};
 use crate::seat_check::facts::vise_facts;
 
@@ -42,16 +43,12 @@ impl RaiseInVise {
         Plan::of(&v.at).ok_or_else(|| refused("is tilted: stand it upright first"))?;
         let facts = vise_facts(world, setup);
         let fact = facts.iter().find(|f| f.vise == vise).ok_or_else(|| refused("is not in this setup"))?;
-        let under: Vec<&Placed> = placed.iter().filter(|o| fact.steel.contains(&o.name)).collect();
-        let bars = |o: &Placed| matches!(o.def.accessory, Some(Accessory::Parallels { .. }));
-        let pair = match under.as_slice() {
-            [] => None,
-            [one] if bars(one) => Some(*one),
-            more => {
-                let names: Vec<String> = more.iter().filter(|o| more.iter().all(|o| bars(o)) || !bars(o)).map(|o| format!("'{}'", o.name)).collect();
-                return Err(refused(&format!("{} stands in it: take it out first", names.join(" and "))));
-            }
-        };
+        let own = own_steel(world, &facts, fact).map_err(CommandError::Invalid)?;
+        let bars = |o: &&Placed| own.as_deref() == Some(o.name.as_str()) && matches!(o.def.accessory, Some(Accessory::Parallels { .. }));
+        let pair = placed.iter().find(bars);
+        if let Some(other) = own.as_deref().filter(|_| pair.is_none()) {
+            return Err(refused(&format!("'{other}' stands in it: take it out first")));
+        }
         let was = pair.and_then(|o| height_of(o.def.accessory.as_ref()));
         let mut r = Rehearsal::of(world, setup);
         for o in std::iter::once(v).chain(pair) {
@@ -72,7 +69,8 @@ impl RaiseInVise {
                 if p.seat_height() == 0.0 && (above - (stock.max.z - stock.min.z - p.jaw_height)).abs() <= TOL {
                     let mut at = v.at;
                     at.pos.z = stock.min.z;
-                    r.run(DeleteFixture::new(world, &pair.name)?);
+                    // It keeps the count of its mesh, so that an undo gives the very same one back.
+                    r.run(DeleteEntity::new(world, &pair.name)?);
                     r.run(MoveFixture::locating(r.world(), vise, at)?);
                     ("put the stock on the vise floor", None)
                 } else {

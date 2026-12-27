@@ -112,6 +112,16 @@ fn moved_words(names: &[String]) -> String {
     if names.is_empty() { String::new() } else { format!("; moved: {}", names.join(", ")) }
 }
 
+/// "; Vise 125 mm ends below the table by 15.000 mm. Raise the stock first if it must stay
+/// on the table": what a step drove under the machine table.
+fn table_words(state: &State, setup: Option<&str>, moved: &[String]) -> String {
+    let u = state.units();
+    let below = camcraft_app::fixture::below_the_table(&state.world, setup);
+    let words = below.iter().filter(|(n, _)| moved.contains(n)).map(|(n, by)| format!("; {n} ends below the table by {} {}", camcraft_app::units::len(*by, u, 3), u.suffix()));
+    let words: String = words.collect();
+    if words.is_empty() { words } else { format!("{words}. Raise the stock first if it must stay on the table") }
+}
+
 /// "jaws 60.000 to 100.000 mm, parallels of 16.000 mm 54.000 to 94.000 mm apart, the
 /// stock stays 5.000 mm over the jaws".
 fn closed_words(c: &Closed, u: camcraft_app::units::Unit) -> String {
@@ -178,8 +188,10 @@ impl State {
     pub(crate) fn seat_fixture(&mut self, name: &str) {
         match SeatFixture::new(&self.world, name) {
             Ok(command) => {
-                let (change, moved) = (command.finding().change(), moved_words(command.moved()));
+                let (change, all) = (command.finding().change(), command.moved().to_vec());
+                let setup = Some(command.finding().setup.clone()).filter(|s| !s.is_empty());
                 self.edit_fixture(command);
+                let moved = format!("{}{}", moved_words(&all), table_words(self, setup.as_deref(), &all));
                 *self.status = format!("{name} seated on the stock: {change}{moved}");
             }
             Err(err) => self.refuse(ErrorScope::Setup, format!("fixture not seated: {err}")),
@@ -223,13 +235,14 @@ impl State {
         let turn = TurnInVise::new(&self.world, setup, angles, TurnPivot::PartCentre)?;
         let u = self.units();
         let lines: Vec<(String, String)> = turn.refitted().iter().map(|c| (c.vise.clone(), closed_words(c, u))).collect();
-        let (left, moved) = (turn.left().join(", "), moved_words(turn.moved()));
+        let (left, all) = (turn.left().join(", "), turn.moved().to_vec());
         self.edit_fixture(turn);
         let mut words = format!("{setup}: part turned, {}", crate::egui_app::align_text(camcraft_app::setup_align::stored(&self.world, setup)));
         for (vise, line) in &lines {
             words.push_str(&format!("; {vise}: {line}"));
         }
-        words.push_str(&moved);
+        words.push_str(&moved_words(&all));
+        words.push_str(&table_words(self, Some(setup), &all));
         if !left.is_empty() {
             words.push_str(&format!("; not moved: {left}"));
         }
@@ -253,6 +266,7 @@ impl State {
             words.push_str(&format!("; {vise} goes with it: {line}"));
         }
         words.push_str(&moved_words(&moved));
+        words.push_str(&table_words(self, setup.as_deref(), &moved));
         // The reason starts with the name of the vise.
         for (_, why) in &stayed {
             words.push_str(&format!("; the vise stays: {}", why));
@@ -267,8 +281,9 @@ impl State {
         let len = |v: f64| format!("{} {}", camcraft_app::units::len(v, u, 3), u.suffix());
         let on = |h: Option<f64>| h.map_or_else(|| "the vise floor".to_owned(), |h| format!("parallels of {}", len(h)));
         let line = format!("the stock stands {} over the jaws, on {} (it lay on {})", len(above), on(raise.height()), on(raise.was()));
-        let moved = moved_words(raise.moved());
+        let all = raise.moved().to_vec();
         self.edit_fixture(raise);
+        let moved = format!("{}{}", moved_words(&all), table_words(self, setup, &all));
         self.holding.said = Some((self.step(), vec![(vise.to_owned(), line.clone())]));
         Ok(format!("{vise}: {line}{moved}"))
     }
@@ -294,8 +309,10 @@ impl State {
         for (vise, line) in &lines {
             words.push_str(&format!("; {vise}: {line}"));
         }
-        words.push_str(&moved_words(step.moved()));
+        let all = step.moved().to_vec();
         self.edit_fixture(step);
+        words.push_str(&moved_words(&all));
+        words.push_str(&table_words(self, Some(setup), &all));
         self.fixture_lib = None;
         self.holding.said = Some((self.step(), lines));
         Ok(words)

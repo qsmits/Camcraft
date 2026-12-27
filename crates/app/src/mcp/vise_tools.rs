@@ -132,7 +132,7 @@ fn add_builtin_vise(env: &mut Env, a: &Map<String, Value>) -> Result<Value, Stri
         let cmd = TurnAndPlace::new(env.session.world(), &setup, &params, turn_deg.unwrap_or(0.0)).map_err(cmd_err)?;
         let (new, moved) = (cmd.vise().to_owned(), cmd.moved().to_vec());
         edit(env, cmd);
-        return Ok(json!({ "fixture": new, "setup": setup, "part_turned_deg": 90, "moved": moved }));
+        return Ok(json!({ "fixture": new, "setup": setup, "part_turned_deg": 90, "moved": moved, "below_the_table": below(env, Some(&setup)) }));
     }
     let cmd = InsertVise::new(env.session.world(), &params, target.as_deref(), placement).map_err(cmd_err)?;
     let name = cmd.name().to_owned();
@@ -170,7 +170,7 @@ fn set_vise(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         let cmd = RaiseInVise::new(env.session.world(), setup.as_deref(), name, above).map_err(cmd_err)?;
         let (height, moved) = (cmd.height().map(fnum), cmd.moved().to_vec());
         edit(env, cmd);
-        return Ok(json!({ "fixture": name, "above": fnum(above), "parallels": height, "moved": moved }));
+        return Ok(json!({ "fixture": name, "above": fnum(above), "parallels": height, "moved": moved, "below_the_table": below(env, setup.as_deref()) }));
     }
     let params = with_dims(current, a)?;
     let params = match opening {
@@ -200,6 +200,11 @@ fn seat_fixture(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     edit(env, cmd);
     let grip = f.opening.map(|(_, to)| fnum(to));
     Ok(json!({ "fixture": name, "setup": f.setup, "up": fnum(f.up), "grip": grip, "change": f.change(), "moved": moved }))
+}
+
+/// The fixtures that end below the machine table, each with how far.
+pub(super) fn below(env: &Env, setup: Option<&str>) -> Vec<Value> {
+    fixture::below_the_table(env.session.world(), setup).into_iter().map(|(n, by)| json!({ "fixture": n, "by": fnum(by) })).collect()
 }
 
 fn s_seat() -> Value {

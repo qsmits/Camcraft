@@ -76,7 +76,7 @@ impl InsertVise {
         };
         let inner = InsertFixture::new(world, &entry, setup, pick)?.with_vise(params);
         // CamCraft put it on the stock: what stands then is on its record.
-        let fit = (!matches!(placement, VisePlacement::At(_))).then(|| SetFit::after(world, inner.name(), &[&inner])?.into_fit()).flatten();
+        let fit = (!matches!(placement, VisePlacement::At(_))).then(|| SetFit::after(world, inner.name(), true, &[&inner])?.into_fit()).flatten();
         Ok(Self { inner: inner.with_fit(fit) })
     }
 
@@ -136,7 +136,9 @@ impl SetVise {
         let prev = vise_def(world, name)?;
         let facets = params.mesh().map_err(CommandError::Invalid)?;
         let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?;
-        let next = FixtureDef { vise: Some(params), ..prev.clone() };
+        // Other jaws than CamCraft gave it: a placement of the user (`vise_print`).
+        let fitted = prev.fitted.clone().filter(|_| prev.vise.as_ref() == Some(&params));
+        let next = FixtureDef { vise: Some(params), fitted, ..prev.clone() };
         Ok(Self { name: name.to_owned(), update, prev, next })
     }
 

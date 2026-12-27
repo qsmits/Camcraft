@@ -37,14 +37,21 @@ impl StockInVise {
     pub fn new(world: &World, setup: Option<&str>, stock: impl Command + 'static) -> Self {
         let (mut stayed, mut held) = (Vec::new(), Vec::new());
         let fitted = placed_in(world, setup).into_iter().filter(|v| v.def.fitted.is_some() && Fit::stands(world, &v.name));
-        let fitted: Vec<String> = fitted.map(|v| v.name).collect();
+        let mut fitted: Vec<String> = fitted.map(|v| v.name).collect();
         if !fitted.is_empty()
             && let Ok(Some(before)) = held_stock::standing(world, setup)
         {
-            for name in &fitted {
-                match holdings(world, setup, &before, |n| n == name) {
-                    Ok(one) => held.extend(one),
-                    Err(why) => stayed.push(why),
+            // The one that does not stand right stays, and the others are asked again.
+            loop {
+                match holdings(world, setup, &before, |n| fitted.iter().any(|f| f == n)) {
+                    Ok(all) => {
+                        held = all;
+                        break;
+                    }
+                    Err(why) => {
+                        fitted.retain(|f| *f != why.0);
+                        stayed.push(why);
+                    }
                 }
             }
         }

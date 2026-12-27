@@ -67,7 +67,7 @@ impl SeatFixture {
             return Err(CommandError::Invalid(format!("'{name}' cannot be seated again as it is: {why}")));
         }
         // CamCraft puts it there: what stands then is on its record.
-        r.record(name);
+        r.record(name, true);
         let moved = r.moved();
         Ok(Self { batch: BatchCommand::new(format!("seat {name} on the stock"), r.into_steps(&[])), finding, moved })
     }

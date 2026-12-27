@@ -190,6 +190,16 @@ fn steel_box(world: &World, e: &Entity) -> Option<FixtureBox> {
     })
 }
 
+/// The fixtures of the `declared` setup that end below the top of the machine table, over
+/// the table, each with how far, mm. None without a table that the machine states.
+#[must_use]
+pub fn below_the_table(world: &World, declared: Option<&str>) -> Vec<(String, f64)> {
+    let Some(t) = table_box(world, declared) else { return Vec::new() };
+    let over = |b: &FixtureBox| b.min.x < t.max.x && b.max.x > t.min.x && b.min.y < t.max.y && b.max.y > t.min.y;
+    let all = tagged(world, declared).into_iter().filter_map(|(n, e)| steel_box(world, &e).map(|b| (n, b)));
+    all.filter(|(_, b)| over(b) && t.max.z - b.min.z > crate::held_stock::TOL).map(|(n, b)| (n, t.max.z - b.min.z)).collect()
+}
+
 /// [`boxes_for`] split by whether the steel turns with the part (M13.8
 /// (2)): `.0` the tagged models riding the rotary (the default), `.1`
 /// those declared fixed, then the machine table - a table never turns.

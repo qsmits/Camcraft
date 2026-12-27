@@ -5,7 +5,8 @@
 //! - **Every component of the census** that is a value of the document, one by one.
 //!   A component that this list does not name fails a test.
 //! - **The same meshes**: the facets are shared, so an answer that is kept for the
-//!   document (the machined stock, the findings of the seat check) serves the twin.
+//!   document (the machined stock, the findings of the seat check, the print of a mesh)
+//!   serves the twin.
 //! - **A command that was built on the twin runs on the document**: a command names
 //!   its entities and holds no key of a world.
 //!
@@ -58,7 +59,7 @@ macro_rules! carried {
 }
 
 carried! {
-    values: Location, Revision, GeoSig, ReducedFidelity, FidelityVouched, StepBudget, StepSource, ModelSource, MeshOpen,
+    values: Location, Revision, GeoSig, GeomPrintMemo, ReducedFidelity, FidelityVouched, StepBudget, StepSource, ModelSource, MeshOpen,
         SolidRanges, SourceFaces, BrepFaces, StockSourceOnly, StockMaterial, Sketch, WcsFlip, WcsStockAnchor, ToolDef,
         ToolBody, ToolCutter, ToolAssembly, Operation, OperationMeta, ProgramEntry, PatternDef, ModelGroupDef, GeometryDef,
         Toolpath, ProbeResults, GenFailure, PostRef, PostSource, SetupDef, FixtureDef, ModeledThreads, PlannerChoice;

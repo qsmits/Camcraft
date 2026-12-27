@@ -21,7 +21,7 @@ use crate::fixture_library::FixtureEntry;
 use crate::geometry::{IDENTITY_Q, Mesh, Point3};
 use crate::model;
 use crate::schema::{FixtureDef, Location};
-use crate::vise_print::Fit;
+use crate::vise_print::{Drops, Fit};
 use crate::{held_stock, vise_grip};
 
 /// Where a new accessory goes.
@@ -46,7 +46,8 @@ pub struct InsertAccessory {
     inner: InsertFixture,
     /// The vise's part of a parallels fit, applied after the insert.
     lift: Option<Lift>,
-    /// The new record of a vise that stood as CamCraft placed it.
+    /// The new record of the vise: these parallels are CamCraft's, and the vise too when
+    /// it stood as CamCraft placed it.
     mark: Option<SetFit>,
 }
 
@@ -72,7 +73,7 @@ impl InsertAccessory {
         placement: AccessoryPlacement,
     ) -> Result<Self, CommandError> {
         let fitted = match &placement {
-            AccessoryPlacement::UnderStockInVise { vise, .. } => Some(vise.clone()).filter(|v| Fit::stands(world, v)),
+            AccessoryPlacement::UnderStockInVise { vise, .. } => Some((vise.clone(), Fit::stands(world, vise))),
             _ => None,
         };
         let (params, pick, lift) = match placement {
@@ -91,7 +92,7 @@ impl InsertAccessory {
         };
         let inner = InsertFixture::new(world, &entry, setup, pick)?.with_accessory(params);
         let mut new = Self { inner, lift, mark: None };
-        new.mark = fitted.and_then(|vise| SetFit::after(world, &vise, &[&new]));
+        new.mark = fitted.and_then(|(vise, whole)| SetFit::after(world, &vise, whole, &[&new]));
         Ok(new)
     }
 
@@ -215,6 +216,7 @@ pub struct SetAccessory {
     update: UpdateModel,
     prev: FixtureDef,
     next: FixtureDef,
+    drops: Drops,
 }
 
 impl SetAccessory {
@@ -237,8 +239,9 @@ impl SetAccessory {
             crate::commands::fixture_plate::still_seated(world, name, m, &params, &facets)?;
         }
         let update = UpdateModel::new(world, name, Mesh::from_facets(facets))?;
+        let drops = if prev.accessory.as_ref() == Some(&params) { Drops::default() } else { Drops::of(world, name) };
         let next = FixtureDef { accessory: Some(params), ..prev.clone() };
-        Ok(Self { name: name.to_owned(), update, prev, next })
+        Ok(Self { name: name.to_owned(), update, prev, next, drops })
     }
 
     /// The parameters the edit lands.
@@ -267,6 +270,7 @@ impl Command for SetAccessory {
         if let Some(e) = model::find_by_name(world, &self.name) {
             e.entity_view(world).set(self.next.clone());
         }
+        self.drops.write(world, true);
     }
 
     fn invert(&self, world: &World) {
@@ -274,5 +278,6 @@ impl Command for SetAccessory {
         if let Some(e) = model::find_by_name(world, &self.name) {
             e.entity_view(world).set(self.prev.clone());
         }
+        self.drops.write(world, false);
     }
 }

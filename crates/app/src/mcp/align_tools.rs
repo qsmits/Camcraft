@@ -106,7 +106,7 @@ fn turn_part(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> {
         let (left, moved) = (cmd.left().to_vec(), cmd.moved().to_vec());
         env.session.execute(cmd);
         let held = setup_align::stored(env.session.world(), &setup);
-        return Ok(json!({ "setup": setup, "alignment": held.as_ref().map(loc_view), "description": setup_align::describe(held), "closed": closed, "moved": moved, "not_moved": left }));
+        return Ok(json!({ "setup": setup, "alignment": held.as_ref().map(loc_view), "description": setup_align::describe(held), "closed": closed, "moved": moved, "not_moved": left, "below_the_table": super::vise_tools::below(env, Some(&setup)) }));
     }
     let cmd = if flag(a, "by")? {
         AlignPartToSetup::turn_by(env.session.world(), &setup, deg, pivot)

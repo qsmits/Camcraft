@@ -3,8 +3,9 @@
 //! and a follow read the hold here and nowhere else.
 //!
 //! - **The check has the first word.** Each finding of [`super::findings`] on the vise,
-//!   or on the steel in it, is in [`ViseFact::found`]. [`ViseFact::sound`] gives the good
-//!   words only where there is none.
+//!   or on the steel in it, is in [`ViseFact::found`].
+//! - **A good word claims little** ([`ViseFact::sound`]): no finding, a plain box, and a
+//!   vise that stands as CamCraft placed it. Else the numbers of the vise stand alone.
 //! - **The same reads**: the jaws, the steel between them and the faces of the stock
 //!   come from the functions of the check, with the same contact.
 //! - **All vises of the setup**: a vise that holds nothing is spare, as the check has it.
@@ -19,7 +20,7 @@ use super::vise_seat::{gaps, touches};
 use super::{Finding, Level, Scene, findings, soft};
 use crate::held_stock::{self, Plan, TOL};
 use crate::vise_grip::{self, around};
-use crate::{setup, vise_print};
+use crate::{model, setup, vise_print};
 
 /// One built-in vise, as it stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -36,6 +37,11 @@ pub struct ViseFact {
     pub steel: Vec<String>,
     /// How the vise has the stock; `None` when a jaw does not touch, or it lies on nothing.
     pub seat: Option<Seat>,
+    /// It stands as CamCraft placed it, and nothing changed since (`vise_print`).
+    pub placed: bool,
+    /// The setup starts from a plain box of its own. The lowest face of any other stock
+    /// between the jaws does not say what carries it.
+    pub plain: bool,
     /// What the check says of the vise and of the steel in it.
     pub found: Vec<Finding>,
 }
@@ -61,10 +67,12 @@ pub enum On {
 }
 
 impl ViseFact {
-    /// How the vise has the stock, where the check has nothing to say against it.
+    /// How the vise has the stock, for a good word on it: only of a plain box that
+    /// CamCraft put into it, while nothing changed since and the check has nothing to say
+    /// against it. Of each other hold nobody says that it is right.
     #[must_use]
     pub fn sound(&self) -> Option<&Seat> {
-        self.seat.as_ref().filter(|_| self.found.is_empty())
+        self.seat.as_ref().filter(|_| self.placed && self.plain && self.found.is_empty())
     }
 
     /// What holds the post here, a question to the eye of the user apart.
@@ -84,6 +92,7 @@ pub fn vise_facts(world: &World, declared: Option<&str>) -> Vec<ViseFact> {
     let setup = setup::effective(world, declared).unwrap_or_default();
     let said: Vec<Finding> = findings(world).into_iter().filter(|f| f.setup == setup).collect();
     let held = held_stock::standing(world, declared).ok().flatten().and_then(|h| h.whole().ok().map(|all| (h, all)));
+    let plain = plain_box(world, declared);
     let bare = |s: &super::steel::Steel| ViseFact {
         vise: s.name.clone(),
         spare: false,
@@ -92,6 +101,8 @@ pub fn vise_facts(world: &World, declared: Option<&str>) -> Vec<ViseFact> {
         above: None,
         steel: vise_print::between(world, &s.name).into_iter().map(|(n, _)| n).collect(),
         seat: None,
+        placed: vise_print::Fit::stands(world, &s.name),
+        plain,
         found: Vec::new(),
     };
     let mut out: Vec<ViseFact> = tagged.iter().filter(|s| s.def.vise.is_some()).map(bare).collect();
@@ -103,6 +114,13 @@ pub fn vise_facts(world: &World, declared: Option<&str>) -> Vec<ViseFact> {
         f.found = said.iter().filter(|s| s.fixture == f.vise || f.steel.contains(&s.fixture)).cloned().collect();
     }
     out
+}
+
+/// Does the setup start from a box of its own that stands along the axes?
+fn plain_box(world: &World, declared: Option<&str>) -> bool {
+    let Some(e) = setup::stock_entity(world, declared).filter(|_| held_stock::taken(world, declared).is_none()) else { return false };
+    let square = model::transform_of(world, &e).is_none_or(|l| l.rot == crate::geometry::IDENTITY_Q);
+    square && matches!(model::stock_def_of(world, &e), Some(crate::stock::StockShape::Box { .. }))
 }
 
 fn read(s: &Scene, f: &mut ViseFact) {

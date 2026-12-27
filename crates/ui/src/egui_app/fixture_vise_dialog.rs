@@ -109,7 +109,12 @@ fn too_wide(ui: &mut Ui, u: Unit, d: &ViseDraft, advice: &TurnAdvice) -> Option<
                 _ => format!("the stock is {} across the jaws; this vise opens to {}", l(w.across), l(w.opens)),
             };
             ui.colored_label(err, format!("This vise cannot be fitted to the stock: {why}."));
-            ui.label(format!("Turned 90° the stock is {} across the jaws: still too wide.", l(w.turned)));
+            let least = match &d.params.style {
+                ViseStyle::SelfCentering(sc) => sc.min_opening,
+                ViseStyle::Standard => 0.0,
+            };
+            let why = if w.turned < least { format!("smaller than the least opening, {}", l(least)) } else { "still too wide".to_owned() };
+            ui.label(format!("Turned 90° the stock is {} across the jaws: {why}.", l(w.turned)));
             match other.and_then(|k| vise::preset(k).map(|s| (k, s))) {
                 Some((k, s)) => {
                     ui.label(format!("The {} vise opens to {} and holds it.", s.label, l(s.max_opening)));

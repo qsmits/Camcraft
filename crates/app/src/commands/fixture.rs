@@ -251,6 +251,7 @@ pub struct DeleteFixture {
     /// #1094: a raw-stock-only mark naming this model goes with it (the
     /// print check in `stock_source` is the law; this is tidiness).
     marks: super::stock_source_only::MarkDrops,
+    drops: crate::vise_print::Drops,
 }
 
 impl DeleteFixture {
@@ -266,6 +267,7 @@ impl DeleteFixture {
             step_source: crate::step_source::of(world, &entity),
             riders: crate::plate::mount::Unmounts::of(world, name),
             marks: super::stock_source_only::MarkDrops::of(world, name),
+            drops: crate::vise_print::Drops::of(world, name),
         })
     }
 }
@@ -277,6 +279,7 @@ impl Command for DeleteFixture {
         }
         self.riders.write(world, true);
         self.marks.write(world, true);
+        self.drops.write(world, true);
     }
 
     fn invert(&self, world: &World) {
@@ -290,6 +293,7 @@ impl Command for DeleteFixture {
         crate::step_source::set(world, &entity, self.step_source.as_deref());
         entity.entity_view(world).set(self.def.clone());
         self.marks.write(world, false);
+        self.drops.write(world, false);
     }
 }
 

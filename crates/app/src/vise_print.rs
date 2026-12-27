@@ -2,8 +2,14 @@
 //! the steel in it, and the stock. A vise goes with a changed stock
 //! (`commands::vise_follow`) only while the document still reads so, number for number.
 //!
-//! - **One reader** ([`Fit::now`]) writes the record and answers the question, so no
-//!   door that moves something has to know of the record.
+//! - **One reader** ([`Fit::now`]) writes the record and answers the question.
+//! - **Two guards.** A command of the user that moves or changes the vise, or something
+//!   in its record, drops the record in the same step ([`Drops`]), so only an undo or a
+//!   new placement by CamCraft brings it back. And the numbers are compared, for a door
+//!   that does not know of the record.
+//! - **The steel in the record is CamCraft's** ([`owns`]): no step moves or takes out
+//!   another pair of parallels. A vise that the user placed can have a record of its
+//!   parallels only: it follows nothing.
 //! - **Each input of a placement is in it**: the place, the sizes and the very mesh of
 //!   the vise and of each thing between its jaws, and the surface of the stock.
 //! - **Not in it**: names, the setup, and the words of the user on a seat.
@@ -12,6 +18,7 @@
 //!
 //! Provenance: our own design; the sum is FNV-1a (Fowler, Noll, Vo; public domain).
 
+use flecs_ecs::core::EntityViewGet;
 use flecs_ecs::prelude::{Entity, World};
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +36,8 @@ const DUST: f64 = 1e-9;
 /// See the module.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Fit {
+    /// Empty: the user placed the vise, and CamCraft only the steel in it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     vise: Vec<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     steel: Vec<Vec<f64>>,
@@ -51,18 +60,69 @@ impl Fit {
         Some(Self { vise: numbers(world, &e)?, steel, stock: stock_print(world, def.setup.as_deref())? })
     }
 
+    /// The record of a vise that the user placed, with steel of CamCraft in it; `None`
+    /// without that steel.
+    #[must_use]
+    pub fn of_the_steel(world: &World, name: &str) -> Option<Self> {
+        let steel: Vec<Vec<f64>> = between(world, name).into_iter().filter_map(|(_, e)| numbers(world, &e)).collect();
+        (!steel.is_empty()).then_some(Self { vise: Vec::new(), steel, stock: [0.0; 2] })
+    }
+
     /// Does `name` still stand as CamCraft placed it?
     #[must_use]
     pub fn stands(world: &World, name: &str) -> bool {
-        let said = model::find_by_name(world, name).and_then(|e| fixture::def_of(world, &e)).and_then(|d| d.fitted);
-        said.zip(Self::now(world, name)).is_some_and(|(said, now)| said.same(&now))
+        record_of(world, name).filter(|f| !f.vise.is_empty()).zip(Self::now(world, name)).is_some_and(|(said, now)| said.same(&now))
     }
 
     /// The same numbers, but for the rounding of a sum: a place form that is applied
     /// with the numbers that stand there moves nothing. The sums are whole numbers.
     fn same(&self, o: &Self) -> bool {
-        let same = |a: &[f64], b: &[f64]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() <= DUST);
         same(&self.vise, &o.vise) && same(&self.stock, &o.stock) && self.steel.len() == o.steel.len() && self.steel.iter().zip(&o.steel).all(|(a, b)| same(a, b))
+    }
+}
+
+fn same(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| (a - b).abs() <= DUST)
+}
+
+fn record_of(world: &World, vise: &str) -> Option<Fit> {
+    model::find_by_name(world, vise).and_then(|e| fixture::def_of(world, &e)).and_then(|d| d.fitted)
+}
+
+/// Did CamCraft put `steel` into vise `vise`, and does it stand so?
+#[must_use]
+pub fn owns(world: &World, vise: &str, steel: &str) -> bool {
+    let now = model::find_by_name(world, steel).and_then(|e| numbers(world, &e));
+    record_of(world, vise).zip(now).is_some_and(|(f, now)| f.steel.iter().any(|s| same(s, &now)))
+}
+
+/// Is `to` another place than `from`, by more than the rounding of a sum?
+#[must_use]
+pub fn moves(from: &Location, to: &Location) -> bool {
+    let of = |l: &Location| [l.pos.x, l.pos.y, l.pos.z, l.rot[0], l.rot[1], l.rot[2], l.rot[3]];
+    !same(&of(from), &of(to))
+}
+
+/// The records that end when the user moves, changes or deletes a fixture: its own, and
+/// that of the vise which has it as steel of CamCraft.
+#[derive(Clone, Debug, Default)]
+pub struct Drops(Vec<(String, Fit)>);
+
+impl Drops {
+    #[must_use]
+    pub fn of(world: &World, name: &str) -> Self {
+        let Some(def) = model::find_by_name(world, name).and_then(|e| fixture::def_of(world, &e)) else { return Self::default() };
+        let vises = fixture::tagged(world, def.setup.as_deref()).into_iter().map(|(n, _)| n);
+        Self(vises.filter(|v| v == name || owns(world, v, name)).filter_map(|v| record_of(world, &v).map(|f| (v, f))).collect())
+    }
+
+    /// Forward takes the records away, back puts them there again.
+    pub fn write(&self, world: &World, forward: bool) {
+        for (vise, fit) in &self.0 {
+            if let Some(e) = model::find_by_name(world, vise) {
+                e.entity_view(world).try_get::<&mut FixtureDef>(|d| d.fitted = (!forward).then(|| fit.clone()));
+            }
+        }
     }
 }
 
@@ -85,7 +145,9 @@ fn numbers(world: &World, e: &Entity) -> Option<Vec<f64>> {
 pub fn stock_print(world: &World, declared: Option<&str>) -> Option<[f64; 2]> {
     let mut sum = Sum::default();
     if held_stock::taken(world, declared).is_none() {
-        sum.facets(&model::world_facets(world, &setup::stock_entity(world, declared)?)?);
+        // The mesh is hashed one time for each revision of it (`stock_print`).
+        let print = crate::stock_print::print_of(world, &setup::stock_entity(world, declared)?)?;
+        sum.bytes(crate::stock_print::to_text(&print).as_bytes());
         return Some(sum.halves());
     }
     let held = held_stock::rough(world, declared).ok()??;

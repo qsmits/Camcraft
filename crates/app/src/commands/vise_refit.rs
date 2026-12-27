@@ -7,6 +7,8 @@
 //!   under the stock. It goes along its jaws with the middle of the stock.
 //! - **What holds the part is what the seat check says** (`seat_check::facts`). A vise
 //!   that holds nothing takes no part. Vises that hold one part are judged together.
+//! - **Only parallels that CamCraft put into the vise go with it** ([`own_steel`]). Other
+//!   steel in it, or parallels that a second vise has too, stop the step by name.
 //! - **Refused by name when it cannot be right**: the vise is tilted or does not
 //!   touch the stock now, the turned stock is wider than it opens, or the part
 //!   would lie at another height in it, or tip. The setup is judged as a whole on a
@@ -25,11 +27,13 @@ use flecs_ecs::prelude::World;
 use super::rehearsal::{Placed, Rehearsal, placed_in};
 use crate::accessory::Accessory;
 use crate::commands::{AlignPartToSetup, BatchCommand, Command, CommandError, MoveFixture, SetAccessory, SetVise};
+use crate::geometry::Aabb;
 use crate::held_stock::{self, Foot, Held, Plan, Range, TOL};
 use crate::schema::Location;
 use crate::seat_check::facts::{On, ViseFact, vise_facts};
 use crate::setup_turn::TurnPivot;
 use crate::vise::ViseParams;
+use crate::vise_print;
 use crate::vise_grip::{self, Rails, around};
 
 /// What the turn did to one vise, as it was and as it is, mm: the caller shows it.
@@ -166,7 +170,8 @@ pub(super) fn holdings(world: &World, setup: Option<&str>, h: &Held, of: impl Fn
     let (placed, facts) = (placed_in(world, setup), vise_facts(world, setup));
     let mut out = Vec::new();
     for f in facts.iter().filter(|f| !f.spare && of(&f.vise)) {
-        out.push(holding(h, f, &placed).map_err(|why| (f.vise.clone(), why))?);
+        let bars = own_steel(world, &facts, f).map_err(|why| (f.vise.clone(), why))?;
+        out.push(holding(h, f, &placed, bars.as_deref()).map_err(|why| (f.vise.clone(), why))?);
     }
     for v in &mut out {
         let Some(plan) = Plan::of(&v.at) else { continue };
@@ -177,7 +182,32 @@ pub(super) fn holdings(world: &World, setup: Option<&str>, h: &Held, of: impl Fn
     Ok(out)
 }
 
-fn holding(h: &Held, f: &ViseFact, placed: &[Placed]) -> Result<Holding, String> {
+/// The one thing between the jaws of vise `f` that a step moves with it: what CamCraft
+/// put there, on the record of this vise, and what no other vise has under the part.
+///
+/// # Errors
+/// Anything else stands in the vise, over the part in it, or at its ends: by name, with
+/// the way out.
+pub(super) fn own_steel(world: &World, facts: &[ViseFact], f: &ViseFact) -> Result<Option<String>, String> {
+    let named = |all: &[&String]| all.iter().map(|n| format!("'{n}'")).collect::<Vec<_>>().join(" and ");
+    let foreign: Vec<&String> = f.steel.iter().filter(|n| !vise_print::owns(world, &f.vise, n)).collect();
+    if !foreign.is_empty() {
+        let stand = if foreign.len() > 1 { "stand" } else { "stands" };
+        return Err(format!("{} {stand} in '{}', and CamCraft did not put it there: take it out first", named(&foreign), f.vise));
+    }
+    for n in &f.steel {
+        if let Some(other) = facts.iter().find(|o| o.vise != f.vise && o.steel.contains(n)) {
+            return Err(format!("'{n}' stands in '{}' too: take it out first", other.vise));
+        }
+    }
+    match f.steel.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(one.clone())),
+        more => Err(format!("{} stand in '{}': take one of them out first", named(&more.iter().collect::<Vec<_>>()), f.vise)),
+    }
+}
+
+fn holding(h: &Held, f: &ViseFact, placed: &[Placed], bars: Option<&str>) -> Result<Holding, String> {
     let named = |why: &str| format!("'{}' {why}", f.vise);
     let v = placed.iter().find(|p| p.name == f.vise).ok_or_else(|| named("is not there"))?;
     let p = v.def.vise.as_ref().ok_or_else(|| named("is not a built-in vise"))?;
@@ -187,18 +217,10 @@ fn holding(h: &Held, f: &ViseFact, placed: &[Placed]) -> Result<Holding, String>
     let plan = Plan::of(&v.at).ok_or_else(|| named("is tilted: stand it upright first"))?;
     let all = h.whole()?;
     let jaws = vise_grip::jaws(p);
-    // Before a word on the seat: what stands in the vise is what the user sees there.
-    let mut pair = None;
-    for o in placed.iter().filter(|o| f.steel.contains(&o.name)) {
-        let bars = against_both(p, &plan, o);
-        if pair.is_some() || bars.is_none() {
-            return Err(match (&o.def.accessory, pair.is_none()) {
-                (Some(Accessory::Parallels { .. }), true) => format!("'{}' in '{}' do not stand against both jaws: put them there or take them out first", o.name, v.name),
-                _ => format!("'{}' stands in '{}' and does not go with the part: take it out first", o.name, v.name),
-            });
-        }
-        pair = bars;
-    }
+    let pair = match placed.iter().find(|o| bars == Some(o.name.as_str())) {
+        None => None,
+        Some(o) => Some(against_both(p, &plan, o).ok_or_else(|| format!("'{}' in '{}' does not stand against both jaws: take it out first", o.name, v.name))?),
+    };
     // An opening that is not the stock's is the user's own, or the stock changed:
     // it is not written over.
     let open = jaws.1 - jaws.0;
@@ -261,25 +283,24 @@ pub(super) fn close(r: &mut Rehearsal, setup: Option<&str>, held: &[Holding]) ->
     let first = || held.first().map_or_else(String::new, |h| h.name.clone());
     let stock = held_stock::standing(r.world(), setup).and_then(|h| h.ok_or_else(|| "the setup has no stock".to_owned()));
     let h = stock.map_err(|why| (first(), format!("'{}' cannot hold the new stock: {why}", first())))?;
-    let mut out = Vec::new();
+    let all = h.whole().map_err(|why| (first(), why))?;
+    let refused = |v: &Holding, why: String| (v.name.clone(), format!("'{}' cannot hold the new stock: {why}", v.name));
+    let (mut out, mut there) = (Vec::new(), Vec::new());
     for v in held {
-        let refused = |why: String| (v.name.clone(), format!("'{}' cannot hold the new stock: {why}", v.name));
-        let goes = goes(&h, v).map_err(refused)?;
-        out.push(run(r, &h, v, &goes).map_err(|e| refused(plain(&e)))?);
+        let to = goes(&h, &all, v).map_err(|why| refused(v, why))?;
+        out.push(run(r, &all, v, &to).map_err(|e| refused(v, plain(&e)))?);
+        there.push(to);
     }
     // The vises have their places: what they give the part to lie on, all together.
     let placed = placed_in(r.world(), setup);
-    let all = h.whole().map_err(|why| (first(), why))?;
-    for v in held {
-        let refused = |why: String| (v.name.clone(), format!("'{}' cannot hold the new stock: {why}", v.name));
-        let now = goes(&h, v).map_err(refused)?;
+    for (v, now) in held.iter().zip(&there) {
         let (seat, why) = lies_at(&h, &now.params, &now.plan, v.pair.as_ref(), now.on, &supports(&placed, &v.name));
         if let Some(why) = why.filter(|_| !v.tips) {
-            return Err(refused(why));
+            return Err(refused(v, why));
         }
         let off = ((seat - all.min.z) - (v.seat - v.low)).abs();
         if off.is_nan() || off > h.tol {
-            return Err(refused(format!("it would lie {off:.3} mm higher or lower in the vise: place the vise again after the change")));
+            return Err(refused(v, format!("it would lie {off:.3} mm higher or lower in the vise: place the vise again after the change")));
         }
     }
     r.wrong(&names_of(held)).map_or(Ok(out), |(at, why)| {
@@ -304,8 +325,7 @@ fn settled(to: Location, was: Location) -> Location {
 }
 
 /// Where vise `v` stands on the stock `h`, and its pair.
-fn goes(h: &Held, v: &Holding) -> Result<Goes, String> {
-    let all = h.whole()?;
+fn goes(h: &Held, all: &Aabb, v: &Holding) -> Result<Goes, String> {
     let up = all.min.z - v.low;
     let raised = |at: Location, along: f64, plan: &Plan| {
         let (to, from) = (plan.world(along, 0.0), plan.world(0.0, 0.0));
@@ -339,13 +359,12 @@ fn goes(h: &Held, v: &Holding) -> Result<Goes, String> {
 
 /// Bring vise `v` there, and say what changes. The shape that an import put in place of
 /// a built-in one is not written over.
-fn run(r: &mut Rehearsal, h: &Held, v: &Holding, to: &Goes) -> Result<Closed, CommandError> {
+fn run(r: &mut Rehearsal, all: &Aabb, v: &Holding, to: &Goes) -> Result<Closed, CommandError> {
     if to.params != v.params {
         r.keeps_its_shape(&v.name)?;
         r.run(SetVise::new(r.world(), &v.name, to.params.clone())?);
     }
     r.run(MoveFixture::locating(r.world(), &v.name, to.at)?);
-    let all = h.whole().map_err(CommandError::Invalid)?;
     let reach = vise_grip::jaw_reach(&v.params);
     let mut said = Closed {
         vise: v.name.clone(),

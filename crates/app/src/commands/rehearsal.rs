@@ -108,9 +108,10 @@ impl Rehearsal {
         self.before.iter().any(|p| p.name == name && p.def.vise.is_some())
     }
 
-    /// CamCraft placed vise `name` with these steps: write down what stands.
-    pub(super) fn record(&mut self, name: &str) {
-        if let Some(mark) = SetFit::now(&self.twin, name) {
+    /// CamCraft placed vise `name` with these steps (`whole`), or the steel in it only:
+    /// write down what stands.
+    pub(super) fn record(&mut self, name: &str, whole: bool) {
+        if let Some(mark) = SetFit::now(&self.twin, name, whole) {
             self.run(mark);
         }
     }
@@ -159,11 +160,13 @@ impl Rehearsal {
     }
 
     /// The steps. Each of `vises` that stood as CamCraft placed it does so again: its
-    /// record is the one of the result.
+    /// record is the one of the result. Of another one, the parallels in it are on record:
+    /// a step ends only with parallels of CamCraft in its vises.
     pub(super) fn into_steps(mut self, vises: &[String]) -> Steps {
-        for name in std::mem::take(&mut self.fitted).iter().filter(|n| vises.contains(n)) {
-            if !Fit::stands(&self.twin, name) {
-                self.record(name);
+        for name in vises {
+            let whole = self.fitted.contains(name);
+            if !(whole && Fit::stands(&self.twin, name)) {
+                self.record(name, whole);
             }
         }
         self.steps
@@ -185,16 +188,16 @@ pub(super) struct SetFit {
 
 impl SetFit {
     /// `None` for a fixture that is no built-in vise.
-    pub(super) fn now(world: &World, name: &str) -> Option<Self> {
+    pub(super) fn now(world: &World, name: &str, whole: bool) -> Option<Self> {
         let def = model::find_by_name(world, name).and_then(|e| fixture::def_of(world, &e)).filter(|d| d.vise.is_some())?;
-        Some(Self { name: name.to_owned(), was: def.fitted, fit: Fit::now(world, name) })
+        Some(Self { name: name.to_owned(), was: def.fitted, fit: if whole { Fit::now(world, name) } else { Fit::of_the_steel(world, name) } })
     }
 
     /// The mark for `name` once `steps` ran, which the document has not seen.
-    pub(super) fn after(world: &World, name: &str, steps: &[&dyn Command]) -> Option<Self> {
+    pub(super) fn after(world: &World, name: &str, whole: bool, steps: &[&dyn Command]) -> Option<Self> {
         let twin = twin::of(world);
         steps.iter().for_each(|s| s.apply(&twin));
-        Self::now(&twin, name)
+        Self::now(&twin, name, whole)
     }
 
     pub(super) fn into_fit(self) -> Option<Fit> {

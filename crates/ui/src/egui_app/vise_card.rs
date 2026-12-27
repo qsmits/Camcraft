@@ -80,6 +80,7 @@ fn numbers(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, setup: Op
         prop_row(ui, ABOVE, |ui| ui.label(len(above)));
     } else {
         field(ui, state, name, setup, ABOVE, HoldingField::Above, above);
+        table_note(ui, state, name, p, setup, above);
     }
     let Some(seat) = seat else { return };
     let words = match &seat.on {
@@ -90,6 +91,26 @@ fn numbers(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, setup: Op
         On::Hangs => "Nothing under the stock: it hangs in the jaws by your word.".to_owned(),
     };
     note(ui, words);
+}
+
+/// At the height field: the vise ends below the machine table, or a height that is typed
+/// here takes it there. The words are those of the parallels dialog, which does the same.
+fn table_note(ui: &mut Ui, state: &State, name: &str, p: &ViseParams, setup: Option<&str>, above: f64) {
+    let Some(table) = camcraft_app::fixture::table_box(&state.world, setup) else { return };
+    let Some(e) = camcraft_app::model::find_by_name(&state.world, name) else { return };
+    let Some(b) = camcraft_app::model::entity_world_aabb(&state.world, &e) else { return };
+    let room = b.min.z - table.max.z;
+    let mine = |h: &&HoldingEdit| h.vise == name && h.field == HoldingField::Above;
+    let asked = state.holding.edit.as_ref().filter(mine).map_or(0.0, |h| h.value - above);
+    let below = camcraft_app::fixture::below_the_table(&state.world, setup).into_iter().find(|(n, _)| n == name);
+    let u = state.units();
+    if let Some((_, by)) = below {
+        note(ui, format!("The vise ends below the table by {} {}.", units::len(by, u, 3), u.suffix()));
+    }
+    // Any height that lifts the stock more than there is room under the vise.
+    if room < p.jaw_height || asked > room {
+        note(ui, super::fixture_accessory_dialog::FIT_SINKS_HINT);
+    }
 }
 
 /// Is a pair of parallels all that carries the stock?
