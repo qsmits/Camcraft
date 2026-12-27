@@ -17,7 +17,7 @@ use std::time::Duration;
 use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
-    ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
+    ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError,
     ClearToolpath, DeleteFixture, DeleteOperation, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
@@ -2279,19 +2279,7 @@ impl State {
                 tool,
                 src,
                 params,
-            } => match CreateOperation::new(&self.world, &name, &tool, src, params) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("operation {name} created");
-                }
-                Err(err) => {
-                    self.refuse(
-                        ErrorScope::Operation,
-                        format!("operation not created: {err}"),
-                    );
-                }
-            },
+            } => self.run_create_operation(&name, &tool, src, params),
             CommandKind::CreateHoleOperations { doc_version, plans } => {
                 self.run_create_hole_operations(doc_version, plans)
             }

@@ -280,12 +280,12 @@ fn drill_state(cells: &[Cell]) -> State {
 }
 
 #[test]
-fn detect_holes_on_a_drill_op_keeps_a_wider_hole_and_names_it_undersize() {
+fn all_holes_on_a_drill_op_keeps_a_wider_hole_and_names_it_undersize() {
     // #2496: the D8 hole stays (a pilot drill is valid), and the status
     // line names it - the sentence MCP `detect_holes` answers in
     // `undersize`. The D6 hole is the drill's own size: not named.
     let mut state = drill_state(&[(4.0, None), (3.0, None)]);
-    state.detect_holes("DRL");
+    state.detect_all_holes("DRL");
     state.drain_actions();
     let stored = match model::find_by_name(&state.world, "DRL").and_then(|e| model::operation_of(&state.world, &e)).map(|o| o.params) {
         Some(OpParams::Drill { holes, .. }) => holes.len(),

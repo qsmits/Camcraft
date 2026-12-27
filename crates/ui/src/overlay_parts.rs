@@ -165,7 +165,8 @@ pub(crate) fn scene_overlay(state: &State, arrows: &mut Overlay, marks: &mut Ove
     use crate::frame_cost::time;
     let mut out = Overlay::default();
     out.own(time("scene/overlay.grid", || crate::interact::ground_grid_lines(state)));
-    let lines = crate::interact::overlay_parts(state, arrows, marks);
+    let mut lines = crate::interact::overlay_parts(state, arrows, marks);
+    crate::frame_cache::hole_marks::draw(state, &mut lines);
     time("scene/overlay.join", || {
         out.append(lines);
         out.capped()

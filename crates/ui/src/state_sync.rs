@@ -1,6 +1,9 @@
 //! Mirroring the document into the pane drafts, and the operation param edits (#6203 split).
 //! Provenance: our own app state, moved out of state.rs along its domain seams (#6203).
 
+use camcraft_app::operation::hole_proposal::{Size, Sizes};
+use camcraft_app::tools::Tool;
+
 use super::*;
 
 impl State {
@@ -183,6 +186,39 @@ impl State {
             .push_back(CommandKind::GenerateOperation(name.to_string()));
     }
 
+    /// The command handler of [`CommandKind::CreateOperation`]. A hole
+    /// operation on a model that states no holes takes those that are left.
+    pub(crate) fn run_create_operation(&mut self, name: &str, tool: &str, src: SrcRef, params: OpParams) {
+        use camcraft_app::commands::CreateOperation;
+        use camcraft_app::operation::hole_proposal;
+        let empty = |p: &OpParams| hole_proposal::list(p).is_some_and(<[_]>::is_empty) && !matches!(p, OpParams::Drill { cross, .. } if !cross.is_empty());
+        let made = if matches!(src, SrcRef::Entity(_)) && empty(&params) {
+            CreateOperation::proposing(&self.world, name, tool, src, params).map(|(command, summary)| {
+                self.history.execute(&self.world, command);
+                summary
+            })
+        } else {
+            CreateOperation::new(&self.world, name, tool, src, params).map(|command| {
+                self.history.execute(&self.world, command);
+                None
+            })
+        };
+        match made {
+            Ok(summary) => {
+                self.doc_version += 1;
+                *self.status = format!("operation {name} created");
+                let Some(summary) = summary else { return };
+                if let Some(note) = summary.tool_note {
+                    self.status.push_str(&format!(" - {note}"));
+                }
+                if let Some(taken) = summary.tool_taken {
+                    self.note_holes(name, &taken, format!("tool {taken} taken for these holes"));
+                }
+            }
+            Err(err) => self.refuse(ErrorScope::Operation, format!("operation not created: {err}")),
+        }
+    }
+
     /// Arm the Drill page's "Detect holes" click: recognize against the
     /// operation's source geometry *now* - one pass per click, never per
     /// paint frame - and commit the result as an undoable parameter edit.
@@ -192,7 +228,24 @@ impl State {
     /// world does not have); a click aimed at another operation refetches
     /// from the world instead of silently flushing some other pane's
     /// unsaved typing.
+    ///
+    /// The tool of the page chooses the size. A tool that makes no size of
+    /// its own (a spot or a centre drill) takes every hole.
     pub fn detect_holes(&mut self, name: &str) {
+        self.detect(name, Wanted::ByTool);
+    }
+
+    /// Every hole of the source, whatever the tool makes.
+    pub(crate) fn detect_all_holes(&mut self, name: &str) {
+        self.detect(name, Wanted::All);
+    }
+
+    /// The holes of one size button.
+    pub(crate) fn detect_size(&mut self, name: &str, row: &Size) {
+        self.detect(name, Wanted::Size(row));
+    }
+
+    fn detect(&mut self, name: &str, wanted: Wanted<'_>) {
         let Some(entity) = model::find_by_name(&self.world, name) else {
             self.refuse(
                 ErrorScope::Operation,
@@ -219,7 +272,31 @@ impl State {
         // lives in the app, shared with the MCP `detect_holes` tool
         // (#312), so a click and an agent store the same holes.
         let src = if draft { self.op_ui.src() } else { op.src.clone() };
-        match operation::detect_holes_for_ui(&self.world, name, current, op.setup.as_deref(), &src) {
+        let setup = op.setup.as_deref();
+        let key = if draft { &self.op_ui.tool } else { &op.tool };
+        let tool = model::find_by_name(&self.world, key).and_then(|e| model::tool_of(&self.world, &e));
+        // Bosses have no drill size, and a spot is set on every hole.
+        let every = operation::hole_proposal::list(current).is_none()
+            || matches!(wanted, Wanted::All)
+            || matches!(wanted, Wanted::ByTool) && tool.as_ref().is_none_or(|t| spots_all(current, t));
+        let size = if let Wanted::Size(row) = wanted { Some(row) } else { None };
+        let found = match &tool {
+            Some(t) if !every => match operation::detect_holes_matching(&self.world, name, current, setup, &src, t, size) {
+                Ok(None) => {
+                    let line = operation::hole_proposal::drawn_threads_line(&self.world, name, setup, &src, current, t)
+                        .unwrap_or_else(|| Sizes::read(&self.world, setup, &src, current).miss(t));
+                    let key = key.clone();
+                    *self.status = line.clone();
+                    self.note_holes(name, &key, line);
+                    return;
+                }
+                Ok(Some(found)) => Ok(found),
+                Err(why) => Err(why),
+            },
+            None if size.is_some() => Err(format!("Choose a tool for {name} before you take a size.")),
+            _ => operation::detect_holes_for_ui(&self.world, name, current, setup, &src),
+        };
+        match found {
             Err(why) => self.refuse(ErrorScope::Operation, why),
             Ok(operation::DetectedHoles { params, skipped, undersize, counterbores }) => {
                 if draft {
@@ -233,4 +310,18 @@ impl State {
             }
         }
     }
+}
+
+/// Which holes a Detect takes.
+enum Wanted<'a> {
+    ByTool,
+    All,
+    Size(&'a Size),
+}
+
+/// Does `tool` only mark the place of a hole, so that no size is its own?
+fn spots_all(params: &OpParams, tool: &Tool) -> bool {
+    use camcraft_app::tools::ToolKind;
+    matches!(tool.kind, ToolKind::SpotDrill | ToolKind::CenterDrill)
+        || matches!(params, OpParams::Drill { cycle, .. } if camcraft_app::drilling::spots(*cycle, tool.kind))
 }

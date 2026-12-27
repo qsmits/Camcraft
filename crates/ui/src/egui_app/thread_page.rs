@@ -29,6 +29,8 @@ pub(super) fn geometry_rows(
     u: Unit,
     features: &mut Vec<Hole>,
     external: &mut bool,
+    sizes: Option<&super::holes_page::sizes::Shown>,
+    ask: &mut Option<super::holes_page::sizes::Ask>,
     remove_hole: &mut Option<usize>,
 ) -> bool {
     let was = *external;
@@ -52,7 +54,9 @@ pub(super) fn geometry_rows(
         )
     };
     field(ui, title);
-    if features.is_empty() {
+    let sizes = sizes.filter(|_| !*external && !was);
+    super::holes_page::sizes::rows(ui, sizes, features.is_empty(), ask);
+    if features.is_empty() && sizes.is_none() {
         hint(ui, none);
     }
     // One row per feature, each with its own remove button: detection

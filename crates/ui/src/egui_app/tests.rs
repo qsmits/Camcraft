@@ -276,7 +276,7 @@ mod waterjet_recipe;
 mod laser_ribbon;
 mod catalog_filters;
 mod cycle_combo;
-mod holes_break_through; mod holes_deep_peck; // #4095
+mod holes_break_through; mod hole_proposal; mod holes_deep_peck; // #4095
 mod holes_fine_bore; mod holes_spot_to; // #897
 // #2830: the Bore strategy (rings or one helix per hole).
 mod bore_strategy;
@@ -4123,7 +4123,7 @@ fn detect_holes_refuses_recognizes_and_undo_empties_again() {
         );
     }
     harness.run_steps(2);
-    harness.get_by_label("Detect holes").click();
+    harness.get_by_label("All holes").click();
     harness.run_steps(2);
     let op_params = {
         let st = &harness.state().state;
