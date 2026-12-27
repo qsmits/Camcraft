@@ -90,6 +90,22 @@ pub struct Held {
     /// Less than this is contact, mm: [`TOL`], and one grid cell more for a
     /// stock whose side faces are not exact ([`rough`]).
     pub tol: f64,
+    /// The setup starts from this stock itself: `from` is that setup.
+    pub own: bool,
+}
+
+impl Held {
+    /// "the stock that 'Setup1' leaves", or "the stock of 'Setup1'".
+    #[must_use]
+    pub fn stock(&self) -> String {
+        if self.own { format!("the stock of '{}'", self.from) } else { format!("the stock that '{}' leaves", self.from) }
+    }
+
+    /// "what 'Setup1' leaves", or "the stock of 'Setup1'".
+    #[must_use]
+    pub fn what(&self) -> String {
+        if self.own { self.stock() } else { format!("what '{}' leaves", self.from) }
+    }
 }
 
 /// The stock that `declared` takes over; `None` when it starts from a stock
@@ -144,7 +160,29 @@ pub fn rough(world: &World, declared: Option<&str>) -> Result<Option<Held>, Stri
         piece::keep(world, &name, &from, w.held.into_carried(world, w.origin.as_deref())?.into_body()?, None)
     };
     let kept = memo::or_read(memo::Key::of(world, &origin, &name, &ops), read).map_err(unknown)??;
-    Ok(Some(Held { tol: tol_of(&kept.body), pieces: kept.pieces, kept, from, raw_low: raw.min.z }))
+    Ok(Some(Held { tol: tol_of(&kept.body), pieces: kept.pieces, kept, from, raw_low: raw.min.z, own: false }))
+}
+
+/// The stock that stands in setup `name` before its first cut: the one that it
+/// takes over ([`rough`]), or its own as it is. `None` without a stock.
+///
+/// # Errors
+/// As [`rough`]; and a stock of its own that cannot be read.
+pub fn before_the_cut(world: &World, name: &str) -> Result<Option<Held>, String> {
+    if taken(world, Some(name)).is_some() {
+        return rough(world, Some(name));
+    }
+    let Some(raw) = setup::stock_entity(world, Some(name)).and_then(|_| crate::model::stock_world_aabb_for(world, Some(name))) else {
+        return Ok(None);
+    };
+    let unknown = |why: String| format!("the stock of '{name}' is not known: {why}");
+    let read = || {
+        let (body, whole) = uncut(world, name, &crate::schema::Location::default())?;
+        piece::keep(world, name, name, body, Some(whole))
+    };
+    let key = memo::Key::of(world, name, name, &crate::active_program::OpList::default());
+    let kept = memo::or_read(key, read).map_err(unknown)??;
+    Ok(Some(Held { tol: tol_of(&kept.body), pieces: kept.pieces, kept, from: name.to_owned(), raw_low: raw.min.z, own: true }))
 }
 
 impl Held {

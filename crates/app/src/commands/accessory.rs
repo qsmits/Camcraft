@@ -48,9 +48,9 @@ pub struct InsertAccessory {
 
 /// What a parallels fit does to the vise: its jaws close on what they now
 /// hold, and it drops to suit.
-struct Lift {
-    jaws: Option<SetVise>,
-    drop: MoveFixture,
+pub(super) struct Lift {
+    pub jaws: Option<SetVise>,
+    pub drop: MoveFixture,
 }
 
 impl InsertAccessory {
@@ -105,7 +105,7 @@ impl InsertAccessory {
 }
 
 /// The parallels, their pose and the vise's drop for an under-stock fit.
-fn fit_under_stock(
+pub(super) fn fit_under_stock(
     world: &World,
     params: &Accessory,
     setup: Option<&str>,

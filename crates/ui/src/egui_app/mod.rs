@@ -222,6 +222,11 @@ mod tilt_pick_row; // #6918: the Tilted plane group's Pick a face row.
 mod setup_plane_pick;
 mod setup_axis_pick;
 mod setup_commit; mod setup_home; mod setup_home_fit;
+#[cfg(test)]
+mod fixture_menu_util;
+mod vise_card;
+mod vise_facts;
+pub(crate) use vise_facts::ViseFacts;
 mod setup_orient_pick;
 // #555: the Setups page's lay-on-three-points row.
 mod setup_points_pick;

@@ -231,7 +231,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
         let sunk = c.tops.iter().filter(|(_, gap)| *gap < -s.held.tol).map(|(t, gap)| {
             let mut f = s.hold(&t.name);
             f.up = *gap;
-            f.what = format!("the stock that '{}' leaves reaches {:.3} mm under its top", s.held.from, -gap);
+            f.what = format!("{} reaches {:.3} mm under its top", s.held.stock(), -gap);
             let mut to = t.at;
             to.pos.z += gap;
             f.steps.push(Step::Move(t.name.clone(), to));
@@ -266,7 +266,7 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
     }
     if let (true, true, Some(t)) = (c.tops.is_empty(), c.tilted.is_empty(), c.past.first()) {
         let mut f = s.hold(&t.name);
-        f.what = format!("the stock that '{}' leaves does not lie on it, and nothing else carries it", s.held.from);
+        f.what = format!("{} does not lie on it, and nothing else carries it", s.held.stock());
         f.refusal = Some("it stands past the part: set it under the part".into());
         f.hang = Some(s.hang(Vec::new(), &c.past));
         return super::seen::unless_held(s, f, t, holders).into_iter().collect();
@@ -286,9 +286,9 @@ pub(super) fn judge(s: &Scene, holders: &[&Steel]) -> Vec<Finding> {
     let mut f = s.hold(&nearest.name);
     f.up = up;
     f.what = if up > 0.0 {
-        format!("the stock that '{}' leaves starts {up:.3} mm over its top, and nothing else carries it", s.held.from)
+        format!("{} starts {up:.3} mm over its top, and nothing else carries it", s.held.stock())
     } else {
-        format!("the stock that '{}' leaves reaches {:.3} mm under its top", s.held.from, -up)
+        format!("{} reaches {:.3} mm under its top", s.held.stock(), -up)
     };
     // More than the earlier setups cut off under the part: a fixture is missing
     // there, and no plate is lifted off its base into its place.

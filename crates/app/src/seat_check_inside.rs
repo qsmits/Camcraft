@@ -56,7 +56,7 @@ fn found_in(world: &World, s: &Scene, t: &Steel) -> Option<(Level, &'static str,
     // Most fixtures only touch the box of the stock.
     let near = shared(a.min.x, a.max.x, b.min.x, b.max.x) && shared(a.min.y, a.max.y, b.min.y, b.max.y) && shared(a.min.z, a.max.z, b.min.z, b.max.z);
     let e = near.then(|| model::find_by_name(world, &t.name)).flatten()?;
-    let stock = format!("the stock that '{}' leaves", s.held.from);
+    let stock = s.held.stock();
     let unchecked = |why: &str| Some((Level::Unchecked, NOT_CHECKED, format!("whether it stands inside {stock} is not checked: {why}")));
     let chord = model_fidelity::chord_of(world, &e).unwrap_or(0.0);
     if model_fidelity::is_unknown(chord) {

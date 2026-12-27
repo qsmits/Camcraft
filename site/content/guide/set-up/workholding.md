@@ -26,13 +26,38 @@ dialog shows where the vise lands and how far the jaws open before you
 place, or says that the setup has no stock yet (it offers **Open the Stock
 page**). With **Fit to the stock** ticked, **Turn about Z (yaw)** accepts
 quarter turns (`0`, `90`, `180` or `270` degrees) so the jaws clamp across Y
-or X; if the stock is too wide at the current turn and a 90 degree turn
-would fit, the refusal names that turn.
+or X. When the stock is too wide for the vise as it lies, the dialog says how
+wide it is each way. If the vise holds it turned, **Turn the part 90° and
+place** turns the part with its stock and places the vise, in one undo step.
+If not, the dialog names the smallest listed vise that holds it.
 
-On the vise's row, **Jaw opening** with **Set opening** edits the opening,
-and **Open to stock** closes the moving jaw against the stock. MCP:
-`add_builtin_vise` (with optional `turn_deg` when `fit_to_stock` is true),
-`set_vise`.
+Each vise has these rows:
+
+- **Jaw opening:** the number lands when you leave the field. **Open to stock**
+  shows when the stock asks for another opening, and moves the jaw against it.
+- **Part turned:** how the part lies. **Stock** opens the group where you turn it.
+- **Above the jaws:** how far the top of the stock stands over the jaws. Type a
+  height to raise the stock: CamCraft puts parallels of the right height under
+  it and moves the vise down. The stock, the work zero and the operations stay
+  where they are. Another height changes the same parallels. The height that the
+  vise floor gives takes them out. A vise with a grip step takes no parallels.
+
+The {{ <icon name="tree-stock" /> }} **Stock** group turns the part: **Part turned** in quarter turns, and
+**Turn over** about X or Y for the second side. You can turn it before you add
+a vise. A vise that holds the stock closes on it again, with its parallels, in
+the same undo step. When the vise cannot hold the turned stock, the turn is
+refused and nothing moves. A jaw opening that you typed is not changed by a turn:
+if it is not the width of the stock, the turn is refused. The status line and the
+row of the vise show the old and the new values. Other fixtures stay; the status
+line names them.
+
+In a milling setup, CamCraft checks each built-in vise, chuck and plate against
+the stock. If the stock changes and the vise does not fit any more, the post is
+refused, and **Issues** offers **Seat on the stock**.
+
+MCP: `add_builtin_vise` (with optional `turn_deg` and `turn_part` when
+`fit_to_stock` is true), `set_vise` (with `above` for the parallels),
+`turn_part` with `in_vise`.
 
 ## Accessories
 

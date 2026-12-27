@@ -22,11 +22,11 @@ fn grip_of(a: &Accessory) -> f64 {
     }
 }
 
-fn gap_words(from: &str, up: f64, on: &str) -> String {
+fn gap_words(stock: &str, up: f64, on: &str) -> String {
     if up > 0.0 {
-        format!("the stock that '{from}' leaves starts {up:.3} mm over {on}")
+        format!("{stock} starts {up:.3} mm over {on}")
     } else {
-        format!("the stock that '{from}' leaves reaches {:.3} mm under {on}", -up)
+        format!("{stock} reaches {:.3} mm under {on}", -up)
     }
 }
 
@@ -72,7 +72,7 @@ pub(super) fn chuck(s: &Scene, c: &Steel, a: &Accessory) -> Vec<Finding> {
     let up = s.all.min.z - (c.at.pos.z + chuck::seat_over_frame(a));
     let mut what = Vec::new();
     if up.abs() > s.held.tol {
-        what.push(gap_words(&s.held.from, up, "its seat"));
+        what.push(gap_words(&s.held.stock(), up, "its seat"));
         f.up = up;
     }
     let mut to = c.at;
@@ -178,7 +178,7 @@ pub(super) fn mod_vise(s: &Scene, t: &Steel, def: &PlateDef) -> Option<Finding> 
     let up = if up.abs() <= s.held.tol { 0.0 } else { up };
     let mut what = Vec::new();
     if up != 0.0 {
-        what.push(gap_words(&s.held.from, up, "its top"));
+        what.push(gap_words(&s.held.stock(), up, "its top"));
         f.up = up;
         let mut to = t.at;
         to.pos.z += up;

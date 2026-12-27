@@ -28,8 +28,8 @@ fn found(world: &World, name: &str) -> Result<Finding, CommandError> {
     let def = crate::fixture::def_of(world, &e).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not a fixture")))?;
     Err(CommandError::Invalid(match crate::held_stock::held(world, def.setup.as_deref()) {
         Err(why) => format!("'{name}': {why}"),
-        Ok(None) => format!("'{name}' is in a setup with a stock of its own: fit it to that stock"),
-        Ok(Some(_)) => format!("'{name}' stands at its stock already"),
+        Ok(None) if crate::setup::stock_entity(world, def.setup.as_deref()).is_none() => format!("'{name}' is in a setup with no stock: set the stock first"),
+        Ok(_) => format!("'{name}' stands at its stock already"),
     }))
 }
 

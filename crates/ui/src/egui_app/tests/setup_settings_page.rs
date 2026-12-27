@@ -26,7 +26,7 @@ const AFTER: &str = "Set WCS from features";
 /// The first line under the Tools header.
 const TOOLS_BODY: &str = "No operation in this setup uses a tool yet.";
 /// The first line under the Workholding header.
-const HOLDING_BODY: &str = "No workholding modeled: the collision checks see stock and part only.";
+const HOLDING_BODY: &str = crate::egui_app::fixtures_page::NONE_YET;
 
 /// Tall, so the whole page is on screen and every control is hit-testable.
 fn tall() -> H {

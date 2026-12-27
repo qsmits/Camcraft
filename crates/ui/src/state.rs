@@ -178,7 +178,7 @@ mod fixture_library;
 pub use fixture_library::{FixtureLibDialog, InsertFixtureDraft, LibraryRow, SaveFixtureDraft};
 #[path = "state_vise.rs"]
 mod vise_ui;
-pub use vise_ui::{ViseDraft, ViseOpeningDraft};
+pub use vise_ui::{HoldingCmd, HoldingEdit, HoldingField, HoldingUi, ViseDraft};
 #[path = "state_plate.rs"]
 mod plate_ui;
 pub use plate_ui::{PlateDraft, PlatePlaceDraft};
@@ -893,6 +893,7 @@ pub enum CommandKind {
         pos: [f64; 3],
         yaw_deg: f64,
     },
+    Holding(HoldingCmd),
     /// Change placed vise `name` to `params` (its jaw opening, or the
     /// opening from the setup's stock) - one `SetVise`.
     SetVise {
@@ -1570,10 +1571,8 @@ pub struct State {
     /// The fixture library folder override (tests; `None` = the user
     /// folder, `CAMCRAFT_FIXTURES` first).
     pub fixture_lib_dir: Option<PathBuf>,
-    /// #788: each built-in vise row's jaw-opening draft, by vise name -
-    /// view state; Set lands it through `SetVise`. See
-    /// [`State::vise_opening_draft`].
-    pub vise_opening: HashMap<String, ViseOpeningDraft>,
+    /// The view state of the vise rows (`HoldingUi`).
+    pub holding: HoldingUi,
     /// #819: each fixture row's "Place on plate" draft, by fixture name.
     pub plate_place: HashMap<String, PlatePlaceDraft>,
     /// #820: each plate row's "Add mod vise pair" draft, by plate name.
@@ -2740,6 +2739,7 @@ impl State {
                 self.insert_builtin_vise(setup, &params, fit_stock, pos, yaw_deg);
             }
             CommandKind::SetVise { name, params, from_stock } => self.set_builtin_vise(&name, params, from_stock),
+            CommandKind::Holding(cmd) => self.run_holding(cmd),
             CommandKind::FixturePlateDialog(setup) => self.open_plate_dialog(setup),
             CommandKind::InsertFixturePlate { setup, params, on_table, pos, yaw_deg } => {
                 self.insert_fixture_plate(setup, &params, on_table, pos, yaw_deg);
