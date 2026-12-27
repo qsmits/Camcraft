@@ -192,3 +192,49 @@ fn the_button_of_a_vise_has_one_name() {
     assert_eq!(label(&st, &Fix::SeatFixture(v)), "Put the part in the vise");
     assert_eq!(label(&st, &Fix::SeatFixture(name)), "Seat on the stock");
 }
+
+/// A machine whose table has its top at `z`.
+fn table_at(st: &State, z: f64) {
+    use camcraft_app::machine::{self, AxisLimits, Machine};
+    let axis = |n: &str, low: f64| AxisLimits { name: n.into(), travel: Some((low, 1000.0)), ..Default::default() };
+    let m = Machine { model: "Bench".into(), axes: vec![axis("X", -1000.0), axis("Y", -1000.0), axis("Z", z)], ..Default::default() };
+    machine::set(&st.world, "bench.mch", Some(&m));
+}
+
+/// The vise stands on the machine table. A height over the jaws takes it down into the
+/// table: the field says so before, the message and the row say so after.
+#[test]
+fn a_height_that_drives_the_vise_into_the_table_is_said() {
+    let raise = |v: &str, above: f64| CommandKind::Holding(HoldingCmd::Raise { setup: Some("Setup1".into()), vise: v.to_owned(), above });
+    let (p, hint) = (listed("125 mm"), "the vise ends below the table. Raise the stock first");
+    let mut st = job(true, (100.0, 60.0));
+    let v = place(&mut st, &p, Some("Setup1"), VisePlacement::FitStock);
+    table_at(&st, -p.base_height);
+    st.doc_version += 1;
+    let mut h = page_of(st, Some("Setup1"));
+    assert!(h.query_by_label_contains(hint).is_some(), "before");
+    assert!(h.query_by_label_contains("The vise ends below the table by").is_none(), "it stands on it");
+    h.state_mut().run(raise(&v, 5.0));
+    h.run_steps(4);
+    let by = format!("{:.3} mm", p.jaw_height + 5.0 - 30.0);
+    assert!(h.state().status.contains(&format!("{v} ends below the table by {by}")), "{}", *h.state().status);
+    assert!(h.query_by_label_contains(&format!("The vise ends below the table by {by}")).is_some(), "after");
+    // With room under the vise, or with no table, there is nothing to say.
+    for z in [Some(-p.base_height - 200.0), None] {
+        let mut st = job(true, (100.0, 60.0));
+        let v = place(&mut st, &p, Some("Setup1"), VisePlacement::FitStock);
+        z.iter().for_each(|z| table_at(&st, *z));
+        st.run(raise(&v, 5.0));
+        assert!(!st.status.contains("below the table"), "{}", *st.status);
+        let h = page_of(st, Some("Setup1"));
+        assert!(h.query_by_label_contains("below the table").is_none(), "{z:?}");
+    }
+}
+
+/// 3 mm between self-centering jaws that close to 3.5 mm is too small, not too wide.
+#[test]
+fn a_stock_that_is_too_small_turned_is_not_called_too_wide() {
+    let h = dialog(job(true, (3.0, 50.0)), "Setup1", "52 mm self-centering", 0.0);
+    assert!(h.query_by_label_contains("smaller than the least opening, 3.5 mm").is_some());
+    assert!(h.query_by_label_contains("still too wide").is_none());
+}

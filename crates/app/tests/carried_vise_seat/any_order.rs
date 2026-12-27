@@ -3,8 +3,10 @@
 //! hold agrees with the seat check, and with a reading of the box by hand; no two
 //! fixtures share a space that did not before; a step that is refused or only planned
 //! leaves the saved file as it was, byte for byte.
-//! The shadow here is its own: it writes down what CamCraft placed at the time, and asks
-//! no record of the document.
+//! The shadow here is its own: it writes down what CamCraft placed at the time, strikes it
+//! out at each touch of the user, and asks no record of the document. So: only what is in
+//! the shadow goes along, moves or is taken out, and a good word stands only on a vise in
+//! the shadow that holds a plain box and has no finding.
 //! Provenance: our own tests.
 
 use std::collections::BTreeMap;
@@ -15,99 +17,30 @@ use camcraft_app::commands::{
 };
 use camcraft_app::seat_check::facts::{On, vise_facts};
 use camcraft_app::vise::ViseStyle;
+use camcraft_app::vise_print::Fit;
 
+#[path = "any_order_run.rs"]
+mod run;
 #[path = "any_order_shadow.rs"]
 mod shadow;
-use shadow::{Dice, Stands, across, bars_in, clashes, differ, imported, picture, stock};
+use run::Run;
+use shadow::{Dice, bars_in, clashes, differ, imported, picture, ribbed, table_at};
 
 const SETUPS: [&str; 2] = ["Setup1", "Setup2"];
-
-/// What CamCraft placed: the vise, the bars in it and the stock, at that time.
-type Mine = (Stands, Vec<Stands>, [f64; 6]);
-
-struct Run {
-    w: World,
-    h: History,
-    d: Dice,
-    mine: BTreeMap<String, Mine>,
-    /// The shadow of each step that can be undone, and of each that can be redone.
-    past: Vec<BTreeMap<String, Mine>>,
-    future: Vec<BTreeMap<String, Mine>>,
-    seen: BTreeMap<&'static str, usize>,
-}
-
-impl Run {
-    fn count(&mut self, what: &'static str) {
-        *self.seen.entry(what).or_default() += 1;
-    }
-
-    fn now(&self, setup: &str, vise: &str) -> Option<Mine> {
-        let p = picture(&self.w, setup);
-        let v = p.get(vise)?.clone();
-        let mut bars: Vec<Stands> = bars_in(&p, &v).iter().filter_map(|n| p.get(n).cloned()).collect();
-        bars.sort_by(|a, b| format!("{:?}", a.at).cmp(&format!("{:?}", b.at)));
-        Some((v, bars, stock(&self.w, setup)?.0))
-    }
-
-    fn is_mine(&self, setup: &str, vise: &str) -> bool {
-        self.mine.get(vise).is_some_and(|m| self.now(setup, vise).as_ref() == Some(m))
-    }
-
-    fn execute(&mut self, cmd: impl Command + 'static) {
-        self.past.push(self.mine.clone());
-        self.future.clear();
-        self.h.execute(&self.w, cmd);
-    }
-
-    fn put_down(&mut self, setup: &str, vises: &[String]) {
-        for v in vises {
-            if let Some(m) = self.now(setup, v) {
-                self.mine.insert(v.clone(), m);
-            }
-        }
-    }
-
-    /// The page and the check say the same of every vise.
-    fn agrees(&mut self, setup: &'static str, k: u64, step: &str) {
-        let what = || format!("job {k}, {setup}, after {step}");
-        let found = seat_check::findings(&self.w);
-        let p = picture(&self.w, setup);
-        for f in vise_facts(&self.w, Some(setup)) {
-            let v = &p[&f.vise];
-            let against = found.iter().any(|s| s.setup == setup && (s.fixture == f.vise || bars_in(&p, v).contains(&s.fixture)));
-            assert!(!(against && f.sound().is_some()), "{}: {f:?}", what());
-            let Some((b, _)) = stock(&self.w, setup) else {
-                assert!(f.seat.is_none());
-                continue;
-            };
-            let Some(seat) = f.sound() else { continue };
-            // By hand: both jaws at the faces of the box, stock along the jaws, and what
-            // carries it at its lowest face.
-            let q = v.vise.as_ref().expect("a vise");
-            let (along, over) = across(&v.at, &b).unwrap_or_else(|| panic!("{}: skew and sound", what()));
-            let jaws = if matches!(q.style, ViseStyle::Standard) { (-q.opening, 0.0) } else { (-0.5 * q.opening, 0.5 * q.opening) };
-            let near = |a: f64, b: f64| (a - b).abs() <= 1.1e-3;
-            assert!(near(over.0, jaws.0) && near(over.1, jaws.1), "{}: {over:?} in {jaws:?}", what());
-            assert!(along.1.min(0.5 * q.jaw_width) - along.0.max(-0.5 * q.jaw_width) > 0.0, "{}: nothing along the jaws", what());
-            let under = match &seat.on {
-                On::Steel { height, .. } => *height,
-                _ => 0.0,
-            };
-            assert!(near(v.at.pos.z + under, b[2]), "{}: {f:?} at {:?}, stock {b:?}", what(), v.at.pos);
-            let reach = q.jaw_height - q.seat_height();
-            assert!(near(seat.grip, (v.at.pos.z + reach).min(b[5]) - b[2]), "{}: {seat:?}", what());
-            assert!(f.above.is_some_and(|a| near(a, b[5] - v.at.pos.z - reach)), "{}", what());
-            *self.seen.entry("sound").or_default() += 1;
-        }
-    }
-}
 
 fn job(k: u64, steps: u64) -> BTreeMap<&'static str, usize> {
     let mut d = Dice(k.wrapping_mul(7919).wrapping_add(31));
     let side = [60.0, 80.0, 100.0, 150.0, 240.0];
-    let block = |d: &mut Dice| StockShape::Box { dx: d.of(&side).unwrap_or(60.0), dy: d.of(&side).unwrap_or(60.0), dz: d.mm(20, 40) };
+    // One in six is a model with a rib under it.
+    let block = |d: &mut Dice| {
+        let plain = StockShape::Box { dx: d.of(&side).unwrap_or(60.0), dy: d.of(&side).unwrap_or(60.0), dz: d.mm(20, 40) };
+        if d.roll(6) == 0 { StockShape::FromModel { source: "part".into() } } else { plain }
+    };
     let first = block(&mut d);
-    let (w, h) = bare(None, (d.roll(2) == 0).then_some(AlignPreset::FlipX), first);
+    let (w, h) = bare(Some(ribbed()), (d.roll(2) == 0).then_some(AlignPreset::FlipX), first);
+    if d.roll(2) == 0 {
+        table_at(&w, d.mm(-60, -20));
+    }
     let mut r = Run { w, h, d, mine: BTreeMap::new(), past: Vec::new(), future: Vec::new(), seen: BTreeMap::new() };
     r.h = History::default();
     for _ in 0..steps {
@@ -119,10 +52,11 @@ fn job(k: u64, steps: u64) -> BTreeMap<&'static str, usize> {
         let vises: Vec<String> = before.iter().filter(|(_, s)| s.vise.is_some()).map(|(n, _)| n.clone()).collect();
         let bars: Vec<String> = before.iter().filter(|(_, s)| s.bars.is_some()).map(|(n, _)| n.clone()).collect();
         let any: Vec<String> = before.keys().cloned().collect();
+        let own_bars = r.bars_of_mine(&before);
         let step: &'static str;
         let mut refused = false;
         let mut whole: Option<Vec<String>> = None;
-        match r.d.roll(20) {
+        match r.d.roll(24) {
             0..=2 if vises.len() < 3 => {
                 let all: Vec<ViseParams> = vise::presets().map(|s| s.half_open()).collect();
                 let mut p = r.d.of(&all).expect("listed");
@@ -142,9 +76,11 @@ fn job(k: u64, steps: u64) -> BTreeMap<&'static str, usize> {
                     match TurnAndPlace::new(&r.w, setup, &p, turn) {
                         Ok(cmd) => {
                             whole = Some(cmd.moved().to_vec());
-                            let (new, mine) = (cmd.vise().to_owned(), mine_of(&r, setup, &vises));
+                            let (new, all) = (cmd.vise().to_owned(), mine_of(&r, setup, &vises));
+                            let (mine, more): (Vec<String>, Vec<String>) = cmd.turned().iter().map(|c| c.vise.clone()).partition(|v| all.contains(v));
                             r.execute(cmd);
                             r.put_down(setup, &mine);
+                            r.put_down_bars(setup, &more);
                             r.put_down(setup, &[new]);
                         }
                         Err(_) => refused = true,
@@ -178,7 +114,7 @@ fn job(k: u64, steps: u64) -> BTreeMap<&'static str, usize> {
                 }
                 whole = Some(moved.clone());
                 r.execute(cmd);
-                let went: Vec<String> = mine.into_iter().filter(|v| moved.contains(v) || r.now(setup, v).is_some_and(|m| m.0 == r.mine[v].0 && vise_sound(&r.w, setup, v))).collect();
+                let went: Vec<String> = mine.into_iter().filter(|v| moved.contains(v) || r.now(setup, v).is_some_and(|m| m.0 == r.mine[v].0 && Fit::stands(&r.w, v))).collect();
                 r.put_down(setup, &went);
             }
             7..=9 => {
@@ -188,9 +124,10 @@ fn job(k: u64, steps: u64) -> BTreeMap<&'static str, usize> {
                 match TurnInVise::new(&r.w, setup, deg, TurnPivot::PartCentre) {
                     Ok(cmd) => {
                         whole = Some(cmd.moved().to_vec());
-                        let went: Vec<String> = cmd.refitted().iter().map(|c| c.vise.clone()).filter(|v| mine.contains(v)).collect();
+                        let (went, more): (Vec<String>, Vec<String>) = cmd.refitted().iter().map(|c| c.vise.clone()).partition(|v| mine.contains(v));
                         r.execute(cmd);
                         r.put_down(setup, &went);
+                        r.put_down_bars(setup, &more);
                         r.count("turned");
                     }
                     Err(_) => refused = true,
@@ -208,6 +145,8 @@ fn job(k: u64, steps: u64) -> BTreeMap<&'static str, usize> {
                         assert!(bars_in(&now, &now[&v]).len() <= 1, "job {k}: a second pair in {v}");
                         if mine {
                             r.put_down(setup, &[v]);
+                        } else {
+                            r.put_down_bars(setup, &[v]);
                         }
                         r.count("raised");
                     }
@@ -224,20 +163,28 @@ fn job(k: u64, steps: u64) -> BTreeMap<&'static str, usize> {
                     _ => to.pos.z += r.d.mm(-3, 3),
                 }
                 let cmd = if r.d.roll(2) == 0 { MoveFixture::new(&r.w, &n, to) } else { MoveFixture::locating(&r.w, &n, to) };
+                let moves = to != before[&n].at;
                 r.execute(cmd.expect("a place"));
+                if moves {
+                    r.touched(&n);
+                }
             }
             14 => {
                 step = "quarter turn of a fixture";
                 let Some(n) = r.d.of(&any) else { continue };
                 let cmd = TurnFixture::new(&r.w, &n, 2, 90.0).expect("turns");
                 r.execute(cmd);
+                r.touched(&n);
             }
             15 => {
                 step = "typed opening";
                 let Some(v) = r.d.of(&vises) else { continue };
                 let open = r.d.of(&side).unwrap_or(60.0) + r.d.mm(0, 3);
                 match SetVise::opening(&r.w, &v, open) {
-                    Ok(cmd) => r.execute(cmd),
+                    Ok(cmd) => {
+                        r.execute(cmd);
+                        r.touched(&v);
+                    }
                     Err(_) => refused = true,
                 }
             }
@@ -262,11 +209,30 @@ fn job(k: u64, steps: u64) -> BTreeMap<&'static str, usize> {
                     Err(_) => refused = true,
                 }
             }
+            20 | 21 => {
+                step = "bars by hand";
+                let a = Accessory::Parallels { height: r.d.mm(5, 20), thickness: 3.0, length: r.d.mm(40, 160), spacing: r.d.of(&side).unwrap_or(60.0) - 6.0 };
+                let to = at(r.d.mm(-140, 140), r.d.mm(-3, 3), r.d.mm(-20, 45));
+                let cmd = InsertAccessory::new(&r.w, &a, Some(setup), AccessoryPlacement::At(to)).expect("bars");
+                r.execute(cmd);
+            }
+            22 | 23 => {
+                step = "type and type back";
+                let Some(n) = r.d.of(&any) else { continue };
+                let (from, mut to) = (before[&n].at, before[&n].at);
+                to.pos.x += 7.0;
+                for at in [to, from] {
+                    let cmd = MoveFixture::new(&r.w, &n, at).expect("a place");
+                    r.execute(cmd);
+                    r.touched(&n);
+                }
+            }
             18 if r.d.roll(3) == 0 => {
                 step = "delete";
                 let Some(n) = r.d.of(&bars) else { continue };
                 let cmd = DeleteFixture::new(&r.w, &n).expect("deletes");
                 r.execute(cmd);
+                r.touched(&n);
             }
             _ => {
                 let redo = r.d.roll(2) == 0 && !r.future.is_empty();
@@ -290,6 +256,10 @@ fn job(k: u64, steps: u64) -> BTreeMap<&'static str, usize> {
         r.count(step);
         let now = picture(&r.w, setup);
         if let Some(said) = whole {
+            let gone = |n: &&String| now.get(*n) != before.get(*n) && before[*n].bars.is_some();
+            if step != "put the part in the vise" {
+                assert!(bars.iter().filter(gone).all(|n| own_bars.contains(n)), "job {k}: {step} touched bars that are not CamCraft's");
+            }
             assert_eq!(differ(&before, &now), said, "job {k}: {step} names each fixture that moved");
             assert!(imported(&before).all(|(n, s)| now.get(n).is_some_and(|t| t.steel == s.steel)), "job {k}: {step} took an imported shape away");
             let was = clashes(&before);
@@ -304,10 +274,6 @@ fn job(k: u64, steps: u64) -> BTreeMap<&'static str, usize> {
         }
     }
     r.seen
-}
-
-fn vise_sound(w: &World, setup: &str, vise: &str) -> bool {
-    vise_facts(w, Some(setup)).iter().any(|f| f.vise == vise && f.sound().is_some())
 }
 
 /// The vises that stand as CamCraft placed them, by the shadow.
@@ -330,7 +296,7 @@ fn run(from: u64, jobs: u64, steps: u64) {
         }
     }
     println!("{jobs} jobs of {steps} steps from {from}: {all:?}");
-    for what in ["followed", "turned", "raised", "seated", "sound", "refused", "turn and place", "import over it", "undo", "redo"] {
+    for what in ["bars by hand", "type and type back", "followed", "turned", "raised", "seated", "sound", "refused", "turn and place", "import over it", "undo", "redo"] {
         assert!(all.get(what).is_some_and(|n| *n > 0), "no {what}: {all:?}");
     }
 }

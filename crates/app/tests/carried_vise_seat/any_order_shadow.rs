@@ -114,3 +114,36 @@ pub(super) fn differ(a: &Picture, b: &Picture) -> Vec<String> {
 pub(super) fn imported(p: &Picture) -> impl Iterator<Item = (&String, &Stands)> {
     p.iter().filter(|(_, s)| s.vise.as_ref().is_some_and(|v| v.mesh().is_ok_and(|m| m != s.steel)))
 }
+
+/// Is the stock of `setup` a box?
+pub(super) fn is_box(w: &World, setup: &str) -> bool {
+    let e = camcraft_app::setup::stock_entity(w, Some(setup));
+    matches!(e.and_then(|e| model::stock_def_of(w, &e)), Some(StockShape::Box { .. }))
+}
+
+/// A block 80 x 60 x 30 with a rib 40 wide and 2 high under it.
+pub(super) fn ribbed() -> Mesh {
+    let ring = [(-20.0, 0.0), (20.0, 0.0), (20.0, 2.0), (30.0, 2.0), (30.0, 32.0), (-30.0, 32.0), (-30.0, 2.0), (-20.0, 2.0)];
+    let at = |x: f64, i: usize| Point3::new(x, ring[i % 8].0, ring[i % 8].1);
+    let mut t = Vec::new();
+    for i in 0..8 {
+        t.extend([Triangle::new(at(-40.0, i), at(40.0, i + 1), at(40.0, i)), Triangle::new(at(-40.0, i), at(-40.0, i + 1), at(40.0, i + 1))]);
+    }
+    for (a, b, c) in [(0, 1, 2), (0, 2, 7), (6, 7, 2), (6, 2, 3), (6, 3, 4), (6, 4, 5)] {
+        t.extend([Triangle::new(at(40.0, a), at(40.0, b), at(40.0, c)), Triangle::new(at(-40.0, a), at(-40.0, c), at(-40.0, b))]);
+    }
+    Mesh::from_facets(t)
+}
+
+/// The lowest Z of a fixture.
+pub(super) fn lowest(s: &Stands) -> f64 {
+    placed(s).iter().flat_map(|t| [t.a.z, t.b.z, t.c.z]).fold(f64::INFINITY, f64::min)
+}
+
+/// A machine whose table has its top at `z`, and goes far past every fixture here.
+pub(super) fn table_at(w: &World, z: f64) {
+    use camcraft_app::machine::{self, AxisLimits, Machine};
+    let axis = |n: &str, low: f64| AxisLimits { name: n.into(), travel: Some((low, 2000.0)), ..Default::default() };
+    let m = Machine { model: "Bench".into(), axes: vec![axis("X", -2000.0), axis("Y", -2000.0), axis("Z", z)], ..Default::default() };
+    machine::set(w, "bench.mch", Some(&m));
+}
