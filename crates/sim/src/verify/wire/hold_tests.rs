@@ -257,7 +257,7 @@ fn cut_stock_removes_earlier_wire_cuts_and_refuses_split_plates() {
     let plate = rect(-30.0, -30.0, 30.0, 40.0);
     // First punch centred at (0, 0), 10 x 10 (Y -5..5, kerf Y -5.4..5.4 at K = 0.2).
     let p1_path = walk(Point2::new(-8.0, 0.0), &[(-P, 0.0), (-P, P), (P, P), (P, -P), (-P, -P), (-P, 0.0), (-8.0, 0.0)]);
-    let prior = PriorCut { name: "Punch1", path: &p1_path, kerf_offset: K, skim_offsets: &[], side: CutSide::Punch, taper: false, z_span: (0.0, 12.0) };
+    let prior = PriorCut { name: "Punch1", path: &p1_path, kerf_offset: K, skim_offsets: &[], side: CutSide::Punch, cutoff_from: None, taper: false, z_span: (0.0, 12.0) };
     let after_p1 = cut_stock(&plate, 6.0, &prior, true).expect("subtracts Punch1");
     assert!(after_p1.contains(Point2::new(-20.0, 0.0)), "outer plate remains");
     assert!(!after_p1.contains(Point2::new(0.0, 0.0)), "Punch1 slug dropped");
@@ -274,7 +274,7 @@ fn cut_stock_removes_earlier_wire_cuts_and_refuses_split_plates() {
     // a later closed cut refuses by name instead of guessing which side is clamped;
     // a later open cut keeps both remaining pieces.
     let split = walk(Point2::new(-32.0, 0.0), &[(32.0, 0.0)]);
-    let open_prior = PriorCut { name: "Split1", path: &split, kerf_offset: K, skim_offsets: &[], side: CutSide::Open, taper: false, z_span: (0.0, 12.0) };
+    let open_prior = PriorCut { name: "Split1", path: &split, kerf_offset: K, skim_offsets: &[], side: CutSide::Open, cutoff_from: None, taper: false, z_span: (0.0, 12.0) };
     let err = cut_stock(&plate, 6.0, &open_prior, true).expect_err("split plate before closed cut must refuse");
     assert!(err.contains("Split1") && err.contains("split the plate into 2 separate pieces"), "{err}");
     let kept_open = cut_stock(&plate, 6.0, &open_prior, false).expect("open follower keeps both halves");

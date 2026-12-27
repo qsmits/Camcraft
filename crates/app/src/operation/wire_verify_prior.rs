@@ -51,6 +51,7 @@ pub(super) struct OwnedPriorCut {
     kerf_offset: f64,
     skim_offsets: Vec<f64>,
     side: CutSide,
+    cutoff_from: Option<usize>,
     taper: bool,
     z_span: (f64, f64),
 }
@@ -59,7 +60,7 @@ impl OwnedPriorCut {
     pub(super) fn as_ref(&self) -> PriorCut<'_> {
         PriorCut {
             name: &self.name, path: &self.path, kerf_offset: self.kerf_offset,
-            skim_offsets: &self.skim_offsets, side: self.side, taper: self.taper, z_span: self.z_span,
+            skim_offsets: &self.skim_offsets, side: self.side, cutoff_from: self.cutoff_from, taper: self.taper, z_span: self.z_span,
         }
     }
 }
@@ -103,9 +104,7 @@ pub(super) fn prior_cuts(
             format!("the wire laws cannot judge the remaining stock: earlier wire cut '{other_name}' has no toolpath - generate it first")
         })?;
         let cond = super::super::wire_op::condition_of(world, other.setup.as_deref(), &other.tool, ow)?;
-        if ow.tabs.is_some() {
-            cutoff_from(ow, &cache.path)?;
-        }
+        let cutoff_from = cutoff_from(ow, &cache.path)?;
         let o_hs = super::super::resolve_params(world, other.setup.as_deref(), Some(&other.src), &other.params)?;
         let z_span = if super::super::wire_sketch::selected(&other.src, &other.params) {
             let sk = super::super::wire_sketch::resolve_geometry(world, &other, &o_hs, None)?;
@@ -125,6 +124,7 @@ pub(super) fn prior_cuts(
             kerf_offset: cond.wire_diameter * 0.5 + cond.gap,
             skim_offsets: cond.skims.iter().map(|s| s.wire_diameter * 0.5 + s.gap).collect(),
             side: cut_side(ow.side),
+            cutoff_from,
             taper: ow.taper_deg != 0.0 || ow.four_axis.is_some(),
             z_span,
         });

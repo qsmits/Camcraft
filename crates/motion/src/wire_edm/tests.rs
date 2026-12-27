@@ -279,12 +279,15 @@ fn skim_laws_refuse_by_name() {
     // like a closed profile; the walk itself is the open generator's.
     let open = params(WireSide::Left, None);
     assert!(check_passes(&open, &[pass("S1", 0.02, false)]).is_ok(), "an open run's skims are not refused here");
-    // Tabs (#539) are cut on the rough pass alone: skims beside them are
-    // refused by name.
+    // Tabs (#539): a die's slug is out before its skims; every other side
+    // is refused by name.
     let tabs = TabParams { count: Some(1), width: Some(1.0), at: Vec::new(), cutoff: None };
-    let tabbed = WireParams { tabs: Some(tabs), ..params(WireSide::Die, Some((0.0, 0.0))) };
-    let e = check_passes(&tabbed, &[pass("S1", 0.02, false)]).unwrap_err().to_string();
-    assert!(e.contains("skims are cut on an untabbed profile only"), "{e}");
+    let tabbed = |side| WireParams { tabs: Some(tabs.clone()), ..params(side, Some((0.0, 0.0))) };
+    assert!(check_passes(&tabbed(WireSide::Die), &[pass("S1", 0.02, false)]).is_ok(), "a die takes both");
+    for side in [WireSide::Punch, WireSide::Left, WireSide::Right, WireSide::Centre] {
+        let e = check_passes(&tabbed(side), &[pass("S1", 0.02, false)]).unwrap_err().to_string();
+        assert!(e.contains(&format!("on a {} cut - only a die is cut with tabs and skims together", side.word())), "{e}");
+    }
 }
 
 /// #536: a zero taper is the vertical cut itself; a constant taper

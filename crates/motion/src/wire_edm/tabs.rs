@@ -32,6 +32,8 @@
 //! ring. Our own code; no vendor post, control manual or CAM product
 //! behaviour was consulted.
 
+use std::ops::Range;
+
 use crate::cl::Toolpath;
 use crate::geo2d::Point2;
 use crate::geometry::Point3;
@@ -263,12 +265,29 @@ pub(super) fn tabbed(ring: &[Point2], given: &[Point2], start: Point2, p: &WireP
     Ok(Tabbed { main, cutoff, notes })
 }
 
-/// Where a tabbed path's cut-off begins: the move after the main cut's
-/// last return to the threading point. The path returns there once per
-/// run and once per tab (module head); any other count is not a tabbed
-/// path of `tabs` tabs, and reads `None`.
+/// Where the passes of a tabbed cut lie in its path's moves. The main cut is
+/// every move before the cut-off.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlanSplit {
+    /// The tab cut-off's moves.
+    pub cutoff: Range<usize>,
+    /// Each skim's moves after it, in cut order.
+    pub skims: Vec<Range<usize>>,
+}
+
+/// Where a tabbed path's cut-off begins, of a cut without skims
+/// ([`plan_split`]).
 #[must_use]
 pub fn cutoff_split(path: &Toolpath, start: Point2, tabs: usize) -> Option<usize> {
+    plan_split(path, start, tabs, 0).map(|s| s.cutoff.start)
+}
+
+/// Read the passes of a tabbed path of `tabs` tabs and `skims` skims back
+/// from its returns to the threading point: the main cut returns there once
+/// per run, the cut-off once per tab (module head), and each skim, a full
+/// lap, once. Any other count is not such a path, and reads `None`.
+#[must_use]
+pub fn plan_split(path: &Toolpath, start: Point2, tabs: usize, skims: usize) -> Option<PlanSplit> {
     if tabs == 0 {
         return None;
     }
@@ -280,5 +299,11 @@ pub fn cutoff_split(path: &Toolpath, start: Point2, tabs: usize) -> Option<usize
         .map(|(i, _)| i)
         .collect();
     let last = path.moves.len().checked_sub(1)?;
-    (home.len() == 2 * tabs && home.last() == Some(&last)).then(|| home.get(tabs - 1).map(|i| i + 1)).flatten()
+    if home.len() != tabs.checked_mul(2)?.checked_add(skims)? || home.last() != Some(&last) {
+        return None;
+    }
+    // The first move after the `n`-th return, counted from 1.
+    let after = |n: usize| home.get(n.checked_sub(1)?).map(|i| i + 1);
+    let skims = (0..skims).map(|i| Some(after(2 * tabs + i)?..after(2 * tabs + i + 1)?)).collect::<Option<Vec<_>>>()?;
+    Some(PlanSplit { cutoff: after(tabs)?..after(2 * tabs)?, skims })
 }

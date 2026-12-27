@@ -127,6 +127,37 @@ pub(super) fn split(pts: &[Point2], k: f64, skims: &[f64]) -> Result<Vec<Pass>, 
     Ok(out)
 }
 
+/// Split a tabbed die's wire with skims (#538 x #539): the main cut and its
+/// tab cut-off, from move `cutoff` on, are one pass at `k`, and each skim after
+/// them is one full lap. The main cut returns to the threading point once per
+/// run between two tabs, the cut-off once per tab, so both count the same.
+/// Without skims it is [`split`].
+///
+/// # Errors
+/// A skim offset that is not a positive number, or a path whose returns are
+/// not those of the stated passes.
+pub(super) fn split_tabbed(pts: &[Point2], cutoff: usize, k: f64, skims: &[f64]) -> Result<Vec<Pass>, String> {
+    if skims.is_empty() {
+        return split(pts, k, skims);
+    }
+    if let Some(bad) = skims.iter().find(|s| !(s.is_finite() && **s > 0.0)) {
+        return Err(format!("a skim's kerf offset {bad} is not a positive number"));
+    }
+    let Some(&thread) = pts.first() else {
+        return Err("the path has no moves".into());
+    };
+    let home: Vec<usize> = pts.iter().enumerate().skip(1).filter(|(_, q)| dist::pp(**q, thread) <= RETURN_TOL).map(|(i, _)| i).collect();
+    let tabs = home.iter().take_while(|i| **i <= cutoff).count();
+    let rough = home.len().checked_sub(skims.len());
+    let reads = tabs > 0 && home.get(tabs - 1) == Some(&cutoff) && rough == Some(2 * tabs) && home.last().map(|i| i + 1) == Some(pts.len());
+    let Some(laps) = rough.filter(|_| reads).and_then(|n| home.get(n - 1..)) else {
+        return Err(format!("the path does not hold a tab cut-off and {} skim pass(es) after its main cut - regenerate it", skims.len()));
+    };
+    let mut out = vec![Pass { first: 0, last: laps[0], k }];
+    out.extend(laps.windows(2).zip(skims).map(|(w, &k)| Pass { first: w[0], last: w[1], k }));
+    Ok(out)
+}
+
 /// The largest kerf offset any pass burns - the clearance the
 /// threading point needs, whichever pass is threaded.
 pub(super) fn widest(passes: &[Pass]) -> f64 {

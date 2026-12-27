@@ -269,12 +269,22 @@ fn model_sections(
 /// A tabbed op whose path does not hold the cut-off its tabs state
 /// (generated before the tabs were set, or not a tabbed path).
 pub fn cutoff_from(w: &super::types::WireContourOp, path: &crate::cl::Toolpath) -> Result<Option<usize>, String> {
+    Ok(plan_of(w, path)?.map(|s| s.cutoff.start))
+}
+
+/// Where a tabbed cut's passes lie in its path (#539, and #538 for a die): the
+/// tab cut-off and each skim after it. `None` for an untabbed cut.
+///
+/// # Errors
+/// As [`cutoff_from`]: also a path made before a skim was added or removed.
+pub fn plan_of(w: &super::types::WireContourOp, path: &crate::cl::Toolpath) -> Result<Option<crate::wire_edm::PlanSplit>, String> {
     let Some(t) = &w.tabs else { return Ok(None) };
     let (Some(n), Some(pick)) = (t.count, w.picks.first(crate::path_picks::PickRole::Start)) else {
         return Err("the tabs are not fully stated - the tab count and the start hole place the cut-off".into());
     };
-    crate::wire_edm::cutoff_split(path, pick.xy, n as usize).map(Some).ok_or_else(|| {
-        format!("the path does not hold the tab cut-off its {n} tab(s) state - regenerate it")
+    crate::wire_edm::plan_split(path, pick.xy, n as usize, w.skims.len()).map(Some).ok_or_else(|| match w.skims.len() {
+        0 => format!("the path does not hold the tab cut-off its {n} tab(s) state - regenerate it"),
+        s => format!("the path does not hold the tab cut-off and the {s} skim pass(es) after it that its {n} tab(s) and its skims state - regenerate it"),
     })
 }
 

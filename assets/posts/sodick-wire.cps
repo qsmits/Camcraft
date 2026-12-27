@@ -97,6 +97,7 @@ var approach = false;      // #2649: the approachCondition option
 var approachPending = false; // C000 is selected; the pass's C word follows the approach
 var skim = 0;              // #2649: skim passes begun in this section
 var skimPending = false;   // a skim's condition arrived; select it at its first move
+var skimOpen = false;      // the section opens on a skim, not on a rough cut (PARAM WireSkimSection)
 var refused = {};
 
 // ------------------------------------------------------------ helpers
@@ -325,6 +326,7 @@ function onParameter(name, value) {
   }
   else if (name === "WireSide") side = clean(value);
   else if (name === "WireThreadOutside") threadOutside = value === true || value === "true";
+  else if (name === "WireSkimSection") skimOpen = value === true || value === "true";
   else if (name === "AfterOperation") afterOp = String(value);
   else if (name === "WireTaper" && has(value)) taper = Number(value);
   else if (name === "WireFourAxis") fourAxis = clean(value);
@@ -404,8 +406,11 @@ function onSection() {
   if (side) note("SIDE " + side.toUpperCase() + " - KERF IN THE PATH");
   // The C word selects a row of the control's own condition table; the
   // program carries no table, so the operator checks the row exists.
-  note("CONDITION " + condition + " MUST EXIST IN THE CONTROL CONDITION TABLE - CHECK ITS VALUES");
-  conditionNotes();
+  // A section that opens on a skim names its condition at the skim.
+  if (!skimOpen) {
+    note("CONDITION " + condition + " MUST EXIST IN THE CONTROL CONDITION TABLE - CHECK ITS VALUES");
+    conditionNotes();
+  }
   block([wcsWord]);
 }
 
@@ -441,6 +446,14 @@ function startCut(p) {
   else {
     note(openRun() ? "THREAD THE WIRE AT THE RUN-IN POINT OUTSIDE THE STOCK" : (threadOutside ? "THREAD THE WIRE OUTSIDE THE STOCK AT " + wo("X", p.StartX, orgX) + " " + wo("Y", p.StartY, orgY) : "THREAD THE WIRE AT THE START HOLE"));
     block(["M00"]);
+  }
+  // A die's skims after its tab cut-off open a section of their own: the
+  // tank, then the first skim with its own flushing and condition.
+  if (skimOpen) {
+    if (tankWord !== "") block([tankWord]);
+    threaded = true;
+    cutZ = has(p.StartZ) ? p.StartZ : null;
+    return startSkim();
   }
   // #1499: flushing, then the tank, then the condition - the manual's
   // Program Example 1 order (T84, T94, C451) - with the wire threaded.
@@ -603,6 +616,7 @@ function onSectionEnd() {
   compOff = false;
   skim = 0;
   skimPending = false;
+  skimOpen = false;
   approachPending = false;
   condition = "";
   conditionId = "";

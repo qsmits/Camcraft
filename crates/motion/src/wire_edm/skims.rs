@@ -18,7 +18,7 @@
 //! own code over the module's single-pass generator. No vendor
 //! manual, condition table or CAM product behaviour was consulted.
 
-use super::{cut_pass, invalid, WireParams, PATH_TOL};
+use super::{cut_pass, invalid, WireParams, WireSide, PATH_TOL};
 use crate::cl::{MoveKind, Move, Toolpath};
 use crate::geo2d::{Loop, Point2};
 use crate::machining2d::GenError;
@@ -53,7 +53,7 @@ impl WirePass {
 /// command door's (the numbers are all the machine's).
 ///
 /// # Errors
-/// Skims with tabs, a skim naming no condition, a skim whose wire is not the rough
+/// Skims with tabs on another side than a die's, a skim naming no condition, a skim whose wire is not the rough
 /// pass's, a pass nearer the profile than the finishing pass, or a
 /// skim farther out than the pass before it. An open run takes skims
 /// too (#3216): each is entered from the air at the run's start end
@@ -63,10 +63,14 @@ pub fn check_passes(rough: &WireParams, skims: &[WirePass]) -> Result<(), GenErr
     let Some(last) = skims.last() else {
         return Ok(());
     };
-    if rough.tabs.is_some() {
+    // A die's slug is out before its first skim (#538 x #539). A punch would
+    // come off its tabs before its skims, or be skimmed round them with the
+    // wire burning on its way back: not built, refused.
+    if rough.tabs.is_some() && rough.side != WireSide::Die {
         return Err(invalid(format!(
-            "tabs are stated with {} skim pass(es) - skims are cut on an untabbed profile only (#538 x #539); remove the tabs or the skims",
-            skims.len()
+            "tabs are stated with {} skim pass(es) on a {} cut - only a die is cut with tabs and skims together (#538 x #539); remove the tabs or the skims",
+            skims.len(),
+            rough.side.word()
         )));
     }
     for (i, s) in skims.iter().enumerate() {
@@ -113,7 +117,9 @@ pub fn check_passes(rough: &WireParams, skims: &[WirePass]) -> Result<(), GenErr
 /// The rough pass, then every skim, each from the threading point and
 /// back to it at its own offset; every pass judged by the single-pass
 /// laws at its offset. With no skims this is [`super::wire_contour`]
-/// exactly. An open run (#3216) takes its skims through the open-run
+/// exactly. A tabbed die (#539) runs its rough pass and its tab cut-off
+/// first: the slug is out then, so each skim is a full lap without tabs,
+/// and `tabs::plan_split` reads the passes back. An open run (#3216) takes its skims through the open-run
 /// generator: each re-enters from the air at the run's start end, at
 /// its own run-in point, and is walked in the run's own direction -
 /// the wire is threaded anew for every pass, and a travel move (a
@@ -127,7 +133,7 @@ pub fn wire_passes(loops: &[Loop], chains: &[Vec<Point2>], rough: &WireParams, s
     let open = rough.side.is_open_side();
     let mut path = cut_pass(loops, chains, rough, false)?;
     for (i, s) in skims.iter().enumerate() {
-        let p = s.params(rough);
+        let p = WireParams { tabs: None, ..s.params(rough) };
         let pass = cut_pass(loops, chains, &p, s.reverse)?;
         // An open run is threaded anew for every pass (#3216 over #538):
         // the pass before ended at its own run-out, the wire cut there,

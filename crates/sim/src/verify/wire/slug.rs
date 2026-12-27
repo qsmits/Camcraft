@@ -17,9 +17,8 @@
 //! enclosed region is cut free: a die's slug, or the punch itself).
 //! Our own code.
 
-use super::passes::{self, widest, Pass};
-use super::{kerf, CutSide, Wire, WireFinding, WireJob, WireVerdict, SLUG_AREA_TOL};
-use crate::cl::Toolpath;
+use super::passes::{widest, Pass};
+use super::{CutSide, Wire, WireFinding, WireJob, WireVerdict, SLUG_AREA_TOL};
 use crate::geo2d::{Loop, Point2, Region};
 
 /// A piece the closed cut frees at one height.
@@ -36,7 +35,7 @@ pub struct Slug {
 
 /// Each outer loop with the holes it carries, as its own region (a hole
 /// goes to the smallest outer loop that contains it).
-fn components(r: &Region) -> Result<Vec<Region>, String> {
+pub(super) fn components(r: &Region) -> Result<Vec<Region>, String> {
     let (outers, holes): (Vec<&Loop>, Vec<&Loop>) = r.loops().iter().partition(|l| l.area() > 0.0);
     let mut groups: Vec<Vec<Loop>> = outers.iter().map(|o| vec![(*o).clone()]).collect();
     for h in holes {
@@ -66,7 +65,7 @@ fn centre(r: &Region) -> Point2 {
 /// the convex hull of its kerf. A piece the whole cut and the stock's own
 /// edge leave wholly inside that hull - a sliver between the kerf and the
 /// edge, or a plug in a notch of the outline - is a loose scrap, not plate.
-fn plate_at(material: &Region, whole_kerf: &Region, hull: &Region) -> Result<Region, String> {
+pub(super) fn plate_at(material: &Region, whole_kerf: &Region, hull: &Region) -> Result<Region, String> {
     let e = |e: crate::geo2d::GeoError| e.to_string();
     let mut plate = Region::empty();
     for piece in components(&material.difference(whole_kerf).map_err(e)?)? {
@@ -189,21 +188,9 @@ struct Scan {
     unanchored: Option<(f64, Weak, Point2)>,
 }
 
-/// One earlier wire cut whose kerf and enclosed slugs are already gone
-/// from the plate at heights `z` within `z_span` (#8360).
-pub struct PriorCut<'a> {
-    pub name: &'a str,
-    pub path: &'a Toolpath,
-    pub kerf_offset: f64,
-    pub skim_offsets: &'a [f64],
-    pub side: CutSide,
-    pub taper: bool,
-    pub z_span: (f64, f64),
-}
-
 /// The kerf at height `z`: each pass swept by its own offset and joined
 /// (#536, #538).
-fn kerf_of(w: &Wire, passes: &[Pass], z: f64) -> Result<Region, String> {
+pub(super) fn kerf_of(w: &Wire, passes: &[Pass], z: f64) -> Result<Region, String> {
     let pts = w.at(z);
     let mut kerf: Option<Region> = None;
     for p in passes {
@@ -217,80 +204,10 @@ fn kerf_of(w: &Wire, passes: &[Pass], z: f64) -> Result<Region, String> {
     kerf.ok_or_else(|| "the path has no pass".to_owned())
 }
 
-fn kerf_hull(kerf: &Region) -> Result<Region, String> {
+pub(super) fn kerf_hull(kerf: &Region) -> Result<Region, String> {
     let pts: Vec<Point2> = kerf.loops().iter().flat_map(|l| l.points().iter().copied()).collect();
     let hull = Loop::convex_hull(&pts).map_err(|e| e.to_string())?.ok_or_else(|| "the kerf encloses no area".to_owned())?;
     Region::new(vec![hull]).map_err(|e| e.to_string())
-}
-
-/// Remove the material cut away by an earlier wire operation `prior`
-/// from `stock` at height `z` (#8360): its swept kerf across all
-/// passes, and for a closed cut every enclosed piece (and any loose
-/// scrap left wholly inside the kerf's convex hull). Returns `stock`
-/// unchanged when `z` lies outside `prior.z_span`.
-///
-/// # Errors
-/// An earlier cut whose path, passes, or remaining plate cannot be
-/// read, or when `closed_follower` is true and an earlier cut splits a
-/// plate piece into more than one separate piece (nothing states which
-/// piece remains clamped).
-pub fn cut_stock(
-    stock: &Region,
-    z: f64,
-    prior: &PriorCut<'_>,
-    closed_follower: bool,
-) -> Result<Region, String> {
-    if stock.is_empty() || z < prior.z_span.0 - 1e-6 || z > prior.z_span.1 + 1e-6 {
-        return Ok(stock.clone());
-    }
-    if !(prior.kerf_offset.is_finite() && prior.kerf_offset > 0.0) {
-        return Err(format!("earlier wire cut '{}' has kerf offset {} (not a positive number)", prior.name, prior.kerf_offset));
-    }
-    let wire = kerf::polyline(prior.path, prior.taper).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
-    let open = matches!(prior.side, CutSide::Open | CutSide::Centre);
-    let passes = if open {
-        passes::split_open(&wire, prior.kerf_offset, prior.skim_offsets)
-    } else {
-        passes::split(&wire.pts, prior.kerf_offset, prior.skim_offsets)
-    }
-    .map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
-    let kerf = kerf_of(&wire, &passes, z).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?;
-    let hull = if open {
-        None
-    } else {
-        Some(kerf_hull(&kerf).map_err(|why| format!("earlier wire cut '{}' cannot be read: {why}", prior.name))?)
-    };
-    let mut remaining = Vec::new();
-    for piece in components(stock)? {
-        if piece.area() <= SLUG_AREA_TOL {
-            continue;
-        }
-        let after = match &hull {
-            None => piece.difference(&kerf).map_err(|e| e.to_string())?,
-            Some(h) => plate_at(&piece, &kerf, h)?,
-        };
-        let subs: Vec<Region> = components(&after)?
-            .into_iter()
-            .filter(|p| p.area() > SLUG_AREA_TOL)
-            .collect();
-        if subs.len() > 1 && closed_follower {
-            return Err(format!(
-                "the wire laws cannot judge the remaining stock: earlier {} cut '{}' split the plate into {} separate pieces (none is stated as clamped)",
-                prior.side.word(),
-                prior.name,
-                subs.len()
-            ));
-        }
-        remaining.extend(subs);
-    }
-    let mut it = remaining.into_iter();
-    let Some(mut acc) = it.next() else {
-        return Ok(Region::empty());
-    };
-    for p in it {
-        acc = acc.union(&p).map_err(|e| e.to_string())?;
-    }
-    Ok(acc)
 }
 
 /// `whole` is `None` to judge `wire` alone: a piece is freed when it
@@ -388,7 +305,14 @@ pub(super) fn judge(job: &WireJob<'_>, wire: &Wire, passes: &[Pass], opening: bo
         let Some(main) = wire.prefix(m + 1) else {
             return v.findings.push(WireFinding::Unreadable(format!("the tab cut-off's start (move {m}) is past the path")));
         };
-        match scan(job, &main, Some(wire), passes, opening) {
+        // The tabs hold until the cut-off: a skim is cut after it, when the
+        // slug is out, so no skim's kerf counts for the hold.
+        let rough = if passes.len() > 1 { passes.first().and_then(|p| wire.prefix(p.last + 1)) } else { None };
+        let (whole, held_by) = match &rough {
+            Some(r) => (r, passes.get(..1).unwrap_or(passes)),
+            None => (wire, passes),
+        };
+        match scan(job, &main, Some(whole), held_by, opening) {
             Err(f) => return v.findings.push(f),
             Ok(s) => {
                 if let Some((z, at)) = s.any {

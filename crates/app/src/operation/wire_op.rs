@@ -410,11 +410,10 @@ pub fn overlap_refusal(op: &WireContourOp) -> Option<String> {
     None
 }
 
-/// Skims with what they are not cut with yet (#538): the skims walk
-/// the vertical, untabbed contour of one profile, so a taper (#536), a
-/// no-core burnout (#540), tabs (#539) or a 4-axis cut (#537) beside
-/// them is refused by name, at the command door and at generation.
-/// `None` when the op states no skims or none of those.
+/// Skims with what they are not cut with yet (#538), refused by name at the
+/// command door and at generation: a 4-axis cut (#537), a no-core burnout
+/// (#540), tabs (#539) on another side than a die's, or a taper (#536). `None`
+/// when the op states no skims or none of those.
 #[must_use]
 pub fn skims_refusal(op: &WireContourOp) -> Option<String> {
     if op.skims.is_empty() {
@@ -424,15 +423,15 @@ pub fn skims_refusal(op: &WireContourOp) -> Option<String> {
         "a 4-axis cut".to_owned()
     } else if op.burnout.is_some() {
         "a no-core burnout".to_owned()
-    } else if op.tabs.is_some() {
-        "tabs".to_owned()
+    } else if op.tabs.is_some() && op.side != WireSide::Die {
+        format!("tabs on a {} cut", op.side.word()) // a die's slug is out before its skims
     } else if op.taper_deg != 0.0 {
         format!("a {:.3} degree taper", op.taper_deg)
     } else {
         return None;
     };
     Some(format!(
-        "wire contour: {} skim pass(es) are stated with {with} - skims are cut on a vertical, untabbed one-profile contour only; remove the skims or that setting",
+        "wire contour: {} skim pass(es) are stated with {with} - skims are cut on a vertical one-profile contour only, untabbed or after the tab cut-off of a die; remove the skims or that setting",
         op.skims.len()
     ))
 }
