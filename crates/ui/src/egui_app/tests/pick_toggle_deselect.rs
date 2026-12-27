@@ -140,7 +140,7 @@ fn faces_select_all_and_command_click_toggles_one_face_with_undo() {
     assert_eq!(picks(&h, &name).len(), 1, "one Undo restores the last face");
 }
 
-/// Edges: Select all selects every edge run in one undo step; Cmd/Ctrl-click
+/// Edges: All edges takes the edges of each closed outline in one undo step; Cmd/Ctrl-click
 /// removes one edge in one undo step, Undo restores it, and Cmd/Ctrl-click
 /// adds it back.
 #[test]
@@ -148,12 +148,12 @@ fn edges_select_all_and_command_click_toggles_one_edge_with_undo() {
     let (mut h, name) = op_harness(OpType::Contour, GeoPick::Edge);
     // The kit segments are taller than the radio line was: the button may
     // sit under the fold of the pane, so bring it in first (#6302).
-    h.get_by_label("Select all").scroll_to_me();
+    h.get_by_label("All edges").scroll_to_me();
     h.run();
-    h.get_by_label("Select all").click();
+    h.get_by_label("All edges").click();
     h.run_steps(2);
     let all = picks(&h, &name);
-    assert!(all.len() >= 12, "Select all picks every edge run: {all:?}");
+    assert!(all.len() >= 8, "All edges picks each level edge run: {all:?}");
 
     let edge_mid = [X0 + 20.0, 0.0, TOP];
     click_world(&mut h, edge_mid, cmd());
@@ -176,7 +176,7 @@ fn edges_select_all_and_command_click_toggles_one_edge_with_undo() {
 fn keyboard_accesskit_select_all_and_remove_one_face_and_edge() {
     for (kind, mode) in [(OpType::Face, GeoPick::Face), (OpType::Contour, GeoPick::Edge)] {
         let (mut h, name) = op_harness(kind, mode);
-        h.get_by_label("Select all").focus();
+        h.get_by_label(if mode == GeoPick::Edge { "All edges" } else { "Select all" }).focus();
         h.key_press(egui::Key::Enter);
         h.run_steps(3);
         let all = picks(&h, &name);
@@ -319,3 +319,7 @@ fn each_click_selects_option_writes_its_own_pick_mode() {
         assert_eq!(h.state().state.geo_pick, mode, "{label}");
     }
 }
+
+mod inner_wall;
+mod outline_hover;
+mod wall;

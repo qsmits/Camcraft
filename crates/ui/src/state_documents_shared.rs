@@ -98,6 +98,7 @@ impl State {
         self.pick_box = None;
         self.hover = None;
         self.hover_mesh = None;
+        self.outline_pick = Default::default();
         self.viewport_hot = false;
         self.body_drag = None;
         self.body_turn = None;

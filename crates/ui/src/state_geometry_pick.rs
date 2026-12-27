@@ -43,4 +43,17 @@ impl State {
             }
         }
     }
+
+    /// Take a closed outline (#6099): one undo step, as any other pick.
+    pub(crate) fn set_outline(&mut self, name: &str, items: Vec<GeoSel>, said: String) {
+        self.last_pick_entry = None;
+        match SetOperationGeometry::outline(&self.world, name, items) {
+            Ok(command) => {
+                self.history.execute(&self.world, command);
+                self.doc_version += 1;
+                *self.status = said;
+            }
+            Err(err) => self.refuse(ErrorScope::Operation, format!("geometry selection not updated: {err}")),
+        }
+    }
 }

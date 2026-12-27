@@ -123,6 +123,9 @@ pub(super) fn add_operation(env: &mut Env, a: &Map<String, Value>) -> Result<Val
     };
     let src = match opt_str(a, "source")? {
         // #8332: a turning kind takes the one part, as the ribbon's does.
+        // #6099: an outline is a pick in the setup's plane, so a tilted
+        // Contour keeps the stock.
+        None if a.get("params").and_then(|p| p.get("tilt")).is_some_and(|t| !t.is_null()) => SrcRef::Stock,
         None => operation::seed_source(env.session.world(), kind),
         Some(s) if s.eq_ignore_ascii_case("stock") => SrcRef::Stock,
         Some(s) => SrcRef::Entity(s.to_owned()),

@@ -192,7 +192,14 @@ fn hover_of(pick: &FeaturePick, sel: Option<FeatureSel>) -> HoverHit {
 /// Hover in a feature mode: what a click here would take, or nothing.
 pub(crate) fn hover(state: &mut State, p: [f32; 2]) {
     let ask = ask(state, Mods::default());
-    state.hover = feature_at(state, p, ask).map(|(pick, sel)| hover_of(&pick, sel));
+    let found = feature_at(state, p, ask);
+    if let Some((pick, Some(sel))) = &found
+        && !crate::geo_pick_toggle::hover_wall(state, pick, sel)
+    {
+        state.hover = None;
+        return;
+    }
+    state.hover = found.map(|(pick, sel)| hover_of(&pick, sel));
 }
 
 /// Is a setup-page or one-shot picker armed, so a click belongs to it?
@@ -327,6 +334,9 @@ pub(crate) fn click(state: &mut State, p: [f32; 2], mods: Mods) {
     }
     if crate::axis_pick::hint_stray(state) {
         return; // #557: the axes rows are open, nothing armed
+    }
+    if crate::geo_pick_toggle::click_wall(state, &found.target, &pick, found.at, mods) {
+        return; // #6099: a wall of a 2D Contour gives its outline
     }
     let append = mods.command || mods.shift;
     match (&found.target, state.boundary_pick.is_some()) {

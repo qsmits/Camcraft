@@ -672,16 +672,12 @@ pub enum CommandKind {
     },
     /// The op's full feature pick list (Geometry section, M1.5 step 7
     /// drives this; adding a chip sends the list with it appended).
-    SetOperationGeometry {
-        name: String,
-        items: Vec<GeoSel>,
-    },
+    SetOperationGeometry { name: String, items: Vec<GeoSel> },
     /// The second click of a double-click (#5890): undo the pick step the
     /// first click made, then set the list, so the pair is one undo step.
-    ReplaceOperationGeometry {
-        name: String,
-        items: Vec<GeoSel>,
-    },
+    ReplaceOperationGeometry { name: String, items: Vec<GeoSel> },
+    /// A closed outline for a 2D Contour (#6099), and the words for it.
+    SetOperationOutline { name: String, items: Vec<GeoSel>, said: String },
     DeleteOperation(String),
     RenameOperation { name: String, label: String },
     ReorderOperation { name: String, target: String, after: bool },
@@ -1233,6 +1229,8 @@ pub struct State {
     /// The undo step the last geometry pick made (#5890): a double-click
     /// folds its second pick into it. View state, never saved.
     pub last_pick_entry: Option<(String, u64)>,
+    /// The outline under the pointer and a running Select all (#6099). View state.
+    pub(crate) outline_pick: crate::geo_pick_toggle::OutlinePick,
     /// The selection before the last Models click in an open operation (#6934).
     pub selection_undo: Option<crate::selection_undo::SelectionUndo>,
     /// The bar's Move mode (#1198 b): the one selected part wears drag
@@ -2414,6 +2412,7 @@ impl State {
             }
             CommandKind::SetOperationGeometry { name, items } => self.set_geometry(&name, items, false),
             CommandKind::ReplaceOperationGeometry { name, items } => self.set_geometry(&name, items, true),
+            CommandKind::SetOperationOutline { name, items, said } => self.set_outline(&name, items, said),
             CommandKind::DeleteOperation(name) => match DeleteOperation::new(&self.world, &name) {
                 Ok(command) => {
                     self.execute_delete(command);

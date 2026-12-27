@@ -25,7 +25,7 @@ pub(crate) fn needs_the_page(action: &CommandKind, page: &str) -> Option<&'stati
         C::ChangeOperationKind { name, .. } if name == page => "the kind is not changed",
         C::Select(Some(n)) if n != page => "the page stays",
         C::PasteOperation { .. } => "not pasted", // it opens the page of the copy
-        C::SetOperationGeometry { name, .. } | C::ReplaceOperationGeometry { name, .. } if name == page => "the pick is not made", // the Source on the page first
+        C::SetOperationGeometry { name, .. } | C::ReplaceOperationGeometry { name, .. } | C::SetOperationOutline { name, .. } if name == page => "the pick is not made", // the Source on the page first
         _ => return None,
     })
 }

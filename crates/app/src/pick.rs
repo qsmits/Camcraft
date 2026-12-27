@@ -26,6 +26,9 @@ pub mod mate;
 pub mod measure;
 pub mod model_plane;
 pub mod names;
+// #6099: closed level outlines, and the bodies that a worker reads them from.
+pub mod outline;
+pub mod outline_input;
 pub mod plane;
 pub mod points;
 pub mod roles;

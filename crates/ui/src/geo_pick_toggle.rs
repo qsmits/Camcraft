@@ -10,6 +10,9 @@
 //! `EditOperationLinks`, conforming to SolidCraft's command-modifier toggle;
 //! no vendor material consulted.
 
+mod outlines;
+pub(crate) use outlines::{OutlinePick, click_wall, hover_wall, outline_button, poll, select_outlines, selecting};
+
 use camcraft_app::model;
 use camcraft_app::operation::{GeoSel, SrcRef};
 use camcraft_app::pick::{self, PickKinds};

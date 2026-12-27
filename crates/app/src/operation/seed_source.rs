@@ -8,28 +8,44 @@
 //! would be a guess. One door for the ribbon's quick-add and MCP
 //! `add_operation` (#6882: the same request gives the same operation).
 //!
+//! A new 2D Contour cuts the outside of that one part (#6099): the closed
+//! rim that is the outline of the whole part, as edge picks. The holes and
+//! the pockets are left out; the user picks them. A part without such a rim
+//! keeps the stock, as before. Picks are what every file and every older
+//! build already reads, so the choice needs no word of its own in a file.
+//!
 //! Provenance: our own seed rule over this repo's model and stock-source
 //! reads (`stock_source::judged`, decision 1094).
 
 use flecs_ecs::prelude::World;
 
-use crate::operation::{KindInfo, Section, SrcRef};
+use crate::operation::{KindInfo, OpType, Section, SrcRef};
 use crate::model;
 
 /// The source of a new operation of kind `kind` (an index into
-/// `KindInfo::ALL`): the one part for a turning kind, else the stock.
+/// `KindInfo::ALL`) in the active setup: the one part for a turning kind,
+/// its outside outline for a 2D Contour, else the stock.
 #[must_use]
 pub fn seed_source(world: &World, kind: usize) -> SrcRef {
-    let turning = KindInfo::ALL.get(kind).is_some_and(|k| k.section == Section::Turning);
-    if !turning {
+    let Some(info) = KindInfo::ALL.get(kind) else { return SrcRef::Stock };
+    if info.section == Section::Turning {
+        return lone_part(world).map_or(SrcRef::Stock, SrcRef::Entity);
+    }
+    if info.ty != OpType::Contour {
         return SrcRef::Stock;
     }
+    let setup = crate::setup::active(world);
+    lone_part(world)
+        .and_then(|part| crate::pick::outline_input::outside_outline(world, setup.as_deref(), &part))
+        .map_or(SrcRef::Stock, SrcRef::Selection)
+}
+
+/// The one part of the document, `None` with no part or with several.
+fn lone_part(world: &World) -> Option<String> {
     let skip = crate::stock_source::stock_only_model(world);
     let mut parts = model::model_entities(world)
         .into_iter()
         .filter(|(_, e)| crate::stock_source::judged(world, e, skip) && crate::stock_source::has_body(world, e));
-    match (parts.next(), parts.next()) {
-        (Some((name, _)), None) => SrcRef::Entity(name),
-        _ => SrcRef::Stock,
-    }
+    let (name, _) = parts.next()?;
+    parts.next().is_none().then_some(name)
 }

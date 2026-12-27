@@ -345,7 +345,9 @@ pub(crate) fn resolved_hover(state: &State) -> Arc<ResolvedHighlights> {
             feature: feature.clone(),
         })
     });
-    let key = Key::of(state, pick.into_iter().collect());
+    // #6099: a wall whose outline a click takes lights with all its walls.
+    let walls = pick.as_ref().and_then(|p| state.outline_pick.walls_of(p));
+    let key = Key::of(state, walls.map_or_else(|| pick.iter().cloned().collect(), <[GeoSel]>::to_vec));
     resolve_cached(state, key, None, |i| &mut i.hover, |i| &mut i.hover_builds)
 }
 

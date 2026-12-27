@@ -11,7 +11,7 @@ use flecs_ecs::prelude::{Entity, World};
 use crate::commands::{Command, CommandError};
 use crate::geometry::feature;
 use crate::model;
-use crate::operation::{ChainOverride, FeatureSel, GeoSel, SrcRef};
+use crate::operation::{ChainOverride, FeatureSel, GeoSel, Height, HeightReference, OpParams, SrcRef};
 use crate::schema::Operation;
 
 /// Set which features an operation machines - the pick list behind
@@ -28,7 +28,14 @@ pub struct SetOperationGeometry {
 
 impl SetOperationGeometry {
     pub fn new(world: &World, name: &str, items: Vec<GeoSel>) -> Result<Self, CommandError> {
-        Self::build(world, name, items, None)
+        Self::build(world, name, items, None, false)
+    }
+
+    /// A closed outline for a 2D Contour (#6099). Its Bottom follows the
+    /// outline when it still is the bottom of the model, as each new
+    /// Contour has it; a Bottom that somebody set stays, and Top stays.
+    pub fn outline(world: &World, name: &str, items: Vec<GeoSel>) -> Result<Self, CommandError> {
+        Self::build(world, name, items, None, true)
     }
 
     /// #1864: atomically replace geometry picks and Contour per-chain overrides
@@ -39,7 +46,7 @@ impl SetOperationGeometry {
         items: Vec<GeoSel>,
         overrides: Vec<ChainOverride>,
     ) -> Result<Self, CommandError> {
-        Self::build(world, name, items, Some(overrides))
+        Self::build(world, name, items, Some(overrides), false)
     }
 
     fn build(
@@ -47,6 +54,7 @@ impl SetOperationGeometry {
         name: &str,
         items: Vec<GeoSel>,
         overrides: Option<Vec<ChainOverride>>,
+        follow: bool,
     ) -> Result<Self, CommandError> {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
@@ -98,13 +106,20 @@ impl SetOperationGeometry {
         }
         let src = SrcRef::Selection(deduped);
         super::gates::sketch_gate(world, prev.setup.as_deref(), &src, &prev.params)?;
+        let mut picked = prev.params.clone();
+        if follow
+            && let OpParams::Contour { bottom_z, tilt: None, .. } = &mut picked
+            && *bottom_z == Height::of(HeightReference::BottomOfModel, 0.0)
+        {
+            *bottom_z = Height::of(HeightReference::BottomOfSelection, 0.0);
+        }
         // A re-pick moves every From: Selection height (M11.3 A): the
         // new picks must answer them, in order, before the swap lands.
         // Params that never read the selection pass exactly as before.
         let mut reads_sel = false;
-        prev.params.for_each_height(|h| reads_sel |= h.reference.is_selection());
+        picked.for_each_height(|h| reads_sel |= h.reference.is_selection());
         if reads_sel {
-            super::gates::heights_gate(world, prev.setup.as_deref(), &src, &prev.params)?;
+            super::gates::heights_gate(world, prev.setup.as_deref(), &src, &picked)?;
         }
         // A pocket-family pick that bounds no area from above is refused
         // here, at the pick, with the fix - Generate stays the backstop.
@@ -114,7 +129,7 @@ impl SetOperationGeometry {
         // probe cannot touch is refused here, by name.
         let mut params = match crate::operation::probe_from_picks(world, prev.setup.as_deref(), &prev.params, src_items(&src)) {
             Some(seeded) => seeded.map_err(CommandError::Invalid)?,
-            None => prev.params.clone(),
+            None => picked,
         };
         // #1504: a Slot's picks seed the slot that fills them, in this
         // same command - one undo takes back the pick and the seed.

@@ -12,6 +12,8 @@ mod common;
 mod f0_narrow_band;
 #[path = "../neighbour_law.rs"]
 mod f0_neighbour_law;
+#[path = "../new_contour_outline.rs"]
+mod f0_new_contour_outline;
 #[path = "../obj_vertex_records.rs"]
 mod f0_obj_vertex_records;
 #[path = "../one_wcs.rs"]

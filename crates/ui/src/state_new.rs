@@ -86,6 +86,7 @@ impl State {
             show_world_axes: true,
             pick_through: false,
             last_pick_entry: None,
+            outline_pick: Default::default(),
             selection_undo: None,
             move_handles: false,
             body_drag: None,

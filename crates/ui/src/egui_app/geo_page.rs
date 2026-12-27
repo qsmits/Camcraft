@@ -7,6 +7,8 @@
 //! Provenance: our own port of the M-c / M-e geometry block; no vendor
 //! material involved.
 
+mod actions;
+
 use egui::{RichText, Ui};
 
 use camcraft_app::operation::{self, FeatureSel, GeoSel, SrcRef};
@@ -90,22 +92,7 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         Seg::new(GeoPick::Vertex, "Vertices"),
     ];
     kit_segments(ui, "Click selects", &mut state.geo_pick, &opts, Look::Inline);
-    if state.geo_pick != GeoPick::Model
-        && small_button(ui, "Select all")
-            .on_hover_text(format!(
-                "select every visible {} - {}+click one to remove it",
-                match state.geo_pick {
-                    GeoPick::Face => "face",
-                    GeoPick::Edge => "edge",
-                    GeoPick::Vertex => "vertex",
-                    GeoPick::Model => "item",
-                },
-                command_key()
-            ))
-            .clicked()
-    {
-        crate::geo_pick_toggle::select_all(state);
-    }
+    actions::select_row(ui, state);
     if state.geo_pick == GeoPick::Edge {
         // Multi-select was there but nobody could find it (user hand
         // test 2026-11-06): say it where the mode is chosen.
