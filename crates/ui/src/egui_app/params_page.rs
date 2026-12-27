@@ -31,6 +31,9 @@ pub(super) struct Cx<'a> {
     pub detect_holes: bool,
     /// #6099: one hole row's Remove button was clicked (0-based index).
     pub remove_hole: Option<usize>,
+    /// The sizes of the source's holes, and what a click on them asks for.
+    pub hole_sizes: Option<super::holes_page::sizes::Shown>,
+    pub hole_ask: Option<super::holes_page::sizes::Ask>,
     /// #1171: the Wire Contour sync pick is armed (in), and the page
     /// asks to arm or disarm it (out; applied after the arms ran).
     pub sync_armed: bool,
@@ -217,6 +220,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     let picks = if matches!(state.op_ui.params, OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }) { state.op_ui.geo.clone() } else { Vec::new() };
     let spacing_note = super::finish3d_spacing_row::cached(state, u, tool.as_ref());
     let drill_tip = super::holes_page::summary::cached(state, tab, op_ctx.as_deref(), tool.as_ref(), u);
+    let hole_sizes = super::holes_page::sizes::read(ui, state, tab, tool.as_ref());
     let mut cx = Cx {
         u,
         tab,
@@ -228,6 +232,8 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         engrave,
         detect_holes: false,
         remove_hole: None,
+        hole_sizes,
+        hole_ask: None,
         sync_armed: state.wire_sync.armed,
         sync_toggle: false,
         circle_fit: &circle_fit,
@@ -281,6 +287,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     let sync_toggle = cx.sync_toggle;
     let detect_holes = cx.detect_holes;
     let remove_hole = cx.remove_hole;
+    let hole_ask = cx.hole_ask.take();
     if tab == super::op_tabs::SEC_HEIGHTS
         && let Some(note) = crate::height_memo::clearance_advice(
             &state.world,
@@ -302,6 +309,9 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     }
     if detect_holes {
         state.detect_holes(&nm);
+    }
+    if let Some(ask) = hole_ask {
+        super::holes_page::sizes::act(state, &nm, ask);
     }
     if let Some(idx) = remove_hole {
         crate::hole_pick::remove_at(state, &nm, idx);

@@ -17,6 +17,7 @@ mod axial;
 pub(crate) mod deep_peck; // #4095
 mod bore_strategy;
 mod spot_to; // #897
+pub(super) mod sizes;
 pub(super) mod summary;
 pub(super) mod says;
 use axial::axial_hole_rows;
@@ -47,10 +48,8 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } => {
             if tab == SEC_GEO {
                 summary::head(ui, holes.len() + cross.len(), &mut cx.detect_holes);
+                sizes::rows(ui, cx.hole_sizes.as_ref(), holes.is_empty() && cross.is_empty(), &mut cx.hole_ask);
                 summary::rows(ui, cx.drill_tip.as_deref());
-                if holes.is_empty() && cross.is_empty() {
-                    hint(ui, "none yet - Detect holes reads them from the model");
-                }
                 axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
                 // The radial half of the list (M5.2 F2): a cross hole
                 // states its mouth in world XYZ, its plunge by the
@@ -161,14 +160,9 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 lead_page::leads_tab(ui, u, "bore", None, links);
             }
             if tab == SEC_GEO {
-                field(ui, "Holes");
-                if holes.is_empty() {
-                    hint(ui, "none yet - Detect holes reads them from the model");
-                }
+                summary::head(ui, holes.len(), &mut cx.detect_holes);
+                sizes::rows(ui, cx.hole_sizes.as_ref(), holes.is_empty(), &mut cx.hole_ask);
                 axial_hole_rows(ui, u, holes, &mut cx.remove_hole);
-                if button(ui, "Detect holes").clicked() {
-                    cx.detect_holes = true;
-                }
                 hint(ui, "a stepped hole is declined by name at generate - this ride wants one finished wall per hole");
             }
             if tab == SEC_HEIGHTS {
@@ -234,7 +228,7 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
         } => {
             if tab == SEC_GEO {
                 // #985: holes, or bosses for an external thread.
-                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external, &mut cx.remove_hole);
+                cx.detect_holes |= super::thread_page::geometry_rows(ui, u, holes, external, cx.hole_sizes.as_ref(), &mut cx.hole_ask, &mut cx.remove_hole);
             }
             if tab == SEC_HEIGHTS {
                 height_editor(

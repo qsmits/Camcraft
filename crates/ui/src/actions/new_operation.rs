@@ -6,6 +6,25 @@
 use crate::operations::quick_params;
 use crate::state::{CommandKind, State, UiTarget};
 
+/// The tool of a new operation of `kind` that the user names no tool for:
+/// `""` is the one library drill of the holes that are left.
+pub(crate) fn proposed_tool(state: &State, kind: usize, fitting: &[String]) -> Option<String> {
+    let setup = camcraft_app::setup::active(&state.world);
+    camcraft_app::operation::hole_proposal::proposed_tool(&state.world, setup.as_deref(), kind, fitting)
+}
+
+/// A new Drill with no tool in the document: the library has one drill for
+/// the holes, so the operation needs no question. False: nothing was done.
+pub(crate) fn take_new_drill(state: &mut State, kind: usize) -> bool {
+    let machine = camcraft_app::part_in_spindle::active_work_kind(&state.world);
+    let runs = camcraft_app::operation::KindInfo::ALL.get(kind).is_some_and(|k| k.admits(machine));
+    let take = runs && proposed_tool(state, kind, &[]).as_deref() == Some("");
+    if take {
+        super::add_operation(state, kind);
+    }
+    take
+}
+
 /// A new operation of `kind` with the tool `tool`, which the user chose or the document
 /// proposed (`""` for a kind that mounts none).
 pub(crate) fn add_operation_with(state: &mut State, kind: usize, tool: &str) {
@@ -33,7 +52,9 @@ pub(crate) fn add_operation_with(state: &mut State, kind: usize, tool: &str) {
     }
     camcraft_app::operation::seed_condition(&state.world, &tool, &mut params);
     // #8332: a turning kind takes the one part as its source, as MCP's does.
-    let src = camcraft_app::operation::seed_source(&state.world, kind);
+    // A Drill, a Bore and a Thread take it too: their holes are in the part.
+    let setup = camcraft_app::setup::active(&state.world);
+    let src = camcraft_app::operation::hole_proposal::source_for_new(&state.world, setup.as_deref(), kind);
     state.pending.push_back(CommandKind::CreateOperation {
         name: name.clone(),
         tool,

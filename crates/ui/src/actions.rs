@@ -13,7 +13,7 @@ use crate::state::{CommandKind, LayoutRequest, Panel, State, UiTarget};
 use crate::viewport::ProjectionMode;
 
 mod new_operation;
-pub(crate) use new_operation::add_operation_with;
+pub(crate) use new_operation::{add_operation_with, proposed_tool, take_new_drill};
 
 /// File menu: ask for a mesh to import (the dialog itself runs in
 /// `State::run`, never mid-frame).
@@ -371,7 +371,7 @@ pub(crate) fn add_operation(state: &mut State, kind: usize) {
     // #532: a kind that mounts no library tool (the wire EDM's) is
     // created naming none - its door then asks for what it does need.
     let toolless = camcraft_app::operation::KindInfo::ALL.get(kind).is_some_and(|k| !k.mounts_tool());
-    let picked = if toolless { Some(String::new()) } else { fitting.last().cloned().or_else(|| state.tool_names().pop()) };
+    let picked = if toolless { Some(String::new()) } else { proposed_tool(state, kind, &fitting).or_else(|| state.tool_names().pop()) };
     let Some(tool) = picked else {
         *state.status = String::from("cannot add an operation: no tool in the document");
         return;

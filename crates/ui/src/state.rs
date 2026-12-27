@@ -2279,19 +2279,7 @@ impl State {
                 tool,
                 src,
                 params,
-            } => match CreateOperation::new(&self.world, &name, &tool, src, params) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("operation {name} created");
-                }
-                Err(err) => {
-                    self.refuse(
-                        ErrorScope::Operation,
-                        format!("operation not created: {err}"),
-                    );
-                }
-            },
+            } => self.run_create_operation(&name, &tool, src, params),
             CommandKind::CreateHoleOperations { doc_version, plans } => {
                 self.run_create_hole_operations(doc_version, plans)
             }
