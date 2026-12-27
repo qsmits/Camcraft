@@ -82,27 +82,41 @@ fn a_run_applies_the_edits_of_the_open_page_first() {
 }
 
 /// "Simulate from here" never plays a path of older numbers: the edits of the page are
-/// applied, the new path is generated, and then it plays from the operation.
+/// applied, the new path is generated, and then it plays from that operation, here
+/// the second one.
 #[test]
 fn simulate_from_here_waits_for_the_new_path() {
     let mut h = shell_harness();
     h.run_steps(3);
     let state = &mut h.state_mut().state;
+    crate::actions::copy_operation(state, "Contour1");
+    crate::actions::paste_operation(state);
+    state.pending.push_back(CommandKind::GenerateOperation("Contour2".into()));
+    state.drain_actions();
+    state.settle();
+    crate::actions::target(state, UiTarget::Operation("Contour2".into()));
+    h.run_steps(3);
+    let state = &mut h.state_mut().state;
+    assert_eq!(state.op_ui.name, "Contour2", "the input state");
     let camcraft_app::operation::OpParams::Contour { bottom_z, .. } = &mut state.op_ui.params else { panic!("a contour") };
     *bottom_z = camcraft_app::operation::Height::fixed(29.0);
-    pick_op(state, "Contour1", "Simulate from here");
-    assert!(state.sim.is_none() && state.op_page.from.as_deref() == Some("Contour1"), "it waits: {}", *state.status);
+    pick_op(state, "Contour2", "Simulate from here");
+    assert!(state.sim.is_none() && state.op_page.from.as_deref() == Some("Contour2"), "it waits: {}", *state.status);
     for _ in 0..200 {
         h.state_mut().state.settle();
-        h.run_steps(2);
+        h.run_steps(1);
         if h.state().state.sim.is_some() {
             break;
         }
     }
     let state = &mut h.state_mut().state;
-    let e = model::find_by_name(&state.world, "Contour1").expect("there");
+    let e = model::find_by_name(&state.world, "Contour2").expect("there");
     assert_eq!(camcraft_app::operation::status_of(&state.world, &e), camcraft_app::operation::OpStatus::Ok);
-    assert!(state.sim.is_some_and(|sim| sim.playing) && state.op_page.from.is_none(), "it plays, as with no edit: {}", *state.status);
+    let sim = state.sim.expect("it plays");
+    assert!(sim.playing && state.op_page.from.is_none(), "{}", *state.status);
+    let script = crate::egui_app::shell::cached_script(state);
+    let starts = crate::egui_app::sim_steps::cached_op_starts(state);
+    assert_eq!(starts.op_at(sim.t).and_then(|op| script.op_name(op)), Some("Contour2"), "from its start, not from the start of the program");
 }
 
 /// Two setups with the same tool: each has its own row for it, so a click, the cursor
