@@ -94,8 +94,7 @@ fn the_ways_of_the_page_take_the_pair_to_the_middle_of_the_jaws() {
     assert!(bad.is_empty(), "{bad:#?}");
 }
 
-/// RED for a self-centering vise until #9422: `accessory::fit_parallels` reads the faces of
-/// the jaws. Take this line away with the merge of that repair.
+/// #9422: a self-centering vise has its place between the jaws, not at one of them.
 #[test]
 fn above_the_jaws_puts_the_pair_in_the_middle_of_the_jaws() {
     let bad: Vec<String> = [false, true].iter().flat_map(|c| rows(*c, "above the jaws")).collect();
