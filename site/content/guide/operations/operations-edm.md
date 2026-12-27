@@ -134,6 +134,20 @@ die it is a hole in the slug, inside the profile; for a punch it is a
 hole or the stock's edge outside it. Either way it must stand more than
 the kerf offset off the profile.
 
+**Start holes of a setup.** The Stock page of a wire EDM setup keeps the
+start holes of the setup. **Take 2 drilled holes** ties a start hole to
+each hole that an earlier setup drills through the stock with room for the
+wire. **Pick start holes** adds one with a click in the view: a hole's edge
+or wall gives its centre, a flat face gives the point; Esc ends the pick.
+The page and Issues say when a tied hole is not made any more: the drilling
+is deleted, suppressed, changed or not deep enough. A Wire Contour whose
+start stands on such a hole is refused at the post. A start in the stock on
+no hole that CamCraft knows gets a row in Issues, and the program still
+posts: make sure that the hole is drilled. In a setup that turns or flips
+the part, type the start where the hole stands in that setup. **Wire** on
+the same page puts another wire on all Wire Contours of the setup: it lists
+the new offsets first, and **Apply** changes them in one undo step.
+
 **Heights.** One pass through the workpiece. The profile is read on the
 top, and the path is programmed on the bottom plane; the bottom must
 stand below the top.

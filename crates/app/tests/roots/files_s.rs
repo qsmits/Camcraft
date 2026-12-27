@@ -72,6 +72,8 @@ mod f0_setup_relative;
 mod f0_setup_reorder;
 #[path = "../setup_sheet.rs"]
 mod f0_setup_sheet;
+#[path = "../setup_start_holes.rs"]
+mod f0_setup_start_holes;
 #[path = "../setup_stock_carried.rs"]
 mod f0_setup_stock_carried;
 #[path = "../setup_stock_copy.rs"]
@@ -170,6 +172,8 @@ mod f0_spot_drill_mouth;
 mod f0_spot_drill_verify;
 #[path = "../stale_rapid_law.rs"]
 mod f0_stale_rapid_law;
+#[path = "../start_hole_tie.rs"]
+mod f0_start_hole_tie;
 #[path = "../start_exit_shared.rs"]
 mod f0_start_exit_shared;
 #[path = "../step_budget.rs"]
