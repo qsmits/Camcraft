@@ -166,6 +166,7 @@ pub mod start_exit_pick;
 pub mod hole_pick;
 pub mod start_hole_pick; // #3183
 pub mod setup_wire_edit;
+mod wire_planes; // the planes of a wire cut
 // #5319: the sheet profiles' tab pick, and the op-page picks' armed flags.
 pub mod sheet_tab_pick;
 pub mod op_picks;

@@ -19,9 +19,9 @@
 
 use flecs_ecs::prelude::*;
 
-use crate::geo2d::{Loop, Point2, Region};
+use crate::geo2d::{Point2, Region};
 use crate::model;
-use crate::operation::{OpParams, SrcRef, WireContourOp};
+use crate::operation::{OpParams, WireContourOp};
 use crate::posting::GateWarning;
 use crate::schema::Operation;
 use crate::start_hole_tie::{self as tie, SAME_HOLE, THREAD_MARGIN as MARGIN};
@@ -105,19 +105,6 @@ fn in_the_air(world: &World, e: &Entity, op: &Operation, pick: [f64; 2], need: f
     !sections.is_empty() && sections.iter().all(|s| s.stock.as_ref().is_some_and(|st| st.offset(need).is_ok_and(|grown| !grown.contains(at))))
 }
 
-/// The one closed profile that the operation cuts; `None` when it cannot be
-/// read or is not exactly one loop.
-fn profile(world: &World, op: &Operation) -> Option<Loop> {
-    // The outline of the stock is no profile.
-    if matches!(op.src, SrcRef::Stock) {
-        return None;
-    }
-    match super::super::material_region::region_of(world, op)?.loops() {
-        [one] => Some(one.clone()),
-        _ => None,
-    }
-}
-
 /// An opening of the part, clear at every judged height, that is ANOTHER one
 /// than the opening that this cut makes: that one is solid until it is cut.
 fn other_opening(world: &World, op: &Operation, w: &WireContourOp, pick: [f64; 2], need: f64) -> bool {
@@ -125,7 +112,7 @@ fn other_opening(world: &World, op: &Operation, w: &WireContourOp, pick: [f64; 2
         return false;
     }
     let setup = op.setup.as_deref();
-    let Some(profile) = profile(world, op).and_then(|l| Region::new(vec![l]).ok()) else { return false };
+    let Some(profile) = super::super::wire_defaults::profile(world, setup, &op.tool, &op.src, w).and_then(|l| Region::new(vec![l]).ok()) else { return false };
     let Ok(material) = super::super::material::material_of(world, setup, &op.src) else { return false };
     let Some((lo, hi)) = super::z_span(&material.facets) else { return false };
     let at = Point2::new(pick[0], pick[1]);

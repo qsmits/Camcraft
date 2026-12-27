@@ -129,7 +129,7 @@ fn post_script_number_options_left_untouched_keep_their_values() {
 #[test]
 fn wire_number_fields_left_untouched_keep_the_draft() {
     use super::super::wire_page::tests::{draft, wire_page};
-    for (tab, label) in [(super::super::op_tabs::SEC_GEO, "Taper angle"), (super::super::op_tabs::SEC_PASSES, "Tab count")] {
+    for (tab, label) in [(super::super::op_tabs::SEC_TAPER, "Taper angle"), (super::super::op_tabs::SEC_TABS, "Tab count")] {
         let mut h = wire_page();
         if let OpParams::WireContour(w) = &mut h.state_mut().op_ui.params {
             w.taper_deg = 1.234_567_891_234;
@@ -155,7 +155,7 @@ fn an_out_of_range_draft_value_is_kept_when_drawn() {
     if let OpParams::WireContour(w) = &mut h.state_mut().op_ui.params {
         w.taper_deg = 60.0;
     }
-    h.state_mut().op_tab = super::super::op_tabs::SEC_GEO;
+    h.state_mut().op_tab = super::super::op_tabs::SEC_TAPER;
     let done = h.state().history.done_len();
     h.run_steps(3);
     assert!(h.query_by_label("Taper angle").is_some(), "the taper field draws");

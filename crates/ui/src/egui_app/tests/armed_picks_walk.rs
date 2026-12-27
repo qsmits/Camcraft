@@ -12,7 +12,7 @@ use egui::accesskit::Role;
 
 use super::super::super::menu_acts::choose;
 use super::*;
-use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_PASSES};
+use crate::egui_app::op_tabs::{SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_PASSES, SEC_TAPER};
 use crate::pick_collectors::ALL;
 use crate::pick_home;
 use crate::state::SetupPage;
@@ -41,7 +41,7 @@ fn groups_of(pick: Collector) -> Option<(OpType, usize, usize)> {
         Collector::StartExit => (OpType::Contour, SEC_LEADS, SEC_GEO),
         Collector::HolePick => (OpType::Drill, SEC_GEO, SEC_PASSES),
         Collector::SheetTabs => (OpType::PlasmaProfile, SEC_PASSES, SEC_GEO),
-        Collector::WireSync => (OpType::WireContour, SEC_GEO, SEC_PASSES),
+        Collector::WireSync => (OpType::WireContour, SEC_TAPER, SEC_PASSES),
         _ => return None,
     })
 }

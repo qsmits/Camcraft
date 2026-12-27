@@ -36,6 +36,7 @@ pub(super) fn section(ui: &mut Ui, u: Unit, m: &mut camcraft_app::machine::Machi
     pages::field(ui, "EDM codes (the control's words)");
     codes(ui, &mut m.edm_codes);
     pages::field(ui, "Conditions");
+    super::agie_ask::conditions_here(ui);
     conditions(ui, u, &mut e);
     // Untouched stays untouched: an absent section is not made present
     // by looking at it.

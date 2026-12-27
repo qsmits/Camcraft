@@ -208,7 +208,7 @@ mod agie_opening;
 pub(crate) use agie_inspection::prepare_inspection;
 pub use agie_inspection::{AgieInspectionReceipt, export_agie_inspection, has_agie_inspection_source};
 // #534: the wire laws' inputs, read live at the post.
-pub mod wire_verify;
+pub mod wire_verify; pub mod wire_defaults;
 // #541: the sinker EDM burn to depth.
 pub mod sinker_op;
 // #543: the sinker's rough and finish passes.

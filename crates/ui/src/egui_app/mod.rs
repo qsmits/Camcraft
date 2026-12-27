@@ -149,7 +149,7 @@ mod step_budget_row;
 // #1339: the model page's "Vouch for this mesh" row.
 mod vouch_row;
 // #1094: the stock page's raw-stock-only checkbox.
-mod raw_stock_row; mod wire_setup_rows;
+mod raw_stock_row; mod wire_setup_rows; mod agie_ask;
 mod stock_material_row;
 // #3196: face a block to height from numbers.
 mod stock_face_to_size;

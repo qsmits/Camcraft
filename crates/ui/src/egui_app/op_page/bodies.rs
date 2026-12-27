@@ -10,7 +10,7 @@ use crate::state::State;
 use super::super::layout::{self, consequence_wide};
 use super::super::op_tabs::has_section;
 use super::super::params_page::params_fields;
-use super::super::{boundary, engrave_text, feeds_page, geo_page, offset_pick_rows, sinker_pick_rows, start_exit_rows, turning_start_exit_rows};
+use super::super::{agie_ask, boundary, engrave_text, feeds_page, geo_page, offset_pick_rows, sinker_pick_rows, start_exit_rows, turning_start_exit_rows};
 use super::header;
 use super::table::{GroupId, Rows};
 
@@ -76,6 +76,37 @@ pub(super) fn pick_groups(ui: &mut Ui, state: &mut State) {
     offset_pick_rows::surface_groups(ui, u, &mut state.op_ui.params);
     start_exit_rows::not_taken_groups(ui, kind);
     turning_start_exit_rows::meridian_groups(ui, u, &mut state.op_ui.params);
+}
+
+/// The wire of a wire cut: its cutting numbers are the machine's.
+pub(super) fn wire_tool(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
+    header::tool_rows(ui, state, rows.live, rows.live.is_some());
+    params_fields(ui, state, GroupId::Tool.section());
+    let tool = state.op_ui.tool.clone();
+    agie_ask::wire_note(ui, state, rows.setup, &tool);
+}
+
+/// The Agie quality or the missing condition first, then the pass plan.
+pub(super) fn wire_passes(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
+    agie_ask::draw_for_draft(ui, state, rows.setup);
+    params_fields(ui, state, GroupId::Passes.section());
+}
+
+/// The source, its picks, the side and the start hole. No Boundary group: a
+/// wire cuts its profile, never an area.
+pub(super) fn wire_geometry(ui: &mut Ui, state: &mut State, rows: &Rows<'_>) {
+    header::link_rows(ui, state, rows.target, rows.live);
+    layout::end_rows(ui);
+    crate::frame_cost::time("ui/properties.op.picks", || geo_page::pick_rows(ui, state, rows.target, rows.setup, rows.pal));
+    params_fields(ui, state, GroupId::Geometry.section());
+}
+
+pub(super) fn tabs(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {
+    params_fields(ui, state, GroupId::Tabs.section());
+}
+
+pub(super) fn taper(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {
+    params_fields(ui, state, GroupId::Taper.section());
 }
 
 pub(super) fn accuracy(ui: &mut Ui, state: &mut State, _: &Rows<'_>) {

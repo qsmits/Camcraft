@@ -19,7 +19,7 @@ use camcraft_app::schema::Operation;
 
 use crate::state::State;
 
-use super::super::op_tabs::{SEC_ACCURACY, SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_PASSES};
+use super::super::op_tabs::{SEC_ACCURACY, SEC_FEEDS, SEC_GEO, SEC_HEIGHTS, SEC_LEADS, SEC_PASSES, SEC_TABS, SEC_TAPER};
 use super::super::theme::Tokens;
 use super::{bodies, summary};
 
@@ -30,7 +30,11 @@ pub(crate) enum GroupId {
     Geometry,
     Heights,
     Passes,
+    /// Wire: the tabs and what holds the freed piece.
+    Tabs,
     Leads,
+    /// Wire: the taper, the planes of the part, the 4-axis cut.
+    Taper,
     Accuracy,
 }
 
@@ -42,6 +46,8 @@ impl GroupId {
             GroupId::Geometry => "Geometry",
             GroupId::Heights => "Heights",
             GroupId::Passes => "Passes",
+            GroupId::Tabs => "Tabs",
+            GroupId::Taper => "Taper",
             // O8 (provisional): the group holds the entry, the leads, the start
             // and the exit; fallback "Lead in / Lead out".
             GroupId::Leads => "Entry and exit",
@@ -67,16 +73,23 @@ impl GroupId {
             GroupId::Heights => SEC_HEIGHTS,
             GroupId::Passes => SEC_PASSES,
             GroupId::Leads => SEC_LEADS,
+            GroupId::Tabs => SEC_TABS,
+            GroupId::Taper => SEC_TAPER,
             GroupId::Accuracy => SEC_ACCURACY,
         }
     }
 }
 
 /// The group set of milling, 2D and 3D. The sets of the other technologies
-/// (turning, wire, sheet, probing, the tilted tool axis) come here with
+/// (turning, sheet, probing, the tilted tool axis) come here with
 /// their first page.
 pub(crate) const MILLING: &[GroupId] =
     &[GroupId::Tool, GroupId::Geometry, GroupId::Heights, GroupId::Passes, GroupId::Leads, GroupId::Accuracy];
+
+/// The group set of wire EDM. No Heights: the top and the bottom of the part
+/// are reference planes under Taper.
+pub(crate) const WIRE: &[GroupId] =
+    &[GroupId::Tool, GroupId::Geometry, GroupId::Passes, GroupId::Tabs, GroupId::Leads, GroupId::Taper, GroupId::Accuracy];
 
 /// The field of the draft that a control edits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,6 +169,7 @@ pub(crate) static PAGES: &[Page] = &[
     Page { kind: OpType::Offset2D, set: MILLING, groups: features::OFFSET },
     Page { kind: OpType::TrochoidalSlot, set: MILLING, groups: features::TROCHOID },
     Page { kind: OpType::SlotUndercut, set: MILLING, groups: features::UNDERCUT },
+    Page { kind: OpType::WireContour, set: WIRE, groups: wire::WIRE_CONTOUR },
 ];
 
 // The groups of the kinds after the Contour (the 400-line law).
@@ -167,6 +181,8 @@ mod kinds3d;
 mod features;
 #[path = "table_kinds_marks.rs"]
 mod marks;
+#[path = "table_kinds_wire.rs"]
+mod wire;
 
 static CONTOUR: &[Group] = &[
     Group {
@@ -317,3 +333,7 @@ pub(crate) fn summary_of(state: &State, sec: usize) -> String {
 #[cfg(test)]
 #[path = "table_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "table_tests_wire.rs"]
+mod tests_wire;

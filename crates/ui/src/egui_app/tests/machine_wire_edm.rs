@@ -114,6 +114,9 @@ fn a_wire_contour_quick_adds_with_the_first_condition_and_mounted_wire_tool() {
     let camcraft_app::operation::OpParams::WireContour(w) = &op.params else { panic!("a wire contour") };
     assert_eq!(w.condition, "C110", "quick-add names the machine's first condition");
     assert_eq!(op.tool, "EDM-W025", "the op mounts the wire tool");
+    // The Tool row is in the Tool group.
+    h.state_mut().state.op_tab = crate::egui_app::op_tabs::SEC_FEEDS;
+    h.run_steps(3);
     assert!(h.query_by_label("Tool").is_some(), "Wire Contour shows the Tool row");
     // The side is one undo step.
     let side0 = w.side;
@@ -123,7 +126,7 @@ fn a_wire_contour_quick_adds_with_the_first_condition_and_mounted_wire_tool() {
         .expect("the side combo")
         .click();
     h.run_steps(3);
-    press(&mut h, "Punch - the wire runs outside the profile");
+    press(&mut h, "Punch");
     press(&mut h, "Apply");
     let side = |h: &Harness<'static, ShellUi>| {
         let e = camcraft_app::model::find_by_name(&h.state().state.world, &name).expect("op");

@@ -35,6 +35,8 @@ pub(super) struct Cx<'a> {
     /// asks to arm or disarm it (out; applied after the arms ran).
     pub sync_armed: bool,
     pub sync_toggle: bool,
+    /// What the page of a Wire Contour is stored as, for the start that a choice fills.
+    pub wire_base: Option<super::wire_page::Base>,
     /// The Circular op's circle read off its picks (`Some(Ok)`), or the
     /// fit's refusal; `None` while the typed centre and radius rule.
     pub circle_fit: &'a Option<Result<(camcraft_app::geo2d::Point2, f64), String>>,
@@ -230,6 +232,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         remove_hole: None,
         sync_armed: state.wire_sync.armed,
         sync_toggle: false,
+        wire_base: super::wire_page::base_of(state),
         circle_fit: &circle_fit,
         slot_fit: &slot_fit,
         tool_diameter,

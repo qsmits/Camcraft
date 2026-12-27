@@ -127,7 +127,8 @@ fn the_milling_kinds_are_on_the_page() {
     for kind in milling {
         assert!(page_of(kind).is_some(), "{kind:?} is on the page");
     }
-    assert_eq!(PAGES.len(), milling.len(), "only the milling kinds");
+    assert!(page_of(K::WireContour).is_some());
+    assert_eq!(PAGES.len(), milling.len() + 1, "the milling kinds and the Wire Contour");
 }
 
 /// F3 (stage 3b review): a Pocket whose strategy is Adaptive (from a file
