@@ -98,10 +98,10 @@ fn kind_words(loc: &Location, def: Option<&camcraft_app::schema::FixtureDef>, u:
             (true, _) => "jaws along Y, ",
             _ => "",
         };
-        return format!("Built-in vise {}: {along}opens {} {}", p.size, units::len(p.max_opening, u, 3), u.suffix());
+        return format!("Built-in vise {}: {along}opens to {} {}", p.size, units::len(p.max_opening, u, 3), u.suffix());
     }
     match &d.accessory {
-        Some(a) => format!("Built-in accessory: {}", a.label().to_lowercase()),
+        Some(a) => format!("Built-in {}", a.label().to_lowercase()),
         None if d.plate.plate.is_some() => "Fixture plate".to_owned(),
         None => "Fixture".to_owned(),
     }

@@ -30,12 +30,17 @@ pub(crate) const GRIP: &str = "Grip depth";
 /// The button that opens or closes the jaws to the stock.
 pub(crate) const CLOSE: &str = "Open to stock";
 
-/// The rows of vise `name` (figures `p`) in `setup`.
+/// The rows of vise `name` (figures `p`) in `setup`, and under them what the last
+/// step did to it.
 pub(super) fn rows(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, setup: Option<&str>) {
-    let u = state.units();
+    numbers(ui, state, name, p, setup);
     if let Some(said) = state.holding_said(name) {
         note(ui, format!("Last step: {said}."));
     }
+}
+
+fn numbers(ui: &mut Ui, state: &mut State, name: &str, p: &ViseParams, setup: Option<&str>) {
+    let u = state.units();
     let facts = vise_facts::of(state, name, setup);
     field(ui, state, name, setup, JAW_OPENING, HoldingField::Opening, p.opening);
     match facts.opening {

@@ -148,11 +148,14 @@ fn the_fixtures_page_adds_open_their_dialogs() {
     use crate::state::FixtureLibDialog as D;
     let mut h = blank_with_setup();
     open(&mut h);
-    for label in ["Add built-in vise…", "Add accessory…", "Add fixture plate…"] {
+    let on = |lib: &Option<D>, kind: &str| matches!(lib, Some(D::Accessory(d)) if d.params.kind() == kind && d.setup == "Setup1");
+    for label in ["Add built-in vise…", "Add parallels…", "Add clamp…", "Add accessory…", "Add fixture plate…"] {
         add(&mut h, label);
         let lib = h.state().state.fixture_lib.clone();
         let ok = match label {
             "Add built-in vise…" => matches!(lib, Some(D::Vise(_))),
+            "Add parallels…" => on(&lib, "parallels"),
+            "Add clamp…" => on(&lib, "strap_clamp"),
             "Add accessory…" => matches!(lib, Some(D::Accessory(_))),
             _ => matches!(lib, Some(D::Plate(_))),
         };

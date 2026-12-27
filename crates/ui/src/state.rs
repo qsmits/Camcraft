@@ -939,9 +939,8 @@ pub enum CommandKind {
     /// #832: re-fit adjustable jaw block `adjustable` to the stock as it
     /// stands, against the fixed block on its plate - one `RefitModVise`.
     RefitModVise { adjustable: String },
-    /// #789: open the "Add accessory…" dialog over a setup's Fixtures
-    /// node (`""` - the implicit setup). View state.
-    AccessoryDialog(String),
+    /// #789: open the "Add accessory…" dialog for a setup (`""` - the implicit one). View state.
+    AccessoryDialog(String), AccessoryKindDialog(String, &'static str), // the second: open on this kind
     /// Place built-in accessory `params` into `setup` - one
     /// `InsertAccessory`.
     InsertAccessory {
@@ -2709,6 +2708,7 @@ impl State {
             }
             CommandKind::BuiltinViseDialog(setup) => self.open_vise_dialog(setup),
             CommandKind::AccessoryDialog(setup) => self.open_accessory_dialog(setup),
+            CommandKind::AccessoryKindDialog(setup, kind) => self.open_accessory_dialog_on(kind, setup),
             CommandKind::InsertAccessory { setup, params, placement } => {
                 self.insert_accessory(setup, &params, placement);
             }

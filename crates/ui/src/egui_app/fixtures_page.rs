@@ -22,13 +22,18 @@ pub(crate) const NONE_YET: &str = "No workholding: the collision checks see stoc
 pub(crate) const TABLE_ONLY: &str = "No workholding: the collision checks see stock, part and the machine table.";
 /// The button of the group, and its menu, the way most jobs are held first.
 pub(crate) const ADD: &str = "Add workholding";
-pub(crate) const ADDS: [&str; 5] = ["Add built-in vise…", "Import fixture…", "Add accessory…", "Add fixture plate…", "Add DXF / profile…"];
+pub(crate) const ADDS: [&str; 7] =
+    ["Add built-in vise…", "Add parallels…", "Add clamp…", "Add accessory…", "Import fixture…", "Add fixture plate…", "Add DXF / profile…"];
+/// The place of the import in [`ADDS`].
+const IMPORT: usize = 4;
 
 /// The workholding section of the Setups and Fixtures pages (M3.2 stage
 /// B): the solids the collision law sees in this context. `ctx` is the
 /// setup, `None` for the document's implicit one.
 pub(super) fn fixtures_section(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
-    let fixtures = fixture::tagged(&state.world, ctx);
+    let mut fixtures = fixture::tagged(&state.world, ctx);
+    // What holds the part first, then what stands in it or beside it.
+    fixtures.sort_by_key(|(_, e)| !fixture::def_of(&state.world, e).is_some_and(|d| d.vise.is_some()));
     // A draft whose row vanished (deleted or untagged, here or via
     // undo) retires with it - the pane never edits a ghost.
     if !state.fixture_ui.name.is_empty() && !fixtures.iter().any(|(n, _)| n == &state.fixture_ui.name) {
@@ -76,7 +81,7 @@ fn add_menu(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         .into_iter()
         .filter(|n| model::find_by_name(&state.world, n).is_some_and(|e| model::is_model(&state.world, &e)))
         .collect();
-    let mut items: Vec<Item> = (0..).zip(ADDS).map(|(i, l)| Item::action(&i.to_string(), l, "").off_because(import_off.clone().filter(|_| i == 1))).collect();
+    let mut items: Vec<Item> = (0..).zip(ADDS).map(|(i, l)| Item::action(&i.to_string(), l, "").off_because(import_off.clone().filter(|_| i == IMPORT))).collect();
     if let [name] = sel.as_slice() {
         items.push(Item::sep());
         items.push(Item::action("mark", &format!("Mark {name} as fixture"), ""));
@@ -86,13 +91,16 @@ fn add_menu(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     state.pending.push_back(match picked.id.as_str() {
         // #788: a generic parametric vise, placed in one undoable step.
         "0" => CommandKind::BuiltinViseDialog(setup),
-        "1" => CommandKind::ImportFixtureDialog,
-        // #789: parallels, blocks, strap clamps, soft jaws.
-        "2" => CommandKind::AccessoryDialog(setup),
+        // The dialog of the accessories, open on the kind that was chosen.
+        "1" => CommandKind::AccessoryKindDialog(setup, "parallels"),
+        "2" => CommandKind::AccessoryKindDialog(setup, "strap_clamp"),
+        // #789: blocks, soft jaws, chucks and the rest.
+        "3" => CommandKind::AccessoryDialog(setup),
+        "4" => CommandKind::ImportFixtureDialog,
         // #819: a parametric grid plate, fixtures placed on its holes.
-        "3" => CommandKind::FixturePlateDialog(setup),
+        "5" => CommandKind::FixturePlateDialog(setup),
         // #744: spun turning or extruded milling profile / DXF fixture.
-        "4" => CommandKind::ProfileFixtureDialog(setup),
+        "6" => CommandKind::ProfileFixtureDialog(setup),
         _ => match sel.into_iter().next() {
             Some(name) => CommandKind::TagFixture { name, setup: ctx.map(str::to_owned) },
             None => return,

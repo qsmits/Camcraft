@@ -136,3 +136,15 @@ fn a_small_grip_is_shown_and_asks_nothing() {
     assert!(h.query_by_label("3.000 mm").is_some() && h.query_by_label("27.000 mm").is_some(), "grip, and the stock over the jaws");
     assert!(h.query_by_label(PUT_IN_VISE).is_none());
 }
+
+/// The vise stands over the parallels in it, by the names' order or not.
+#[test]
+fn what_holds_the_part_stands_first() {
+    let mut st = job(1);
+    let name = place(&mut st, "Setup1", &vise_60(), VisePlacement::FitStock);
+    st.pending.push_back(CommandKind::Holding(crate::state::HoldingCmd::Raise { setup: Some("Setup1".into()), vise: name.clone(), above: 20.0 }));
+    st.drain_actions();
+    let h = page_of(st, Some("Setup1"));
+    assert!(name.as_str() > "Parallels");
+    assert!(h.get_by_label(&name).rect().top() < h.get_by_label("Parallels").rect().top());
+}
