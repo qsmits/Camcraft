@@ -93,6 +93,9 @@ fn sum(world: &World) -> Option<u64> {
 /// Every setup, judged now.
 fn all(world: &World) -> Vec<Finding> {
     let mut out = Vec::new();
+    if setup::names(world).is_empty() {
+        super::pair::of_no_setup(world, &mut out);
+    }
     for name in setup::names(world) {
         match held_stock::taken(world, Some(&name)) {
             Some((_, from)) => of_setup(world, name, from, &mut out),

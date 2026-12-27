@@ -134,6 +134,22 @@ fn a_seat_that_only_goes_up_marks_the_vise() {
     assert!(def(&world, &vise).fitted);
     assert!(follow(&world, &mut h, (100.0, 70.0, 30.0), at(0.0, 0.0, 0.0)).is_empty());
     is(&world, &vise, [0.0, 35.0, 0.0, 70.0]);
+    assert!(h.undo(&world) && h.undo(&world));
+    is(&world, &vise, [0.0, 30.0, -4.0, 60.0]);
+    assert!(!def(&world, &vise).fitted, "the undo of the seat takes the mark back");
+}
+
+/// Two vises on one stock: the one that CamCraft placed goes, the one by position stays.
+#[test]
+fn only_the_fitted_one_of_two_goes_along() {
+    let (world, mut h, vise) = job(VisePlacement::FitStock);
+    let p = vise::size("125 mm").expect("125 mm").half_open().with_opening(60.0);
+    let cmd = InsertVise::new(&world, &p, Some("Setup1"), VisePlacement::At(at(0.0, 30.0, 0.0))).expect("a second vise");
+    let other = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    assert!(follow(&world, &mut h, (100.0, 80.0, 30.0), at(0.0, 0.0, 0.0)).is_empty());
+    is(&world, &vise, [0.0, 40.0, 0.0, 80.0]);
+    is(&world, &other, [0.0, 30.0, 0.0, 60.0]);
 }
 
 /// "Apply" in the place form with the numbers that stand there moves nothing: the vise
@@ -212,6 +228,8 @@ fn a_plan_changes_nothing() {
     let (world, _h, vise) = job(VisePlacement::FitStock);
     let cmd = StockInVise::new(&world, Some("Setup1"), stock(&world, (100.0, 80.0, 30.0), at(0.0, 0.0, 0.0)));
     assert_eq!(cmd.closed().len(), 1);
+    let block = model::stock_world_aabb_for(&world, Some("Setup1")).expect("a stock");
+    assert!((block.max.y - 30.0).abs() < 1e-9, "the stock is as it was: {block:?}");
     is(&world, &vise, [0.0, 30.0, 0.0, 60.0]);
     cmd.apply(&world);
     cmd.invert(&world);

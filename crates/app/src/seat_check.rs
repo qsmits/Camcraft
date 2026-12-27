@@ -64,6 +64,8 @@ mod kept;
 mod other;
 #[path = "seat_check_own.rs"]
 mod own;
+#[path = "seat_check_pair.rs"]
+mod pair;
 #[path = "seat_check_seen.rs"]
 mod seen;
 #[path = "seat_check_shims.rs"]
@@ -134,7 +136,7 @@ impl Finding {
         if let Some((a, b)) = self.opening {
             out.push(format!("grip from {a:.3} to {b:.3} mm"));
         }
-        if out.is_empty() { "it moves to the stock".into() } else { out.join(", ") }
+        if self.kind == pair::KIND { "the parallels go against the jaws".into() } else if out.is_empty() { "it moves to the stock".into() } else { out.join(", ") }
     }
 
     /// Can the user answer it by a look at the machine, where the document does
@@ -147,14 +149,17 @@ impl Finding {
     /// The finding for the post and the Issues card.
     #[must_use]
     pub fn text(&self) -> String {
-        let mut out = format!("setup '{}': fixture '{}': {}", self.setup, self.fixture, self.what);
+        let setup = if self.setup.is_empty() { String::new() } else { format!("setup '{}': ", self.setup) };
+        let mut out = format!("{setup}fixture '{}': {}", self.fixture, self.what);
         if self.by_eye() {
             out.push_str(". Compare the model with the machine, and confirm only when they agree");
         }
         if self.level != Level::Hold {
             return out;
         }
-        if self.kind == HOLDS_NOTHING {
+        if let (pair::KIND, None) = (self.kind, &self.refusal) {
+            out.push_str(pair::WAY_OUT);
+        } else if self.kind == HOLDS_NOTHING {
             // It is parked: no part lies on it, on the machine either.
             let seat = match &self.refusal {
                 Some(why) => format!("It cannot be seated on the stock as it is: {why}. Place it by hand"),
@@ -198,15 +203,6 @@ impl Steel {
         let own = Plan::of(&self.at).zip(self.outline);
         own.or_else(|| self.solid.map(|b| (Plan::WORLD, ((b.min.x, b.max.x), (b.min.y, b.max.y)))))
     }
-}
-
-/// The outline of a fixture in its own frame.
-fn outline_of(world: &World, e: &flecs_ecs::prelude::Entity) -> Option<Foot> {
-    let none = (f64::INFINITY, f64::NEG_INFINITY);
-    let facets = model::facets_of(world, e)?;
-    let points = facets.iter().flat_map(|t| [t.a, t.b, t.c]);
-    let (x, y) = points.fold((none, none), |(x, y), p| ((x.0.min(p.x), x.1.max(p.x)), (y.0.min(p.y), y.1.max(p.y))));
-    (x.0 <= x.1 && y.0 <= y.1).then_some((x, y))
 }
 
 /// One setup under judgement.
@@ -266,9 +262,7 @@ impl Scene<'_> {
 
 /// A fixture that holds nothing here: said in the Issues card only.
 fn note(s: &Scene, v: &Steel, what: &str) -> Finding {
-    let mut f = s.unchecked(&v.name, what.to_owned());
-    f.level = Level::Note;
-    f
+    Finding { level: Level::Note, ..s.unchecked(&v.name, what.to_owned()) }
 }
 
 const NOT_CHECKED: &str = "fixture_seat_not_checked";
@@ -306,7 +300,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
                 .then(|| model::world_facets(world, &e).and_then(|f| FixtureMesh::build(&f).ok()))
                 .flatten();
             let at = model::transform_of(world, &e).unwrap_or_default();
-            Some(Steel { name: n, def, at, solid: model::entity_world_aabb(world, &e), outline: outline_of(world, &e), mesh })
+            Some(Steel { name: n, def, at, solid: model::entity_world_aabb(world, &e), outline: inside::outline_of(world, &e), mesh })
         })
         .collect();
     let own = name == from; // its own stock, `seat_check_own`
@@ -321,7 +315,7 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
     if tagged.is_empty() || (plain && (own || !held_stock::untouched(world, &name))) {
         return;
     }
-    if let Some(op) = held_stock::waits(world, &name).filter(|_| !own) {
+    if let Some(op) = held_stock::waits(world, &name) {
         for s in tagged.iter().filter(|s| has_seat(&s.def)) {
             let what = format!("its seat is not known yet: {op} has no current toolpath");
             out.push(finding(&s.name, &name, &from, Level::Note, "fixture_seat_waits", what));
@@ -354,7 +348,12 @@ fn of_setup(world: &World, name: String, from: String, out: &mut Vec<Finding>) {
             ),
         ));
     }
-    let holders = if plain { Vec::new() } else { judged::steel(&scene, out) };
+    let pairs = pair::judge(&scene.setup, &scene.held.from, &scene.tagged, &pair::Stock::Held(&scene.held, scene.all));
+    let mut seats = Vec::new();
+    let holders = if plain { Vec::new() } else { judged::steel(&scene, &mut seats) };
+    // With a stock of its own: one word for a vise whose pair stands wrong.
+    seats.retain(|f| !(own && pairs.iter().any(|(_, vise)| f.fixture == *vise)));
+    out.extend(pairs.into_iter().map(|(f, _)| f).chain(seats));
     inside::steel_inside(world, &scene, out);
     if !plain && !scene.held.exact() {
         // The same questions at the usual contact: what differs within the cell.
@@ -373,7 +372,7 @@ pub fn holds(world: &World, f: &Finding) -> bool {
 
 /// The first operation of the program that cuts in the setup of `f`.
 fn first_op(world: &World, f: &Finding) -> Option<String> {
-    let here = |e: &flecs_ecs::prelude::Entity| crate::program_entry::effective_setup(world, e).as_deref() == Some(f.setup.as_str());
+    let here = |e: &flecs_ecs::prelude::Entity| crate::program_entry::effective_setup(world, e).unwrap_or_default() == f.setup;
     crate::active_program::active(world).into_iter().find(|(_, e)| here(e)).map(|(n, _)| n)
 }
 

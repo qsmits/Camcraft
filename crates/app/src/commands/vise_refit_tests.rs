@@ -292,3 +292,21 @@ fn a_part_that_would_lie_at_another_height_is_refused() {
     assert!(why.contains("5.000 mm higher or lower"), "{why}");
     is(&world, &vise, [0.0, 30.0, floor], 60.0);
 }
+
+/// A vise that somebody slid 12 mm along its jaws keeps that place against the middle
+/// of the stock. A spare vise, with nothing in it, stays and stops nothing.
+#[test]
+fn a_vise_beside_the_middle_stays_beside_it_and_a_spare_one_stays() {
+    let (world, mut h) = job("Setup1", (100.0, 60.0), 0.0);
+    let vise = place(&world, &mut h, "Setup1");
+    h.execute(&world, MoveFixture::new(&world, &vise, Location { pos: Point3::new(12.0, 30.0, 0.0), ..Location::default() }).expect("slides"));
+    let far = Location { pos: Point3::new(900.0, 0.0, 0.0), ..Location::default() };
+    let cmd = InsertVise::new(&world, &vise_160(), Some("Setup1"), VisePlacement::At(far)).expect("a spare one");
+    let spare = cmd.name().to_owned();
+    h.execute(&world, cmd);
+    let turn = TurnInVise::new(&world, "Setup1", QUARTER, TurnPivot::PartCentre).expect("turns");
+    assert_eq!(turn.left(), [spare.clone()]);
+    h.execute(&world, turn);
+    is(&world, &vise, [12.0, 50.0, 0.0], 100.0);
+    assert!((stands(&world, &spare).0[0] - 900.0).abs() < 1e-9);
+}

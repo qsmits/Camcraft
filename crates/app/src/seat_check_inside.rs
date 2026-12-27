@@ -103,3 +103,12 @@ fn met(s: &Scene, facets: &[Triangle], allow: f64) -> Met {
     }
     if depth.is_some_and(|d| d > allow) { Met::Inside } else { Met::Clear }
 }
+
+/// The outline of a fixture in its own frame.
+pub(super) fn outline_of(world: &World, e: &flecs_ecs::prelude::Entity) -> Option<crate::held_stock::Foot> {
+    let none = (f64::INFINITY, f64::NEG_INFINITY);
+    let facets = model::facets_of(world, e)?;
+    let points = facets.iter().flat_map(|t| [t.a, t.b, t.c]);
+    let (x, y) = points.fold((none, none), |(x, y), p| ((x.0.min(p.x), x.1.max(p.x)), (y.0.min(p.y), y.1.max(p.y))));
+    (x.0 <= x.1 && y.0 <= y.1).then_some((x, y))
+}

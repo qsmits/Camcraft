@@ -24,6 +24,9 @@ use camcraft_app::vise::{self, ViseParams};
 use camcraft_app::world::new_world;
 use camcraft_app::{fixture, model, posting, project};
 
+#[path = "parallels_in_vise/saved_pair.rs"]
+mod saved_pair;
+
 const FIXED: &str = "6 in";
 const CENTRED: &str = "125 mm self-centering";
 const TURNS: [f64; 4] = [0.0, 90.0, 180.0, 270.0];

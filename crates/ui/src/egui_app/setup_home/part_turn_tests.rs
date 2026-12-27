@@ -239,3 +239,20 @@ fn the_line_of_the_last_move_goes_with_the_move() {
     state.run(CommandKind::AddSetup { carry: false });
     assert_eq!(state.holding_said(&name), None, "another edit is the newest step");
 }
+
+/// A number that the page gave stands before what the same frame queued: here the vise
+/// is deleted, and the number is not lost on the way.
+#[test]
+fn a_typed_number_goes_before_the_rest_of_its_frame() {
+    use crate::state::{HoldingEdit, HoldingField};
+    let mut state = job();
+    let name = vise(&mut state);
+    state.holding.edit = Some(HoldingEdit { vise: name.clone(), setup: Some("Setup1".into()), field: HoldingField::Opening, value: 70.0 });
+    state.pending.push_back(CommandKind::DeleteFixture(name));
+    let draw = |ui: &mut egui::Ui, st: &mut State| super::super::super::vise_card::settle(ui, st, egui::Rect::EVERYTHING);
+    let mut h = Harness::builder().with_size(Vec2::new(200.0, 100.0)).build_ui_state(draw, state);
+    h.run_steps(2);
+    let queue = &h.state().pending;
+    assert!(matches!(queue.front(), Some(CommandKind::SetVise { params, .. }) if near(params.opening, 70.0)), "{queue:?}");
+    assert!(queue.len() == 2 && matches!(queue.back(), Some(CommandKind::DeleteFixture(_))));
+}
