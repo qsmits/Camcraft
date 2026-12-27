@@ -223,8 +223,7 @@ The engine applies declared WCS and machine-axis transforms before hooks.
 | `Axes` | Probe result array of `{Axis, Expected, Measures}`: axis letter, expected coordinate mm, and measurement indices. |
 | `PlasmaKerf`, `PlasmaCompensation`, `PierceHeight`, `CutHeight`, `PierceDelay`, `PlasmaFeed`, `PlasmaReversed` | Kerf mm; `control`/`computer`; optional heights mm and delay seconds; `auto`/`stated`; reversed direction. Cleared at ENDSECTION. |
 | `Contour`, `ContourRole`, `ParentContour`, `SmallHole` | Torch contour id, `outer`/`inner`/`open`, optional parent and feed factor. |
-| `EdmCondition`, `WireSide` | Wire condition id and `die`/`punch` commentary. Wire moves describe the wire-centre path. |
-| `WireSkimSection` | `true` before a wire section that opens on a skim: a die's skims after its tab cut-off. |
+| `EdmCondition`, `WireSide`, `WireSkimSection` | Wire condition id, `die`/`punch` commentary, and `true` for a section that opens on a skim (a die's skims after its tab cut-off). Wire moves describe the wire-centre path. |
 | `SinkerCondition`, `ElectrodePickup`, `EdmOrbit`, `EdmOrbitRadius` | Sinker condition, pickup mm, orbit kind and radius. The current sinker post refuses an orbit. |
 | `WireTaper`, `WireU`, `WireV`, `WireFourAxis` | Taper degrees, upper-guide offsets mm, or 4-axis pairing description. |
 | `WireTaperDialect`, `WireCorner`, `WirePlane`, `WireAngle` | Angle-word taper: `angle`, `mitre`/`cone`, programmed plane Z, signed angle. These replace U/V where applicable. |

@@ -72,8 +72,7 @@ var threadOutside = false;  // the section starts outside the stock (PARAM WireT
 var mOnlyBlocks = 0;
 var cutZ = null;           // the section's one programmed plane (2-axis)
 var skim = 0;             // skim passes begun in this section (#538)
-var skimPending = false;   // a skim's condition arrived; select it at its first move
-var skimOpen = false;      // the section opens on a skim, not on a rough cut (PARAM WireSkimSection)
+var skimPending = false, skimOpen = false; // a skim's condition waits for its first move; the section opens on a skim (PARAM WireSkimSection)
 var awt = false;
 var taper = 0;             // the section's stated taper, degrees (0: vertical)
 var fourAxis = "";         // the section's 4-axis pairing rule ("": one profile)
@@ -244,8 +243,7 @@ function onParameter(name, value) {
     if (threaded) skimPending = true;
   }
   else if (name === "WireSide") side = clean(value);
-  else if (name === "WireThreadOutside") threadOutside = value === true || value === "true";
-  else if (name === "WireSkimSection") skimOpen = value === true || value === "true";
+  else if (name === "WireThreadOutside" || name === "WireSkimSection") { var on = value === true || value === "true"; if (name === "WireSkimSection") skimOpen = on; else threadOutside = on; }
   else if (name === "AfterOperation") afterOp = String(value);
   else if (name === "WireTaper" && has(value)) taper = Number(value);
   else if (name === "WireFourAxis") fourAxis = clean(value);
@@ -349,9 +347,7 @@ function startCut(p) {
   }
   threaded = true;
   cutZ = has(p.StartZ) ? p.StartZ : null;
-  // A die's skims after its tab cut-off open a section of their own.
-  if (skimOpen) return startSkim();
-  block([code("condition").split("{id}").join(condition)], true);
+  if (skimOpen) return startSkim(); else block([code("condition").split("{id}").join(condition)], true);
   block([code("comp_off")], true);
   return true;
 }
@@ -528,8 +524,7 @@ function onSectionEnd() {
   inSection = false;
   threaded = false;
   skim = 0;
-  skimPending = false;
-  skimOpen = false;
+  skimPending = skimOpen = false;
   condition = "";
   side = "";
   threadOutside = false;

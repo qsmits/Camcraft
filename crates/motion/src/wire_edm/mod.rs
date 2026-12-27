@@ -452,10 +452,8 @@ mod facet_tests;
 mod model_arcs_tests;
 #[cfg(test)]
 mod open_tests;
-#[cfg(test)]
-mod tabbed_skims_tests;
-#[cfg(test)]
-mod preimage_tests;
+#[cfg(test)] mod tabbed_skims_tests;
+#[cfg(test)] mod preimage_tests;
 #[cfg(test)]
 mod ruled_heal_tests;
 #[cfg(test)]
