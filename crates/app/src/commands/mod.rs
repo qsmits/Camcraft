@@ -83,7 +83,7 @@ pub mod setup_nose;
 pub mod setup_trunnion;
 // #5455: a setup's stated WCS origin from its rotary pivot.
 pub mod setup_wcs_pivot;
-pub mod setup_workholding;
+pub mod setup_workholding; pub mod setup_start_holes; pub mod setup_wire; // #3183
 pub mod sheet_job;
 // #3406: part-in-spindle mode and table tool stations.
 pub mod part_in_spindle;

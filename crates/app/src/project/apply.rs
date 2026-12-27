@@ -1034,9 +1034,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     work_datum: sdto.work_datum,
                     // #5455: absent in every earlier file - states none.
                     wcs_from_pivot: sdto.wcs_from_pivot,
-                    // #3447: absent in every earlier file - name order.
-                    order: sdto.order,
+                    order: sdto.order, // #3447: absent in every earlier file - name order.
                 });
+                sdto.wire.apply(world, &entity, &dto.name).map_err(corrupt)?; // #3183
             }
         }
         // v22: the fixture marker rides a finished model row (the kind

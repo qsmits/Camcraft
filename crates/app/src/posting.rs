@@ -1016,7 +1016,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .flatten()
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     gate.warnings = plasma.warnings; // #7148: and a speed outside the belt range; #8143: a chip over the table. Warned, not refused.
-    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)).chain(crate::tool_body::drill_chuck::warnings(world)).chain(crate::posting_mesh_judged::warnings(&gate.mesh_judged)).chain(crate::setup_stock_copy::warnings(world)).chain(crate::operation::empty_block::warnings(world))); // #8467: and a fixture the real faces judged. Warned, not refused.
+    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)).chain(crate::tool_body::drill_chuck::warnings(world)).chain(crate::posting_mesh_judged::warnings(&gate.mesh_judged)).chain(crate::setup_stock_copy::warnings(world)).chain(crate::operation::empty_block::warnings(world)).chain(crate::operation::wire_verify::start_warnings(world))); // #8467: and a fixture the real faces judged. Warned, not refused.
     crate::seat_check::judge(world, &mut gate); review::judge_plan(world, &mut gate); // #8305, #8551: these can hold the post
     gate.not_judged = not_judged;
     #[cfg(test)]

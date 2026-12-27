@@ -28,6 +28,8 @@ pub struct DeleteSetup {
     /// (#8281) stock anchor (`DeleteEntity` keeps them all).
     wcs: Option<Box<DeleteEntity>>,
     prev_active: Option<String>,
+    /// The setup's start holes (#3183), put back by undo.
+    holes: Vec<crate::setup_start_holes::StartHole>,
     /// #8281: the origin of the setup after it, when that one takes a
     /// carried stock from now on.
     follow: super::wcs_follow_stock::WcsFollow,
@@ -93,6 +95,7 @@ impl DeleteSetup {
             stock,
             wcs,
             prev_active: setup::active(world),
+            holes: crate::setup_start_holes::of_entity(world, &entity),
             places: Changes::without(world, name)?,
         })
     }
@@ -134,6 +137,9 @@ pub fn only_setup_holds(world: &World, name: &str) -> Vec<&'static str> {
         ("its work zero", def.wcs != shared.wcs || def.work_offset != shared.work_offset),
     ];
     let mut out: Vec<&'static str> = parts.into_iter().filter(|(_, own)| *own).map(|(what, _)| what).collect();
+    if !crate::setup_start_holes::of(world, name).is_empty() {
+        out.push("its start holes");
+    }
     if out.is_empty() && def != (SetupDef { datum_from: def.datum_from.clone(), ..shared }) {
         out.push("its settings");
     }
@@ -160,6 +166,7 @@ impl Command for DeleteSetup {
         self.places.write(world, false);
         let entity = model::spawn(world, &self.name);
         entity.entity_view(world).set(self.def.clone());
+        crate::setup_start_holes::set(world, &entity, self.holes.clone());
         for furniture in [&self.wcs, &self.stock].into_iter().flatten() {
             furniture.invert(world);
         }

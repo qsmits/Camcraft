@@ -10,10 +10,18 @@ use flecs_ecs::prelude::*;
 
 use crate::geometry::{slice, Triangle};
 use crate::model;
-use crate::verify::wire::{cut_stock, judge, CutSide, PriorCut, WireFinding, WireJob, WireSection, WireVerdict};
+use crate::verify::wire::{cut_stock, judge, CutSide, WireFinding, WireJob, WireSection, WireVerdict};
 
 use super::types::{OpParams, WireSide};
 use super::SrcRef;
+
+#[path = "wire_verify_passage.rs"]
+mod passage;
+#[path = "wire_verify_prior.rs"]
+mod prior;
+pub use passage::start_warnings;
+use prior::prior_cuts;
+pub(super) use prior::standing_setups;
 
 /// The most heights the wire laws slice: both ends and the planes
 /// between them, about every 2 mm.
@@ -111,6 +119,15 @@ pub fn wire_verdict(world: &World, e: &Entity) -> Option<Result<WireVerdict, Str
             model_sections(world, e, &op, &hs, closed)?
         };
         let start = w.picks.first(crate::path_picks::PickRole::Start).map(|p| p.xy);
+        // #3183: a start hole that is tied to a drilled hole is checked against
+        // the hole that is really made, and a start taken before the part was
+        // turned is named.
+        if let Some(why) = start.and_then(|p| crate::start_hole_tie::threading_problem(world, setup, [p.x, p.y], cond.wire_diameter)) {
+            return Err(why);
+        }
+        if let Some(why) = passage::start_problem(world, e, &op, w) {
+            return Err(why);
+        }
         let cutoff_from = cutoff_from(w, &cache.path)?;
         Ok(judge(&WireJob {
             path: &cache.path,
@@ -207,128 +224,8 @@ fn op_z_span(
     Ok((lo, hi))
 }
 
-/// The earlier setups whose cuts still stand in the stock of `setup`,
-/// nearest first (#8360): a carry ("what the setup before leaves behind"),
-/// or the clip of a setup in the same hold ("its own stock" there keeps the
-/// earlier cuts, `setup_stock`). A setup with no unsuppressed operation is
-/// never entered (`stock_sim_carry::walk`), so it is skipped without moving
-/// `cur`; a cutting setup in a different hold with its own stock starts a
-/// new block and ends the walk.
-pub(super) fn standing_setups(world: &World, setup: Option<&str>) -> Vec<String> {
-    use crate::setup_stock::{between, same_hold, StockSource};
-    let Some(mut cur) = crate::setup::effective(world, setup) else { return Vec::new() };
-    let names = crate::setup::names(world);
-    let Some(cur_pos) = names.iter().position(|n| *n == cur) else { return Vec::new() };
-    let cutting: Vec<Option<String>> = crate::setup::operation_order(world)
-        .iter()
-        .filter_map(|(_, e)| model::operation_of(world, e))
-        .filter(|op| !op.suppressed)
-        .map(|op| crate::setup::effective(world, op.setup.as_deref()))
-        .collect();
-    let mut out = Vec::new();
-    for prev in names[..cur_pos].iter().rev() {
-        if !cutting.iter().any(|s| s.as_deref() == Some(prev.as_str())) {
-            continue;
-        }
-        if between(world, prev, &cur) == StockSource::FromPrevious || same_hold(world, prev, &cur) {
-            out.push(prev.clone());
-            cur = prev.clone();
-        } else {
-            break;
-        }
-    }
-    out
-}
-
-struct OwnedPriorCut {
-    name: String,
-    path: crate::cl::Toolpath,
-    kerf_offset: f64,
-    skim_offsets: Vec<f64>,
-    side: CutSide,
-    taper: bool,
-    z_span: (f64, f64),
-}
-
 fn slice_at(f: &[Triangle], z: f64, what: &str) -> Result<crate::geo2d::Region, String> {
     slice::slice(f, z).map_err(|e| format!("the {what}'s section at Z{z:.3} cannot be cut: {e}"))
-}
-
-impl OwnedPriorCut {
-    fn as_ref(&self) -> PriorCut<'_> {
-        PriorCut {
-            name: &self.name, path: &self.path, kerf_offset: self.kerf_offset,
-            skim_offsets: &self.skim_offsets, side: self.side, taper: self.taper, z_span: self.z_span,
-        }
-    }
-}
-
-fn prior_cuts(
-    world: &World,
-    e: &Entity,
-    setup: Option<&str>,
-    stock: Option<&[Triangle]>,
-) -> Result<Vec<OwnedPriorCut>, String> {
-    let cur_setup = crate::setup::effective(world, setup);
-    let standing = standing_setups(world, setup);
-    let mut out = Vec::new();
-    for (other_name, other_e) in crate::setup::operation_order(world) {
-        if other_e == *e {
-            break;
-        }
-        let Some(other) = model::operation_of(world, &other_e) else { continue };
-        if other.suppressed {
-            continue;
-        }
-        let other_setup = crate::setup::effective(world, other.setup.as_deref());
-        if let Some(s) = other_setup.as_deref()
-            && standing.iter().any(|c| c == s)
-        {
-            return Err(format!(
-                "the wire laws cannot judge the stock left by earlier {} operation '{other_name}' in setup '{s}'",
-                other.params.kind()
-            ));
-        }
-        if other_setup != cur_setup {
-            continue;
-        }
-        let OpParams::WireContour(ow) = &other.params else {
-            return Err(format!(
-                "the wire laws cannot judge the remaining stock: earlier {} operation '{other_name}' cuts outside the wire laws",
-                other.params.kind()
-            ));
-        };
-        let cache = model::toolpath_of(world, &other_e).ok_or_else(|| {
-            format!("the wire laws cannot judge the remaining stock: earlier wire cut '{other_name}' has no toolpath - generate it first")
-        })?;
-        let cond = super::wire_op::condition_of(world, other.setup.as_deref(), &other.tool, ow)?;
-        if ow.tabs.is_some() {
-            cutoff_from(ow, &cache.path)?;
-        }
-        let o_hs = super::resolve_params(world, other.setup.as_deref(), Some(&other.src), &other.params)?;
-        let z_span = if super::wire_sketch::selected(&other.src, &other.params) {
-            let sk = super::wire_sketch::resolve_geometry(world, &other, &o_hs, None)?;
-            (sk.stock.min.z, sk.stock.max.z)
-        } else {
-            if matches!(other.src, SrcRef::Stock) {
-                return Err(format!(
-                    "the wire laws cannot judge the remaining stock: earlier wire cut '{other_name}' is taken from the stock"
-                ));
-            }
-            let o_mat = super::material::material_of(world, other.setup.as_deref(), &other.src).map_err(|err| err.to_string())?;
-            op_z_span(&o_hs, &o_mat.facets, stock, Some(&other_name))?
-        };
-        out.push(OwnedPriorCut {
-            name: other_name,
-            path: cache.path,
-            kerf_offset: cond.wire_diameter * 0.5 + cond.gap,
-            skim_offsets: cond.skims.iter().map(|s| s.wire_diameter * 0.5 + s.gap).collect(),
-            side: cut_side(ow.side),
-            taper: ow.taper_deg != 0.0 || ow.four_axis.is_some(),
-            z_span,
-        });
-    }
-    Ok(out)
 }
 
 fn model_sections(

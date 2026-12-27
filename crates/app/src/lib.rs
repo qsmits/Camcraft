@@ -250,6 +250,9 @@ pub mod wcs_origin_watch;
 pub mod setup_post_options;
 // #1031: a setup's workholding (chuck/collet) rpm limit.
 pub mod setup_workholding;
+// #3183: a wire setup's start holes, and the drilled holes that make them.
+pub mod setup_start_holes;
+pub mod start_hole_tie;
 // #3070: the guided sheet job - stock, Z zero, allowance, clamp plane.
 pub mod sheet_job;
 pub mod sheet_report;

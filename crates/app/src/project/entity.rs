@@ -210,9 +210,8 @@ impl CycleDto {
 /// `wcs` names the setup's one WCS entity (v54, #342); it may name an
 /// entity the file does not contain - the WCS is simply not placed yet.
 /// Older files held a list indexed by [`LEGACY_WCS_NAMES`] (see [`WcsDto`]).
-/// `datum_from` is
-/// clone provenance for the setup sheet (stage D); every stamp ignores
-/// it, so it defaults and rides along for the reader, not the machinery.
+/// `datum_from` is clone provenance for the setup sheet (stage D); every
+/// stamp ignores it, so it defaults and rides along for the reader, not the machinery.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct SetupDto {
     pub stock: String,
@@ -297,6 +296,7 @@ pub struct SetupDto {
     /// must refuse the file rather than drop the key and post in name order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<u32>,
+    #[serde(flatten)] pub wire: super::SetupWireDto, // #3183: start holes, absent = none
 }
 
 /// A setup's WCS as files hold it. v54 (#342) writes one entity name

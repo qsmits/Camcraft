@@ -31,6 +31,7 @@ pub(super) fn observe(world: &World, rev: &Arc<AtomicU64>) {
     observe_rev::<crate::schema::DocumentWorkOffset>(world, rev);
     observe_rev::<crate::schema::WorkMaterialDef>(world, rev);
     observe_rev::<crate::modeled_threads::ModeledThreads>(world, rev);
+    observe_rev::<crate::setup_start_holes::SetupStartHoles>(world, rev);
 }
 
 #[cfg(test)]

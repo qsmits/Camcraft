@@ -159,6 +159,7 @@ mod rotary_tools;
 mod trunnion_tools;
 mod thread_infeed_tools;
 mod workholding_tools;
+mod start_holes_tools;
 // #3070: the guided sheet job.
 mod sheet_job_tools;
 // #3543: list_tool_catalog with a kind, diameter and text filter.

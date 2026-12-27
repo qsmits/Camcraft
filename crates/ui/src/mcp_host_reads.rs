@@ -21,7 +21,7 @@ pub(super) const LEAVES_THE_DOCUMENT: [&str; 2] = ["activate_document", "close_d
 /// returns the document as it stands; the page's edits are not in it until
 /// they are applied.
 #[cfg(test)]
-const LEAVES_THE_PAGE: [&str; 198] = [
+const LEAVES_THE_PAGE: [&str; 201] = [
     "import_model", "get_job", "get_selection", "list_operation_types", "list_tool_catalog", "list_holder_library",
     "set_tool_holder", "add_tool", "edit_tool", "delete_tool", "export_tool_library", "import_tool_library",
     "set_stock", "add_operation", "edit_operation", "detect_holes", "detect_pockets", "delete_operation", "set_tool",
@@ -46,6 +46,7 @@ const LEAVES_THE_PAGE: [&str; 198] = [
     "get_plate_grid", "add_mod_vise_pair", "set_mod_jaw", "refit_mod_vise", "set_units", "set_planner", "fit_stock",
     "pick_in_box", "measure", "get_rotary_stack", "set_setup_nose_to_axis", "set_setup_wcs_from_pivot",
     "get_setup_trunnion", "set_setup_trunnion", "get_thread_infeed", "set_thread_infeed", "set_workholding_max_rpm",
+    "set_start_holes", "get_start_holes", "set_setup_wire",
     "set_sheet_job", "finish_setup_guide", "set_setup_stock_source", "get_setup_incoming_stock", "set_part_in_spindle",
     "set_table_station", "face_to_size", "rename_operation", "reorder_operation", "reorder_setup",
     "mark_operation_reviewed", "add_program_entry", "edit_program_entry", "set_operation_suppressed",
