@@ -160,8 +160,8 @@ fn layout_window_machine_mode_prompt() {
         "machine-mode-prompt",
         "Machine mode modal",
         &[
-            "Switch machine mode",
-            "Switch the document to Wire EDM (Sodick ALC400G)?",
+            "Change the machine",
+            "Change the machine of the document to Sodick ALC400G (wire EDM)?",
             "1 operation does not fit this machine: Contour1",
             "The post Fanuc does not serve a wire EDM machine",
         ],

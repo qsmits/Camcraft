@@ -118,6 +118,7 @@ struct Key {
     query: String,
     source: usize,
     order: sort::Order,
+    pick: Option<super::pick::NewSetupPick>,
 }
 
 /// The view as last built: one entry, replaced when an input changes.
@@ -152,11 +153,12 @@ pub(crate) fn view(state: &mut State) -> Arc<View> {
             && k.query == browse.query
             && k.source == browse.source
             && k.order == browse.order
+            && k.pick == p.pick
     });
     if !same {
-        p.rows.view = Arc::new(build(&list, (&used.mounted, &used.paths), browse, marks));
+        p.rows.view = super::pick::filtered(build(&list, (&used.mounted, &used.paths), browse, marks), p.pick.as_ref(), &list);
         p.rows.builds = p.rows.builds.saturating_add(1);
-        p.rows.key = Some(Key { list, used, marks: marks.clone(), query: browse.query.clone(), source: browse.source, order: browse.order });
+        p.rows.key = Some(Key { list, used, marks: marks.clone(), query: browse.query.clone(), source: browse.source, order: browse.order, pick: p.pick.clone() });
     }
     Arc::clone(&p.rows.view)
 }

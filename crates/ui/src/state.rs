@@ -18,7 +18,7 @@ use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
     ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
-    ClearToolpath, DeleteFixture, DeleteOperation, DeleteTool,
+    ClearToolpath, DeleteFixture, DeleteOperation,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
     SetFixtureFixed, SetOperationSetup, SetToolNumber, SetUnits,
@@ -716,8 +716,13 @@ pub enum CommandKind {
     },
     /// "New setup": one more, also beside the unnamed one of an older project.
     AddSetup { carry: bool },
+    /// The answer of the "New setup" question: the next clamping on the same
+    /// or on another machine, or a copy.
+    AddSetupAs(crate::op_elsewhere::NewSetup),
     FinishGuidedSetup,
     DeleteSetup(String),
+    /// The answer of the question before a setup is deleted.
+    AnswerDelete { revision: u64, delete: bool },
     /// Move the active-setup cursor. Inert for every stamp - it decides
     /// where NEW things join, never what already cuts.
     ActivateSetup(Option<String>),
@@ -1506,6 +1511,8 @@ pub struct State {
     /// #5489: a machine-mode switch held for the Switch / Cancel prompt
     /// because the document has operations. Never on the history.
     pub mode_prompt: Option<crate::machine_modes::ModeSwitch>,
+    /// The question before a setup is deleted that other setups stand on.
+    pub(crate) delete_ask: Option<crate::state_delete_ask::DeleteAsk>,
     /// Set only while a held action runs after the user chose to discard
     /// (or saved first), so the guard lets it through once.
     pub(crate) discard_confirmed: bool,
@@ -2268,14 +2275,7 @@ impl State {
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("suggestion not applied: {err}")),
             },
-            CommandKind::DeleteTool(name) => match DeleteTool::new(&self.world, &name) {
-                Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = format!("deleted tool {name}");
-                }
-                Err(err) => self.refuse(ErrorScope::Tool, format!("tool not deleted: {err}")),
-            },
+            CommandKind::DeleteTool(name) => self.run_delete_tool(&name),
             CommandKind::DuplicateTool(name) => self.run_duplicate_tool(&name),
             CommandKind::RenameTool { from, to } => self.run_rename_tool(&from, &to),
             CommandKind::ApplyLibraryTool { name, steps } => self.run_library_tool_apply(&name, steps),
@@ -2479,8 +2479,10 @@ impl State {
                 self.create_setup(name.as_deref(), datum_from.as_deref());
             }
             CommandKind::AddSetup { carry } => self.add_setup(carry),
+            CommandKind::AddSetupAs(new) => self.add_setup_as(&new),
             CommandKind::FinishGuidedSetup => self.finish_guided_setup(),
-            CommandKind::DeleteSetup(name) => self.delete_setup_named(&name),
+            CommandKind::DeleteSetup(name) => self.request_setup_delete(&name),
+            CommandKind::AnswerDelete { revision, delete } => self.answer_delete(revision, delete),
             CommandKind::ActivateSetup(name) => {
                 match ActivateSetup::new(&self.world, name.as_deref()) {
                     Ok(command) => {

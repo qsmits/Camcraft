@@ -51,7 +51,8 @@ pub(crate) fn file_actions(ui: &mut Ui, state: &mut State, host: &str) {
     {
         open = Some(MachineDraft::open(src).map_err(|r| r.to_string()));
     }
-    let load = match state.browser_refusal_of(&CommandKind::LoadMachineDialog) {
+    // "Load other..." mounts on the active setup: a pick for a new one has none.
+    let load = state.machines_pane.pick.is_none() && match state.browser_refusal_of(&CommandKind::LoadMachineDialog) {
         None => button(ui, "Load other...").on_hover_text("Load a machine file (.mch) for the active setup").clicked(),
         Some(why) => button_enabled(ui, false, RichText::new("Load other...")).on_disabled_hover_text(why).clicked(),
     };

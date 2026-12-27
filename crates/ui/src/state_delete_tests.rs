@@ -162,3 +162,45 @@ fn an_unknown_name_is_still_refused_as_not_found() {
     run(&mut state, CommandKind::DeleteByName("nobody".into()));
     assert_eq!(*state.status, "delete failed: no entity named 'nobody'");
 }
+
+/// A tool that an operation uses stays, and the refusal names the operation.
+/// An unused one still goes, and Undo brings it back.
+#[test]
+fn a_tool_that_an_operation_uses_is_not_removed() {
+    let mut state = document();
+    face(&mut state, SrcRef::Stock);
+    run(&mut state, CommandKind::DeleteTool(TOOL.into()));
+    assert!(has(&state, TOOL), "the tool stays");
+    assert_eq!(state.tool_delete_refusal(TOOL).as_deref(), Some("Cannot remove EM-0400-2FL. Used by Face1"));
+    run(&mut state, CommandKind::DeleteOperation("Face1".into()));
+    run(&mut state, CommandKind::DeleteTool(TOOL.into()));
+    assert!(!has(&state, TOOL), "{}", *state.status);
+    run(&mut state, CommandKind::Undo);
+    assert!(has(&state, TOOL));
+}
+
+/// A setup that a later setup takes its stock from asks first, and names the
+/// setup. Cancel changes nothing; the answer is one undo step.
+#[test]
+fn deleting_a_setup_that_another_takes_stock_from_asks_first() {
+    use camcraft_app::{setup, setup_stock::StockSource};
+    let mut state = document();
+    for _ in 0..2 {
+        run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
+    }
+    let names = setup::names(&state.world);
+    assert_eq!(names.len(), 2, "{names:?}");
+    run(&mut state, CommandKind::SetSetupStockSource { setup: names[1].clone(), source: StockSource::FromPrevious });
+    run(&mut state, CommandKind::DeleteSetup(names[0].clone()));
+    let ask = state.delete_ask.as_ref().expect("the question");
+    assert_eq!(ask.takers, [(names[1].clone(), 0)]);
+    assert_eq!(setup::names(&state.world), names, "nothing changes before the answer");
+    let revision = ask.revision;
+    run(&mut state, CommandKind::AnswerDelete { revision, delete: false });
+    assert!(state.delete_ask.is_none() && setup::names(&state.world) == names);
+    run(&mut state, CommandKind::DeleteSetup(names[0].clone()));
+    run(&mut state, CommandKind::AnswerDelete { revision, delete: true });
+    assert_eq!(setup::names(&state.world), [names[1].clone()], "{}", *state.status);
+    run(&mut state, CommandKind::Undo);
+    assert_eq!(setup::names(&state.world), names);
+}

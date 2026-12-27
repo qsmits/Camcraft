@@ -53,6 +53,7 @@ pub mod play_layer;
 pub mod align_pick_viz;
 pub mod avoid_viz;
 pub(crate) mod machine_modes;
+pub(crate) mod op_elsewhere;
 pub(crate) mod ribbon_tabs;
 mod axis_note;
 mod build_info;
@@ -104,6 +105,8 @@ mod lathe_zero;
 mod path_notes;
 mod path_notes_known;
 mod state_delete; // #5860
+mod state_delete_ask;
+mod state_tool_delete;
 mod state_closed_document;
 pub(crate) mod sketch_overlay;
 mod height_display;

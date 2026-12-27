@@ -32,6 +32,7 @@ mod probe_carried_stock;
 // #6884: the finite and range laws live in the command constructors.
 #[path = "setups/finite_placement.rs"]
 mod finite_placement;
+#[path = "setups/next.rs"] mod next; // next clamping
 // #9164: the stock that stands round a setup's own block, and the first traverse.
 #[path = "setups/empty_setup_block.rs"]
 mod empty_setup_block;

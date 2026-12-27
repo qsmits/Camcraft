@@ -50,6 +50,8 @@ fn the_primary_action_says_its_reason_or_its_undo_on_hover() {
         // The hover layer does not take the click.
         let at = h.get_by_role_and_label(Role::Button, "Use for Setup1").rect().center();
         click_steps(&mut h, at);
+        h.get_by_label("Change").click(); // D31: the seed's operation does not fit a lathe
+        h.run_steps(3);
         assert_eq!(mounted(&h), camcraft_app::posting::builtin_path("Lathe"), "the window");
         hover_shows(&mut h, "Use for Setup1", "Cannot assign: it is already this setup's machine");
         click_steps(&mut h, at);

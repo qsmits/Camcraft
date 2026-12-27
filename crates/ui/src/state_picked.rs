@@ -165,7 +165,7 @@ impl State {
         {
             let dir = crate::egui_app::machines_pane::user_dir(self);
             if let Some(path) = super::pick_machine_file(dir.as_deref()) {
-                self.load_machine_path(path);
+                crate::machine_modes::mount_chosen(self, camcraft_app::machine::library::MachineSource::File(path));
             }
         }
         #[cfg(target_arch = "wasm32")]

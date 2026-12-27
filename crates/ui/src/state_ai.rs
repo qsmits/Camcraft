@@ -74,6 +74,7 @@ impl State {
         self.sketch_ui.text = None;
         self.sketch_ui.typed.clear();
         self.mode_prompt = None;
+        self.delete_ask = None;
     }
 
     fn project_snapshot_json(&mut self) -> serde_json::Value {

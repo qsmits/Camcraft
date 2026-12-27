@@ -173,6 +173,7 @@ impl State {
             request_quit: false,
             unsaved_prompt: None,
             mode_prompt: None,
+            delete_ask: None,
             discard_confirmed: false,
             save_guard: crate::save_guard::SaveGuard::default(),
             import: ImportState::default(),
