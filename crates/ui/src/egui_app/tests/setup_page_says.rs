@@ -20,6 +20,7 @@ fn st(h: &mut H) -> &mut State {
 
 /// The page of the setup with each group folded.
 fn folded(h: &mut H) {
+    st(h).setup_groups.all_more = false;
     let name = camcraft_app::setup::active(&h.state().state.world).unwrap_or_default();
     crate::actions::target(st(h), UiTarget::SetupNode(name, SetupPage::Settings));
     h.run_steps(3);
@@ -33,6 +34,11 @@ fn folded(h: &mut H) {
 /// `words` stand on the folded page, and one time on the open one; the header of
 /// `group` has no tick.
 fn said(h: &mut H, group: HomeGroup, title: &str, words: &str) {
+    said_in(h, group, title, None, words);
+}
+
+/// [`said`], and one time with the fold `inner` behind "Advanced" open and closed.
+fn said_in(h: &mut H, group: HomeGroup, title: &str, inner: Option<&str>, words: &str) {
     folded(h);
     // In the page: the status line and a toast can say it too.
     let count = |h: &H| {
@@ -47,6 +53,15 @@ fn said(h: &mut H, group: HomeGroup, title: &str, words: &str) {
     st(h).setup_groups.toggle_more(group);
     h.run_steps(3);
     assert_eq!(count(h), 1, "{title}, with Advanced: {words}");
+    for turn in ["first", "second"].into_iter().take(if inner.is_some() { 2 } else { 0 }) {
+        let fold = inner.expect("a fold");
+        h.get_by_label(fold).scroll_to_me();
+        h.run_steps(3);
+        h.get_by_label(fold).click();
+        h.run_steps(4);
+        assert_eq!(count(h), 1, "{title}, {fold} after the {turn} click: {words}");
+        assert!(!value(h, title).starts_with("set "), "{title}, {fold}");
+    }
     st(h).setup_groups.toggle_more(group);
 }
 
@@ -73,11 +88,11 @@ fn what_is_wrong_with_a_zero_is_on_the_folded_page() {
     quiet(&mut h, at.1, "Bake mode");
     zero(&mut h, [15.0, 0.0], X);
     assert!(st(&mut h).wcs_flip_refusal().is_some(), "the input state");
-    said(&mut h, at.0, at.1, "The post refuses this flip");
+    said_in(&mut h, at.0, at.1, Some("Quarter turns"), "The post refuses this flip");
     said(&mut h, at.0, at.1, "tilted off machine Z and generation will refuse it");
     zero(&mut h, [0.0, 0.0], X);
     assert_eq!(st(&mut h).wcs_flip_refusal(), None, "the input state");
-    said(&mut h, at.0, at.1, "The posted program is mirrored");
+    said_in(&mut h, at.0, at.1, Some("Quarter turns"), "The posted program is mirrored");
     zero(&mut h, [0.0, 90.0], NONE);
     said(&mut h, at.0, at.1, "Bake mode:");
     zero(&mut h, [0.0, 0.0], NONE);
@@ -113,7 +128,7 @@ fn a_profile_off_the_stock_is_named_on_the_folded_page() {
     let mut h = dxf_profile::stock_only();
     dxf_profile::place(&mut h, dxf_profile::bytes("plate.dxf", Some(4)), None);
     h.run_steps(3);
-    said(&mut h, HomeGroup::Stock, "Stock", "profile 'plate' extends 30 mm off the stock top");
+    said_in(&mut h, HomeGroup::Stock, "Stock", Some("Profiles"), "profile 'plate' extends 30 mm off the stock top");
 }
 
 /// A raw-stock mark on a model that moved since: the post judges the model as the part.
@@ -131,6 +146,75 @@ fn a_void_raw_stock_mark_is_named_on_the_folded_page() {
     assert_eq!(camcraft_app::stock_source::void_note_of(&s.world, ctx.as_deref()), None, "the input state");
     s.run(CommandKind::MoveModel { name: "casting".into(), pos: [7.0, 0.0, 0.0], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
     said(&mut h, HomeGroup::Stock, "Stock", words);
+}
+
+/// A stock that is turned so that the simulation cannot cut it.
+#[test]
+fn a_tilted_stock_is_named_on_the_folded_page() {
+    let mut h = home(ShellUi::seeded());
+    let s = st(&mut h);
+    let rot = camcraft_app::commands::from_euler_degrees([0.0, 20.0, 0.0]).expect("a turn");
+    let shape = camcraft_app::stock::StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 };
+    s.run(CommandKind::SetStockPose { shape, pos: [0.0; 3], rot });
+    said_in(&mut h, HomeGroup::Stock, "Stock", Some("Position and rotation"), crate::state::SIM_NOTE_TILTED);
+}
+
+/// A post with fewer work offsets than the one that the setup has: the words of the post
+/// gate, with the fold open and closed.
+#[test]
+fn an_offset_that_the_post_does_not_have_is_named_on_the_folded_page() {
+    let mut h = home(ShellUi::seeded());
+    let s = st(&mut h);
+    let max = |s: &State| camcraft_app::setup::work_offset_names(&s.world, camcraft_app::setup::active(&s.world).as_deref()).max;
+    let mut with = |fits: fn(u32) -> bool| {
+        let post = camcraft_app::posting::BUILTINS.iter().map(|(n, _)| *n).find(|n| {
+            s.run(CommandKind::SelectPostNamed((*n).to_owned()));
+            fits(max(s))
+        });
+        post.expect("a post").to_owned()
+    };
+    let _ = with(|n| n >= 9);
+    let few = with(|n| n == 6);
+    let _ = with(|n| n >= 9);
+    s.run(CommandKind::SetDocumentWorkOffset { slot: Some(8) });
+    quiet(&mut h, "Work zero", "uses work offset 9");
+    st(&mut h).run(CommandKind::SelectPostNamed(few));
+    assert!(!camcraft_app::setup_offsets::range_problems(&h.state().state.world).is_empty(), "the input state: the post refuses it");
+    said(&mut h, HomeGroup::WorkZero, "Work zero", "uses work offset 9, but its post");
+}
+
+/// The setup takes what the one before it leaves, and nobody knows yet what that is.
+#[test]
+fn a_stock_that_is_not_known_yet_has_no_tick() {
+    use camcraft_app::setup_stock::StockSource;
+    let mut sh = ShellUi::blank();
+    sh.state = crate::egui_app::suites::setup_stock_tests::two_setups();
+    sh.state.machines_pane.user_dir = Some(None);
+    sh.state.run(CommandKind::SetSetupStockSource { setup: "Setup2".into(), source: StockSource::FromPrevious });
+    let mut h = home(sh);
+    assert_eq!(camcraft_app::setup::active(&h.state().state.world).as_deref(), Some("Setup2"), "the input state");
+    said(&mut h, HomeGroup::Stock, "Stock", "Incoming stock not known yet: Face2");
+    st(&mut h).run(CommandKind::GenerateOperation("Face2".into()));
+    st(&mut h).settle();
+    quiet(&mut h, "Stock", "Incoming stock not known yet");
+    assert!(value(&h, "Stock").contains("As Setup1 leaves it"), "{}", value(&h, "Stock"));
+}
+
+/// Two setups with one work offset: the "!" of the later one says what it is about. No
+/// group has a "!" with no text on the page.
+#[test]
+fn an_exclamation_mark_says_why() {
+    let mut h = home(ShellUi::seeded());
+    let s = st(&mut h);
+    s.run(CommandKind::CreateSetup { name: Some("Setup1".into()), datum_from: None });
+    s.run(CommandKind::AddSetup { carry: true });
+    said(&mut h, HomeGroup::WorkZero, "Work zero", "Setup1 and Setup2 both post work offset");
+    st(&mut h).run(CommandKind::ActivateSetup(Some("Setup1".into())));
+    quiet(&mut h, "Work zero", "both post work offset");
+    // Nobody placed the zero of a setup with an operation.
+    let zero = camcraft_app::setup::wcs_entity_name(&h.state().state.world, Some("Setup1"));
+    st(&mut h).run(CommandKind::DeleteByName(zero));
+    said(&mut h, HomeGroup::WorkZero, "Work zero", "the work zero is still the model origin - see Issues");
 }
 
 /// Two tools of the setup with one number.

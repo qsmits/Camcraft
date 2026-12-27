@@ -11,7 +11,7 @@ use camcraft_app::{fixture, model, posting, setup, setup_mount, setup_stock, sto
 use crate::state::State;
 
 use super::super::browser_tree::count;
-use super::super::issues_card::{gap_rows, rows::{Fix, Level}, seat_rows, setup_refusals, stock_corner_row, stock_reasons};
+use super::super::issues_card::{gap_rows, rows::{Fix, IssueRow, Level}, seat_rows, setup_refusals, stock_corner_row, stock_reasons};
 use super::super::op_page::groups::Check;
 use super::super::tool_list_page;
 
@@ -31,10 +31,26 @@ pub(in crate::egui_app) fn machine(state: &State, ctx: Option<&str>) -> (Check, 
     if mount.1.is_none() && mount.0.is_empty() {
         return (Check::Open, "Choose a machine".to_owned());
     }
-    let misfit = posting::post_mismatch_warning(&mount.1, Some(&setup_mount::post_of(w, ctx)), "").is_some();
+    let misfit = post_misfit(state, ctx).is_some();
     let name = setup_mount::machine_label(&mount);
     let summary = if default_machine(state, ctx) { format!("default \u{b7} {name}") } else { name };
     (if misfit { Check::Issue } else { Check::Set }, summary)
+}
+
+/// A post that is not the one that the machine names.
+pub(super) fn post_misfit(state: &State, ctx: Option<&str>) -> Option<String> {
+    let w = &state.world;
+    posting::post_mismatch_warning(&setup_mount::machine_of(w, ctx).1, Some(&setup_mount::post_of(w, ctx)), "")
+}
+
+/// The stock that the setup takes from the one before cannot be carried.
+pub(super) fn carry_refused(state: &State, name: &str) -> bool {
+    stock_reasons::refusals(state).iter().any(|r| r.stops(name))
+}
+
+/// A stock that somebody stated does not hold the model.
+pub(super) fn beside_the_model(state: &State, ctx: Option<&str>) -> bool {
+    stock_reasons::outside(state).iter().any(|n| n == ctx.unwrap_or_default())
 }
 
 /// The size of the stock and what it stands on.
@@ -44,7 +60,7 @@ pub(in crate::egui_app) fn stock(state: &State, ctx: Option<&str>) -> (Check, St
         ctx.is_some_and(|n| setup_stock::effective(w, n) == Some(setup_stock::StockSource::FromPrevious))
     });
     if let Some(prev) = taken {
-        let refused = stock_reasons::refusals(state).iter().any(|r| r.stops(ctx.unwrap_or_default()));
+        let refused = carry_refused(state, ctx.unwrap_or_default());
         return (if refused { Check::Issue } else { Check::Set }, format!("As {prev} leaves it"));
     }
     let Some(shape) = setup::stock_entity(w, ctx).and_then(|e| model::stock_def_of(w, &e)) else {
@@ -63,31 +79,35 @@ pub(in crate::egui_app) fn stock(state: &State, ctx: Option<&str>) -> (Check, St
     if stock_proposal::of_setup(w, ctx) {
         return (Check::Issue, format!("proposed \u{b7} {size}"));
     }
-    if stock_reasons::outside(state).iter().any(|n| n == ctx.unwrap_or_default()) {
+    if beside_the_model(state, ctx) {
         return (Check::Issue, format!("{size} \u{b7} the model is not inside"));
     }
     let around = stock_fit::sides(w, ctx).is_some();
     (Check::Set, if around { format!("{size} \u{b7} around the model") } else { size })
 }
 
+/// The Issues rows about the work zero of the setup: nobody placed it, an offset that two
+/// setups share, a zero that a later cut left beside the stock.
+pub(super) fn zero_rows(state: &State, ctx: Option<&str>) -> Vec<IssueRow> {
+    let mut rows = Vec::new();
+    setup_refusals::collect(state, &mut rows);
+    stock_corner_row::collect(state, &mut rows);
+    rows.retain(|r| matches!(&r.fix, Fix::ChooseOffset(n) | Fix::SetWorkZero(n) if n == ctx.unwrap_or_default()));
+    rows
+}
+
 /// The work offset by its name, and the point that the zero sits on.
 pub(in crate::egui_app) fn work_zero(state: &State, ctx: Option<&str>) -> (Check, String) {
     let (w, u) = (&state.world, state.units());
     let offset = crate::gizmo_label::offset_words(w, ctx);
-    let mut rows = Vec::new();
-    setup_refusals::collect(state, &mut rows);
-    stock_corner_row::collect(state, &mut rows);
+    let asked = !zero_rows(state, ctx).is_empty();
     if setup::wcs_entity(w, ctx).is_none() {
         let offset = match crate::lathe_zero::proposal(state, ctx) {
             Some(_) => format!("{} \u{b7} {}", setup::wcs_name(w, ctx), crate::lathe_zero::PROPOSED),
             None => offset,
         };
-        let asked = rows.iter().any(|r| matches!(&r.fix, Fix::SetWorkZero(n) if n == ctx.unwrap_or_default()));
         return (if asked { Check::Issue } else { Check::Open }, offset);
     }
-    // An offset that two setups share, or a zero that a later cut left beside the
-    // stock: no tick over an Issues row.
-    let asked = rows.iter().any(|r| matches!(&r.fix, Fix::ChooseOffset(n) | Fix::SetWorkZero(n) if n == ctx.unwrap_or_default()));
     let point = crate::lathe_zero::placed_words(state, ctx).map_or_else(|| crate::stock_corner_cache::origin_words(state, ctx, u, &|v| units::len(v, u, 2)), str::to_owned);
     (if asked { Check::Issue } else { Check::Set }, format!("{offset} \u{b7} {point}"))
 }
@@ -111,20 +131,29 @@ pub(in crate::egui_app) fn tools(state: &State, ctx: Option<&str>) -> (Check, St
     (if clash { Check::Issue } else { Check::Set }, count(used.len(), "tool"))
 }
 
+/// The Issues rows about the bodies that hold the part in the setup.
+pub(super) fn holding_rows(state: &State, ctx: Option<&str>) -> Vec<IssueRow> {
+    let holds = fixture::tagged(&state.world, ctx);
+    if holds.is_empty() {
+        return Vec::new();
+    }
+    let mut rows = seat_rows::rows(state);
+    rows.extend(gap_rows::rows(state));
+    rows.retain(|r| match &r.fix {
+        // Fixtures that no check could judge: the row names their setup.
+        Fix::ShowStockSource(of) => of == ctx.unwrap_or_default(),
+        _ => r.level != Level::Note && r.subject().is_some_and(|name| holds.iter().any(|(n, _)| n == name)),
+    });
+    rows
+}
+
 /// The bodies that hold the part, for the collision checks: no tick while an
 /// Issues row says that one of them does not stand right.
 pub(in crate::egui_app) fn workholding(state: &State, ctx: Option<&str>) -> (Check, String) {
-    let holds = fixture::tagged(&state.world, ctx);
-    if holds.is_empty() {
+    let holds = fixture::tagged(&state.world, ctx).len();
+    if holds == 0 {
         return (Check::None, "None".to_owned());
     }
-    let asked = seat_rows::rows(state)
-        .iter()
-        .chain(&gap_rows::rows(state))
-        .any(|r| match &r.fix {
-            // Fixtures that no check could judge: the row names their setup.
-            Fix::ShowStockSource(of) => of == ctx.unwrap_or_default(),
-            _ => r.level != Level::Note && r.subject().is_some_and(|name| holds.iter().any(|(n, _)| n == name)),
-        });
-    (if asked { Check::Issue } else { Check::Set }, count(holds.len(), "fixture"))
+    let asked = !holding_rows(state, ctx).is_empty();
+    (if asked { Check::Issue } else { Check::Set }, count(holds, "fixture"))
 }

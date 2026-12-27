@@ -126,10 +126,7 @@ fn group_row_click_targets_only_group_and_disclosure_has_its_own_hit() {
     state.drain_actions();
     super::super::browser_pane::click(&mut state, Leaf::ModelGroup(key.clone()));
     assert_eq!(state.pane_target(), UiTarget::ModelGroup(key.clone()));
-    assert!(
-        matches!(state.pending.back(), Some(CommandKind::Select(Some(selected))) if selected == &key),
-        "a group click selects only the group entity"
-    );
+    assert_eq!(state.selected_names(), [key.as_str()], "a group click selects only the group entity");
     state.drain_actions();
     assert_eq!(state.selected_names(), vec![key]);
 

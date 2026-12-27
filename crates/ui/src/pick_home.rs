@@ -52,6 +52,31 @@ impl Home {
     }
 }
 
+/// Why a pick in the view cannot write to the open operation: the view, its stock and
+/// its places are those of the active setup, and the operation belongs to another one.
+/// Its point would be a place of the wrong setup. Measure writes nothing.
+pub(crate) fn other_setup(state: &State) -> Option<String> {
+    let w = &state.world;
+    let name = state.open_operation()?;
+    let own = camcraft_app::program_entry::effective_setup(w, &camcraft_app::model::find_by_name(w, name)?);
+    let active = camcraft_app::setup::active(w);
+    if own == active || crate::pick_collectors::current(state) == Some(Collector::Measure) {
+        return None;
+    }
+    let word = |s: Option<String>| s.unwrap_or_else(|| "no setup".to_owned());
+    let (own, label) = (word(own), state.op_label(name));
+    Some(format!("{label} is an operation of {own}, and {} is the active setup. Make {own} active, then pick.", word(active)))
+}
+
+/// [`other_setup`], said on the status line. Each writer of a pick asks it first.
+pub(crate) fn refused_here(state: &mut State) -> bool {
+    let why = other_setup(state);
+    if let Some(why) = &why {
+        *state.status = format!("Nothing picked: {why}");
+    }
+    why.is_some()
+}
+
 /// The frame in which an armed control was drawn last, and whose it was.
 fn mark_id() -> egui::Id {
     egui::Id::unique("armed-pick-drawn")

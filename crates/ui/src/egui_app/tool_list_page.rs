@@ -25,10 +25,14 @@ use solidcraft_ui_kit::{Button, Column, Item, Menu, Text, table_custom};
 
 use super::kit_table::{Face, button_width, cell_width, revealed};
 use super::layout::group;
+use super::setup_home::says;
+
+/// The title of a fold with a line of its own (`setup_home::says`).
+pub(super) const TIMES: &str = "Time and travel";
 
 /// The time and travel readout, and the exports.
 pub(super) fn times_and_exports(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
-    group(ui, "Time and travel", None, |ui| readout(ui, state, ctx));
+    let _ = says::fold(ui, state, TIMES, true, |ui, state| readout(ui, state, ctx));
     // The export rows keep their own widgets: `browser_files::button`
     // (#1438) routes each through the browser build's refusal, which an
     // equal-width `even_row` cannot carry.

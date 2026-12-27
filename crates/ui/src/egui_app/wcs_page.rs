@@ -24,8 +24,11 @@ use crate::interact;
 use crate::state::{CommandKind, ErrorScope, State, quat_yaw_deg};
 
 use super::fields::{combo, num, num_plain};
+use super::setup_home::says;
 use super::layout::{Look, Seg, group, kit_segments, prop_row};
 
+/// The title of a fold with a line of its own (`setup_home::says`).
+pub(super) const QUARTER_TURNS: &str = "Quarter turns";
 /// The "Anchor on" choices; index 2 is the #739 circle centre.
 pub(super) const SOURCES: [&str; 3] = ["Stock box", "Model bounds", "Circle centre"];
 const CIRCLE: usize = 2;
@@ -59,7 +62,7 @@ pub(super) fn zero_more(ui: &mut Ui, state: &mut State) {
     let u = state.units();
     let is_mill = kind_of(&state.world) == Kind::Mill;
     group(ui, "Origin and orientation", None, |ui| origin_fields(ui, state, u, is_mill));
-    group(ui, "Quarter turns", None, |ui| quarter_turns(ui, state, is_mill));
+    let _ = says::fold(ui, state, QUARTER_TURNS, true, |ui, state| quarter_turns(ui, state, is_mill));
     readout(ui, state, u);
 }
 
@@ -175,7 +178,7 @@ fn flip_row(ui: &mut Ui, state: &mut State, size: Vec2) {
     }
     // What the post makes of the flip stands beside its buttons too.
     let ink = ui.visuals().warn_fg_color;
-    if let Some(line) = super::setup_home::says::flip(state, active.as_deref()) {
+    if let Some(line) = says::flip(state, active.as_deref()) {
         ui.label(RichText::new(line).small().color(ink));
     }
 }

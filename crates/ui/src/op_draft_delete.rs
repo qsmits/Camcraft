@@ -64,13 +64,12 @@ impl State {
         let Some(mut draft) = id.and_then(|id| self.op_page.deleted.remove(&id)) else { return false };
         let name = draft.name.clone();
         let Some(entity) = model::find_by_name(&self.world, &name) else { return false };
-        self.ui_target = UiTarget::Operation(name.clone());
+        self.land_on(UiTarget::Operation(name.clone()));
         self.park_left_page();
         draft.entity = Some(entity);
         draft.picks = Default::default();
         draft.start_exit_pick = None;
         self.op_ui = draft;
-        self.select(Some(&name));
         self.op_synced = (String::new(), self.doc_version);
         self.sync_ops_ui();
         true

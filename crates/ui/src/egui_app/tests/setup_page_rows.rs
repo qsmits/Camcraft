@@ -1,5 +1,5 @@
 //! The rows of the Browser and the page of a setup, by clicks: the row that is
-//! marked is what Delete and Paste act on, a click on a row opens its group also when
+//! marked is what Delete acts on, a click on a row opens its group also when
 //! the user folded it, a look at a program entry changes no setup, and what the page
 //! promises (the note in Issues, the picture of the incoming stock, the text form)
 //! holds at each of its groups.
@@ -15,22 +15,22 @@ use crate::egui_app::browser_tree::Leaf;
 use crate::setup_groups::HomeGroup;
 use crate::state::{EntryVerb, SetupPage};
 
-type H = Harness<'static, ShellUi>;
+pub(super) type H = Harness<'static, ShellUi>;
 
-fn st(h: &mut H) -> &mut State {
+pub(super) fn st(h: &mut H) -> &mut State {
     &mut h.state_mut().state
 }
 
-fn active(h: &H) -> Option<String> {
+pub(super) fn active(h: &H) -> Option<String> {
     camcraft_app::setup::active(&h.state().state.world)
 }
 
-fn there(h: &H, name: &str) -> bool {
+pub(super) fn there(h: &H, name: &str) -> bool {
     model::find_by_name(&h.state().state.world, name).is_some()
 }
 
 /// A press and a release on the `nth` widget with this name.
-fn click(h: &mut H, label: &str, nth: usize) {
+pub(super) fn click(h: &mut H, label: &str, nth: usize) {
     let at = h.get_all_by_label(label).nth(nth).unwrap_or_else(|| panic!("no {label} {nth}")).rect().center();
     h.drag_at(at);
     h.drop_at(at);
@@ -39,7 +39,7 @@ fn click(h: &mut H, label: &str, nth: usize) {
 
 /// The seed job in Setup1 with a pause after Contour1, and Setup2 with its stock and
 /// its work zero. Setup1 is the active one.
-fn window() -> H {
+pub(super) fn window() -> H {
     let mut sh = ShellUi::seeded();
     let s = &mut sh.state;
     s.run(CommandKind::CreateSetup { name: Some("Setup1".into()), datum_from: None });
@@ -68,7 +68,7 @@ fn row(h: &H, name: &str) -> String {
 }
 
 /// The marked rows of the Browser, by their words.
-fn marked(h: &H) -> Vec<String> {
+pub(super) fn marked(h: &H) -> Vec<String> {
     panes::browser_rows(&h.state().state).0.into_iter().filter(|r| r.selected).map(|r| r.label).collect()
 }
 
@@ -86,7 +86,8 @@ fn delete_acts_on_the_row_that_was_clicked_last() {
             click(&mut h, &at, 0);
             assert_eq!(h.state().state.selected_names(), [picked.as_str()], "the input state");
             click(&mut h, label, nth);
-            assert_eq!(active(&h).as_deref(), Some("Setup2"), "{label}");
+            // The row of the setup is a look; its other rows are groups that edit it.
+            assert_eq!(active(&h).as_deref(), Some(if nth == 0 { "Setup1" } else { "Setup2" }), "{label}");
             let w = &h.state().state.world;
             let own = match takes {
                 Some("stock") => vec![camcraft_app::setup::stock_entity_name(w, Some("Setup2"))],
@@ -121,83 +122,68 @@ fn delete_on_a_zero_that_is_not_placed_takes_nothing() {
     assert!(there(&h, &name) && after_click <= before + 1 && h.state().state.history.done_len() == after_click, "{}", *h.state().state.status);
 }
 
-/// The Stock button of the ribbon opens the page and lets nothing go, as before. The
-/// row of the operation stays marked, as Delete still acts on it.
+/// The Stock button of the ribbon is a door as the row is: one marked row, and Delete
+/// takes the stock, not the operation that was open before.
 #[test]
-fn the_operation_that_delete_acts_on_is_marked() {
+fn the_ribbon_marks_what_delete_acts_on() {
     let mut h = window();
     crate::egui_app::panes::run_cmd(crate::egui_app::panes::Cmd::Stock, st(&mut h));
     h.run_steps(3);
-    assert_eq!(h.state().state.pane_target(), UiTarget::Stock);
-    assert_eq!(h.state().state.selected_names(), ["Contour1"]);
-    let label = row(&h, "Contour1");
-    assert!(marked(&h).iter().any(|r| format!("Browser: {r}") == label), "{:?}", marked(&h));
-    click(&mut h, "Browser: Stock", 0);
-    assert!(!marked(&h).iter().any(|r| format!("Browser: {r}") == label), "{:?}", marked(&h));
+    let stock = camcraft_app::setup::stock_entity_name(&h.state().state.world, Some("Setup1"));
+    assert_eq!((h.state().state.pane_target(), marked(&h)), (UiTarget::Stock, vec!["Stock".to_owned()]));
+    assert_eq!(h.state().state.selected_names(), [stock.as_str()]);
+    h.key_press(egui::Key::Delete);
+    h.run_steps(4);
+    assert!(there(&h, "Contour1") && !there(&h, &stock), "{}", *h.state().state.status);
 }
 
-/// A click on an entry or an operation of another setup is a look: the active setup,
-/// the undo steps and an armed pick of the open operation stay as they are.
+/// A click on an entry or an operation of another setup is a look: the active setup and
+/// the undo steps stay as they are. The entry has the page of its setup.
 #[test]
 fn a_click_on_a_program_row_of_another_setup_activates_nothing() {
     let mut h = window();
     st(&mut h).run(CommandKind::ActivateSetup(Some("Setup2".into())));
     let name = pause(&h);
     h.run_steps(3);
-    crate::start_exit_pick::arm(st(&mut h), crate::start_exit_pick::StartExitRole::Start);
     let steps = h.state().state.history.done_len();
-    for name in [name.as_str(), "Contour1"] {
+    for (name, page) in [(name.as_str(), UiTarget::SetupNode("Setup1".into(), SetupPage::Settings)), ("Contour1", UiTarget::Operation("Contour1".into()))] {
         let at = row(&h, name);
         click(&mut h, &at, 0);
         assert_eq!(active(&h).as_deref(), Some("Setup2"), "{name}");
         assert_eq!(h.state().state.history.done_len(), steps, "{name}");
-        assert_eq!(h.state().state.op_ui.name, "Contour1", "{name}: the page is of the same operation");
+        assert_eq!(h.state().state.pane_target(), page, "{name}");
+        assert_eq!(marked(&h).len(), 1, "{name}: {:?}", marked(&h));
     }
 }
 
-/// Paste by the key puts the copy in the setup of the marked row, the menu of a row in
-/// the setup of that row, and Duplicate beside the operation.
+/// The key, the menu of an operation and Duplicate put the copy in the setup that it came
+/// from, whatever row is marked. Only the menu of a setup pastes into that setup.
 #[test]
-fn a_copy_goes_into_the_setup_of_the_marked_row() {
+fn a_copy_goes_into_the_setup_that_it_came_from() {
     let of = |h: &H, name: &str| {
         let w = &h.state().state.world;
         model::find_by_name(w, name).and_then(|e| camcraft_app::program_entry::effective_setup(w, &e))
     };
-    for (label, nth, want) in [("Browser: Setup2", 0, "Setup2"), ("Browser: Work zero", 1, "Setup2"), ("Browser: Tools", 1, "Setup2"), ("Browser: Stock", 0, "Setup1")] {
+    for (label, nth) in [("Browser: Setup2", 0), ("Browser: Work zero", 1), ("Browser: Fixtures", 1), ("Browser: Stock", 0)] {
         let mut h = window();
         st(&mut h).copy_operation("Contour1");
         click(&mut h, label, nth);
         crate::actions::paste_operation(st(&mut h));
         h.run_steps(3);
-        assert_eq!(of(&h, "Contour1 Copy").as_deref(), Some(want), "{label} {nth}: {}", *h.state().state.status);
-        // The copy is selected now: the next one goes beside it. A duplicate of the
-        // first operation goes beside that one.
-        crate::actions::paste_operation(st(&mut h));
-        h.run_steps(3);
-        assert_eq!(of(&h, "Contour1 Copy 2").as_deref(), Some(want), "{label}: beside the marked copy");
-        browser_kit_menus::pick_op(st(&mut h), "Contour1", "Duplicate");
-        h.run_steps(3);
-        assert_eq!(of(&h, "Contour1 Copy 3").as_deref(), Some("Setup1"), "{label}: beside its own");
-        // The menu of a row pastes beside that row, whatever is marked.
-        click(&mut h, "Browser: Setup2", 0);
-        browser_kit_menus::pick_op(st(&mut h), "Contour1", "Paste operation");
-        h.run_steps(3);
-        assert_eq!(of(&h, "Contour1 Copy 4").as_deref(), Some("Setup1"), "{label}: beside the row with the menu");
+        assert_eq!(of(&h, "Contour1 Copy").as_deref(), Some("Setup1"), "{label} {nth}: {}", *h.state().state.status);
+        assert_eq!(marked(&h), ["Contour1 Copy"], "{label}: its page and its row");
+        for (name, item) in [("Contour1 Copy 2", "Duplicate"), ("Contour1 Copy 3", "Paste operation")] {
+            click(&mut h, label, nth);
+            browser_kit_menus::pick_op(st(&mut h), "Contour1", item);
+            h.run_steps(3);
+            assert_eq!(of(&h, name).as_deref(), Some("Setup1"), "{label}, {item}: {}", *h.state().state.status);
+        }
     }
     // A folded setup has the mark of the rows under it.
     let mut h = window();
     click(&mut h, "Browser: Work zero", 1);
     st(&mut h).set_setup_open("Setup2", false);
     assert_eq!(marked(&h), ["Setup2"]);
-    // No row of a setup is marked: the copy stays with its operation.
-    let mut h = window();
-    st(&mut h).run(CommandKind::ActivateSetup(Some("Setup2".into())));
-    st(&mut h).copy_operation("Contour1");
-    st(&mut h).run(CommandKind::Select(None));
-    crate::actions::target(st(&mut h), UiTarget::None);
-    crate::actions::paste_operation(st(&mut h));
-    h.run_steps(3);
-    assert_eq!(of(&h, "Contour1 Copy").as_deref(), Some("Setup1"));
 }
 
 /// A group that the user folded opens again for the row of another setup, and for a
@@ -335,13 +321,18 @@ fn a_fixture_whose_setup_is_gone_stands_under_models() {
     assert_eq!(h.state().state.pane_target(), UiTarget::Model("Block".into()), "and it opens");
 }
 
-/// With more setups the page says that it is of the active one.
+/// With more setups the page says whether it is of the active one. A click on the name of
+/// a setup is a look: its page has no field until the user activates it.
 #[test]
 fn the_page_says_which_setup_is_active() {
     let mut h = window();
-    click(&mut h, "Browser: Setup2", 0);
+    let steps = h.state().state.history.done_len();
+    click(&mut h, "Browser: Setup1", 0);
     assert!(h.query_by_label("Active setup").is_some());
-    st(&mut h).run(CommandKind::ActivateSetup(Some("Setup1".into())));
-    h.run_steps(3);
-    assert!(h.query_by_label("Active setup").is_none() && h.query_by_label("Activate Setup2").is_some(), "it is of Setup2 still, and draws no field");
+    click(&mut h, "Browser: Setup2", 0);
+    assert_eq!((active(&h).as_deref(), h.state().state.history.done_len()), (Some("Setup1"), steps), "a look");
+    assert!(h.query_by_label("Active setup").is_none() && h.query_by_label("Activate Setup2").is_some(), "it is of Setup2, and draws no field");
+    click(&mut h, "Activate Setup2", 0);
+    assert_eq!(active(&h).as_deref(), Some("Setup2"));
+    assert!(h.query_by_label("Active setup").is_some());
 }

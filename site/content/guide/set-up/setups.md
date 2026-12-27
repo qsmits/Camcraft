@@ -18,7 +18,13 @@ its name and its operations below it. The radio, shown when there is more than
 one setup, marks the active one. Hover over the row to read its stock size,
 its work offset, and how many tools and fixtures it has.
 
-Click the row for the setup's page. It has five groups that open and fold:
+A click on the row shows the setup's page. The fields of the page work on the
+active setup, so the page of another setup shows one button, which makes it
+active. The radio, and a click on the setup's Stock, Work zero, Tools or
+Fixtures row, make it active too. A click in the view for an operation of a
+setup that is not active picks nothing, and the status line names both setups.
+
+The page has five groups that open and fold:
 
 - {{ <icon name="tree-machine" /> }} **Machine:** the setup's machine and its {{ <icon name="act-post" /> }} post. `Change...` opens the
   window of each. The machine can follow the document's machine or be the

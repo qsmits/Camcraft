@@ -43,13 +43,12 @@ impl State {
     /// Dismiss the current properties page without changing the document.
     /// Clear selection so pane_target cannot reopen a selected operation.
     pub(crate) fn close_property_editor(&mut self) {
-        self.ui_target = UiTarget::None;
+        self.land_on(UiTarget::None);
         // The edits of an operation page are applied, not dropped. A selected
         // operation would still be the page here: the draft knows its own.
         if self.has_page_edits() {
             self.op_page.left.push(self.op_ui.clone());
         }
-        self.pending.push_back(CommandKind::Select(None));
         self.op_ui.name.clear();
         self.op_ui.base = None;
         self.op_synced = (String::new(), self.doc_version);

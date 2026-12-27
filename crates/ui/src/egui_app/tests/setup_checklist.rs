@@ -18,6 +18,10 @@ mod look;
 mod rows;
 #[path = "setup_page_says.rs"]
 mod says;
+#[path = "setup_page_subject.rs"]
+mod subject;
+#[path = "setup_page_walks.rs"]
+mod walks;
 
 type H = Harness<'static, ShellUi>;
 

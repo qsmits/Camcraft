@@ -20,8 +20,12 @@ use camcraft_app::{model, setup, stock_fit, stock_proposal};
 use crate::state::{CommandKind, ErrorScope, State, StockEdit};
 
 use super::fields::{combo, combo_owned, num, numeric};
-use super::layout::{Look, Seg, choice_line, group, group_open, kit_segments, prop_row};
+use super::setup_home::says;
+use super::layout::{Look, Seg, choice_line, group, kit_segments, prop_row};
 
+/// The titles of the folds with a line of their own (`setup_home::says`).
+pub(super) const POSITION: &str = "Position and rotation";
+pub(super) const PROFILES: &str = "Profiles";
 /// The two ways to size a box or a cylinder, in the order of the choice.
 pub(super) const SIZES: [&str; 2] = ["Around the model", "Fixed size"];
 /// What the page says while nobody confirmed the proposed stock, and the
@@ -77,11 +81,11 @@ pub(super) fn stock_body(ui: &mut Ui, state: &mut State) {
 /// preference of new projects (D38), not a field of the stock.
 pub(super) fn stock_more(ui: &mut Ui, state: &mut State) {
     let u = state.units();
-    group_open(ui, "Position and rotation", None, false, |ui| position_fields(ui, state, u));
+    let _ = says::fold(ui, state, POSITION, false, |ui, state| position_fields(ui, state, u));
     delete_row(ui, state);
     // #1863 / #2679: profiles placed on this stock's top.
-    let profiles = group(ui, "Profiles", None, |ui| super::stock_profiles::profiles_group(ui, state));
-    if profiles.inner.is_none() && let Some(draft) = &mut state.sketch_ui.text {
+    let profiles = says::fold(ui, state, PROFILES, true, super::stock_profiles::profiles_group);
+    if !profiles && let Some(draft) = &mut state.sketch_ui.text {
         draft.picking = false;
     }
     group(ui, super::stock_quick_op::GROUP, None, |ui| super::stock_quick_op::group_body(ui, state));

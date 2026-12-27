@@ -1,10 +1,9 @@
 //! The browser pane (#343, split from `panes`): the global view toggles,
 //! then the tree, drawn by the SolidCraft kit's Browser (#5952,
 //! `browser_kit`), with its click law here. A setup node's radio queues
-//! `ActivateSetup`; its row, an
-//! operation row and an entry row activate their setup the same way first:
-//! the bodies of the page edit the active setup's stock, zero and mount, so
-//! they never edit a setup that the clicked node does not belong to.
+//! `ActivateSetup`, and so do the rows of its stock, work zero, tools and
+//! fixtures: their groups of the page edit the active setup. The row of the
+//! setup itself, of an operation and of an entry activate nothing.
 //! Provenance: our own port of the imgui browser (our code) and the
 //! maintainer's per-node behaviour (#343); no HSMWorks material consulted.
 
@@ -14,12 +13,10 @@ use egui::Ui;
 
 use camcraft_app::{model, setup};
 
-use crate::actions;
 use crate::state::{CommandKind, SetupPage, State, UiTarget};
 use crate::viewport::ProjectionMode;
 
 use super::browser_kit::{self, Act};
-use super::browser_setup_props::Prop;
 use super::browser_tree::{Leaf, browser_rows};
 use super::icons::IconSet;
 use super::layout::{
@@ -182,7 +179,7 @@ pub(super) fn focus(state: &mut State, name: &str) {
 /// show, now one click behind the header.
 fn view_menu(ui: &mut Ui, state: &mut State) {
     if button(ui, "Tool library…").clicked() {
-        actions::target(state, UiTarget::Tool(String::new()));
+        state.show(UiTarget::Tool(String::new()));
         close_view_door(ui);
     }
     // #6570: machine selection and setup are in their own window.
@@ -268,60 +265,26 @@ pub(super) fn eye(state: &mut State, leaf: &Leaf) {
 
 /// Open the Stock group of `setup`'s page with its block selected.
 pub(super) fn open_stock(state: &mut State, setup: &str) {
-    open_prop(state, setup, Prop::Stock);
+    state.show_in(setup, UiTarget::Stock);
 }
 
-/// Open the group `p` of `setup`'s page. The row that is marked is what Delete acts
-/// on: the stock or the work zero of the setup, and for a row with no thing of its own
-/// nothing, so the operation or the pause that was selected before is let go.
-fn open_prop(state: &mut State, setup: &str, p: Prop) {
-    focus(state, setup);
-    actions::target(state, p.target(setup));
-    let ctx = Some(setup).filter(|n| !n.is_empty());
-    let own = match p {
-        Prop::Stock => Some(setup::stock_entity_name(&state.world, ctx)),
-        Prop::WorkZero => Some(setup::wcs_entity_name(&state.world, ctx)),
-        Prop::Tools | Prop::Fixtures => None,
-    };
-    let own = own.filter(|name| model::find_by_name(&state.world, name).is_some());
-    state.pending.push_back(CommandKind::Select(own));
-}
-
+/// A click on a row: `State::show` sets the page, the mark and what Delete acts on.
 pub(super) fn click(state: &mut State, leaf: Leaf) {
     match leaf {
         // A section header folds through the kit (`click_folds`).
         Leaf::Section | Leaf::Parent(_) => {}
-        Leaf::Setup(name) => {
-            focus(state, &name);
-            actions::target(state, UiTarget::SetupNode(name, SetupPage::Settings));
-            // The setup has its delete in its menu: Del acts on nothing here.
-            state.pending.push_back(CommandKind::Select(None));
-        }
-        Leaf::Model(n) => {
-            actions::target(state, UiTarget::Model(n.clone()));
-            state.pending.push_back(CommandKind::Select(Some(n)));
-        }
-        Leaf::ModelGroup(key) => {
-            actions::target(state, UiTarget::ModelGroup(key.clone()));
-            state.pending.push_back(CommandKind::Select(Some(key)));
-        }
+        // A look, as before: the page says that the setup is not the active one.
+        Leaf::Setup(name) => state.show(UiTarget::SetupNode(name, SetupPage::Settings)),
+        Leaf::Model(n) => state.show(UiTarget::Model(n)),
+        Leaf::ModelGroup(key) => state.show(UiTarget::ModelGroup(key)),
         // #1863: a profile opens its Stock page (its placement lives
         // there) and is selected, so Del deletes it (undoable).
-        Leaf::Sketch(s, n) => {
-            focus(state, &s);
-            actions::target(state, UiTarget::Stock);
-            state.pending.push_back(CommandKind::Select(Some(n)));
-        }
-        Leaf::Op(n) => {
-            actions::target(state, UiTarget::Operation(n.clone()));
-            state.pending.push_back(CommandKind::Select(Some(n)));
-        }
+        Leaf::Sketch(s, n) => state.show_profile(&s, &n),
+        Leaf::Op(n) => state.show(UiTarget::Operation(n)),
         // #155: selected, so Del deletes it (undoable); no page of its own.
-        Leaf::Entry(n) => {
-            state.pending.push_back(CommandKind::Select(Some(n)));
-        }
+        Leaf::Entry(n) => state.show_entry(&n),
         // D2 fallback: a setup's row opens the matching group of its page.
-        Leaf::Prop(setup, p) => open_prop(state, &setup, p),
+        Leaf::Prop(setup, p) => state.show_in(&setup, p.target(&setup)),
         Leaf::Tool(_, n) => super::tool_library_dialog::leave::open_tool(state, &n),
     }
 }

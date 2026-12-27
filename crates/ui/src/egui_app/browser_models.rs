@@ -75,7 +75,7 @@ pub(super) fn rows(
                 let hidden = state.model_hidden_in_view(&name);
                 let (suffix, kind, icon) = model_row_marks(false, hidden);
                 let selected = matches!(target, UiTarget::Model(n) if *n == name)
-                    || state.selection.is_selected(&state.world, &entity);
+                    || state.selection().is_selected(&state.world, &entity);
                 push_row(
                     rows,
                     leaves,
@@ -92,7 +92,7 @@ pub(super) fn rows(
         }
     }
     for (name, entity) in ungrouped {
-        let selected = state.selection.is_selected(&state.world, &entity);
+        let selected = state.selection().is_selected(&state.world, &entity);
         let hidden = state.model_hidden_in_view(&name);
         let (suffix, kind, icon) = model_row_marks(model::is_fixture(&state.world, &entity), hidden);
         let selected = matches!(target, UiTarget::Model(n) if *n == name) || selected;
@@ -111,7 +111,7 @@ pub(super) fn rows(
     }
     for (setup, name) in profiles {
         let hidden = state.hidden_models.contains(&name);
-        let selected = model::find_by_name(&state.world, &name).is_some_and(|e| state.selection.is_selected(&state.world, &e));
+        let selected = model::find_by_name(&state.world, &name).is_some_and(|e| state.selection().is_selected(&state.world, &e));
         let suffix = if hidden { "Profile (hidden)" } else { "Profile" }.to_owned();
         push_row(rows, leaves, name.clone(), suffix, tree_rows::Kind::Model, Some(Icon::Contour), selected, hidden, 1, Leaf::Sketch(setup, name));
     }

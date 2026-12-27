@@ -66,9 +66,9 @@ pub(super) fn rows(state: &State, t: &UiTarget, name: &str, rows: &mut Vec<Row>,
     let ctx = (!name.is_empty()).then_some(name);
     let active = setup::active(w).unwrap_or_default() == name;
     let on = |p: Prop| match t {
-        UiTarget::Stock => p == Prop::Stock && active,
-        UiTarget::Wcs => p == Prop::WorkZero && active,
-        UiTarget::SetupNode(n, SetupPage::Tools) => p == Prop::Tools && n == name,
+        UiTarget::Stock => p == Prop::Stock && active && state.page_row_marked(Some(&setup::stock_entity_name(w, ctx))),
+        UiTarget::Wcs => p == Prop::WorkZero && active && state.page_row_marked(Some(&setup::wcs_entity_name(w, ctx))),
+        UiTarget::SetupNode(n, SetupPage::Tools) => p == Prop::Tools && n == name && state.page_row_marked(None),
         UiTarget::SetupNode(n, SetupPage::Fixtures) => p == Prop::Fixtures && n == name,
         _ => false,
     };
@@ -95,7 +95,7 @@ pub(super) fn rows(state: &State, t: &UiTarget, name: &str, rows: &mut Vec<Row>,
                     let hidden = state.model_hidden_in_view(fix);
                     let (_, kind, icon) = model_row_marks(true, hidden);
                     let suffix = fixture_row_suffix(state.fixture_mesh_state(fix), None, hidden);
-                    let selected = matches!(t, UiTarget::Model(n) if n == fix) || state.selection.is_selected(w, entity);
+                    let selected = matches!(t, UiTarget::Model(n) if n == fix) || state.selection().is_selected(w, entity);
                     push_row(rows, leaves, fix.clone(), suffix, kind, Some(icon), selected, hidden, 2, Leaf::Model(fix.clone()));
                 }
             }

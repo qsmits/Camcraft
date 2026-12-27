@@ -224,12 +224,14 @@ pub(crate) fn play_from(state: &mut State, name: &str) {
 }
 
 /// A copy of `name` at the end of its setup, one undo step. The clipboard
-/// keeps what the user copied.
+/// keeps what the user copied. The status line has the reason of Copy when it
+/// makes no copy.
 fn duplicate(state: &mut State, name: &str) {
     let kept = state.operation_clipboard.take();
     actions::copy_operation(state, name);
-    let own = state.operation_clipboard.as_ref().and_then(|clip| clip.operation.setup.clone());
-    state.paste_operation_into(own.as_deref());
+    if state.operation_clipboard.is_some() {
+        actions::paste_operation(state);
+    }
     state.operation_clipboard = kept;
 }
 
@@ -249,10 +251,8 @@ pub(super) fn act(ctx: &egui::Context, state: &mut State, target: &TreeMenuTarge
         // queued: the add rows of an operation or a setup's list
     } else if code == MENU_PASTE {
         // A dark Paste (nothing copied) queues nothing.
-        // The copy goes into the setup of the row that has the menu.
         if state.operation_clipboard.is_some() {
-            let own = op.as_ref().and_then(|(_, o)| o.setup.clone());
-            state.paste_operation_into(own.as_deref());
+            actions::paste_operation(state);
         }
     } else if code == MENU_APPLY_RECIPE {
         super::browser_pane::cut_recipe_dialog::open_apply(ctx, state);

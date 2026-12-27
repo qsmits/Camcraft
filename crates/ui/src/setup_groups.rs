@@ -46,12 +46,33 @@ fn asked(target: &UiTarget) -> Option<HomeGroup> {
 /// opened, so the page stays close to one screen.
 const OPEN_MAX: usize = 2;
 
+/// The folds of the page of one setup.
 #[derive(Clone, Debug)]
-pub struct SetupGroups {
+struct Folds {
     /// Oldest first.
     open: Vec<HomeGroup>,
     /// The groups whose "Advanced" part is open.
     more: Vec<HomeGroup>,
+}
+
+impl Default for Folds {
+    /// After an import the stock and the work zero are the next facts to check.
+    fn default() -> Self {
+        Self { open: vec![HomeGroup::WorkZero, HomeGroup::Stock], more: Vec::new() }
+    }
+}
+
+/// The state is of one document (`restart`), and its folds are of one setup.
+#[derive(Clone, Debug, Default)]
+pub struct SetupGroups {
+    /// The setup of the page, and its folds. `None`: no page was drawn yet.
+    at: Option<String>,
+    now: Folds,
+    /// The folds of the setups that were looked at before.
+    others: Vec<(String, Folds)>,
+    /// What the page says beside a control in an inner fold: the title of the fold and
+    /// the line, of the group that is drawn now (`setup_home::says`).
+    pub(crate) inner: Vec<(&'static str, String)>,
     /// The target that was followed last and the setup of its page: the Work zero
     /// of another setup is another thing to open.
     seen: Option<(UiTarget, String)>,
@@ -70,24 +91,6 @@ pub struct SetupGroups {
     pub(crate) all_more: bool,
 }
 
-impl Default for SetupGroups {
-    /// After an import the stock and the work zero are the next facts to check.
-    fn default() -> Self {
-        Self {
-            open: vec![HomeGroup::WorkZero, HomeGroup::Stock],
-            more: Vec::new(),
-            seen: None,
-            asked: Vec::new(),
-            held: None,
-            reveal: None,
-            #[cfg(test)]
-            all: false,
-            #[cfg(test)]
-            all_more: false,
-        }
-    }
-}
-
 impl SetupGroups {
     /// Another document: its page starts as a new one.
     pub fn restart(&mut self) {
@@ -98,6 +101,16 @@ impl SetupGroups {
             all_more: self.all_more,
             ..Self::default()
         };
+    }
+
+    /// The page is of `setup`: its own folds.
+    fn go_to(&mut self, setup: &str) {
+        if self.at.as_deref() == Some(setup) {
+            return;
+        }
+        let Some(before) = self.at.replace(setup.to_owned()) else { return };
+        let mine = self.others.iter().position(|(s, _)| s == setup).map(|i| self.others.remove(i).1).unwrap_or_default();
+        self.others.push((before, std::mem::replace(&mut self.now, mine)));
     }
 
     /// Whether `target` is about the setup as a whole, not about one group.
@@ -112,15 +125,15 @@ impl SetupGroups {
         if self.all {
             return true;
         }
-        self.open.contains(&group)
+        self.now.open.contains(&group)
     }
 
     pub fn set_open(&mut self, group: HomeGroup, open: bool) {
-        self.open.retain(|g| *g != group);
+        self.now.open.retain(|g| *g != group);
         if open {
-            self.open.push(group);
-            let extra = self.open.len().saturating_sub(OPEN_MAX);
-            self.open.drain(..extra);
+            self.now.open.push(group);
+            let extra = self.now.open.len().saturating_sub(OPEN_MAX);
+            self.now.open.drain(..extra);
         }
     }
 
@@ -130,14 +143,14 @@ impl SetupGroups {
         if self.all_more && self.seen.as_ref().is_some_and(|(t, _)| *t != UiTarget::None) {
             return true;
         }
-        self.more.contains(&group)
+        self.now.more.contains(&group)
     }
 
     pub fn toggle_more(&mut self, group: HomeGroup) {
-        if self.more.contains(&group) {
-            self.more.retain(|g| *g != group);
+        if self.now.more.contains(&group) {
+            self.now.more.retain(|g| *g != group);
         } else {
-            self.more.push(group);
+            self.now.more.push(group);
         }
     }
 
@@ -146,12 +159,12 @@ impl SetupGroups {
     /// first folds - never `keep` (the one that holds the focus). Gives
     /// back the group that stays open, for the page to scroll to.
     pub fn fold_first_opened(&mut self, keep: Option<HomeGroup>) -> Option<HomeGroup> {
-        let first = *self.open.first()?;
-        if self.open.len() < 2 || keep == Some(first) {
+        let first = *self.now.open.first()?;
+        if self.now.open.len() < 2 || keep == Some(first) {
             return None;
         }
-        self.open.remove(0);
-        self.open.last().copied()
+        self.now.open.remove(0);
+        self.now.open.last().copied()
     }
 
     /// Open `group` of `setup` for a question of the page, once for each setup:
@@ -168,6 +181,7 @@ impl SetupGroups {
     /// Forget the setups that are gone: a later one with the name starts new.
     pub fn retain_setups(&mut self, there: impl Fn(&str) -> bool) {
         self.asked.retain(|(s, _)| there(s));
+        self.others.retain(|(s, _)| there(s));
         self.held.take_if(|(s, _)| !there(s));
     }
 
@@ -194,12 +208,13 @@ impl SetupGroups {
     /// opens that group and folds the others, and gives it back so the page
     /// scrolls to it.
     pub fn follow(&mut self, target: &UiTarget, setup: &str) -> Option<HomeGroup> {
+        self.go_to(setup);
         if self.seen.as_ref().is_some_and(|(t, s)| t == target && s == setup) {
             return None;
         }
         self.seen = Some((target.clone(), setup.to_owned()));
         let group = asked(target)?;
-        self.open = vec![group];
+        self.now.open = vec![group];
         Some(group)
     }
 }

@@ -96,6 +96,9 @@ pub(crate) fn finish(state: &mut State, b: [[f32; 2]; 2]) {
         *state.status = String::from("open an operation first - geometry picks fill the open one");
         return;
     }
+    if crate::pick_home::refused_here(state) {
+        return;
+    }
     let what = if state.geo_pick == GeoPick::Face { "face" } else { "edge chain" };
     let how = match mode_of(b) {
         BoxMode::Window => "inside",

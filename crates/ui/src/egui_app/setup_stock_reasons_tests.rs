@@ -204,8 +204,6 @@ fn the_enabled_option_has_no_refusal_hover() {
 fn one_reason_is_one_row_and_the_count_stays_one() {
     let mut st = two_setups();
     on_machine(&mut st, "Setup2", "other.mch");
-    let setup1 = UiTarget::SetupNode("Setup1".into(), SetupPage::Settings);
-    crate::actions::target(&mut st, setup1);
     // The stale row of an operation says why that operation is stale: another fact.
     let said =
         collect(&st).iter().filter(|r| r.level != Level::Stale && r.cause.contains(CARRY_MACHINE_CHANGE_REFUSAL)).count();

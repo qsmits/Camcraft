@@ -2,7 +2,7 @@
 
 **Decided.** Under each setup the Browser has Stock, Work zero, Tools and
 Fixtures before the operations. A click opens the matching group of the
-setup's page. Tools lists the tools of the setup (the document's while no
+setup's page and makes the setup active. Tools lists the tools of the setup (the document's while no
 operation uses one), and a click opens the tool in the tool library. Fixtures
 lists the setup's fixtures, which do not stand among the Models. A fixture
 whose setup was deleted has no such row: it stands under Models, with its mark.

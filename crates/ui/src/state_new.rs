@@ -246,7 +246,7 @@ impl State {
             follow: Default::default(),
             op_page: Default::default(),
             tool_synced: (String::new(), 0),
-            ui_target: UiTarget::None,
+            ui_target: UiTarget::None, subject_seen: Default::default(),
             feedback: None,
             feedback_ctx: None,
             feedback_at: None,

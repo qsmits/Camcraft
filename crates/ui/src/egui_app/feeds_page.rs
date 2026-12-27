@@ -49,10 +49,8 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
         list_row_wrapped(ui, line)
     });
     if button_enabled(ui, true, "Open Stock page").on_hover_text("state the workpiece material on this setup's stock").clicked() {
-        if let Some(s) = camcraft_app::setup::effective(&state.world, op.setup.as_deref()) {
-            super::browser_pane::focus(state, &s);
-        }
-        crate::actions::target(state, crate::state::UiTarget::Stock);
+        let of = camcraft_app::setup::effective(&state.world, op.setup.as_deref()).unwrap_or_default();
+        state.show_in(&of, crate::state::UiTarget::Stock);
     }
 
     // The op's tool: edge material and flutes, edited through ChangeTool

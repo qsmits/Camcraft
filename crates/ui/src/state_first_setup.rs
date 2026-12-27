@@ -84,7 +84,7 @@ impl State {
             && matches!(self.ui_target, UiTarget::SetupNode(..))
             && let Some(new) = setup::active(&self.world)
         {
-            crate::actions::target(self, UiTarget::SetupNode(new, SetupPage::Settings));
+            self.land_on(UiTarget::SetupNode(new, SetupPage::Settings));
         }
     }
 

@@ -7,8 +7,8 @@
 - The menu shows a key only when that key does the same on the selected row: Enter, F2, Delete, and the keys of Generate, Copy and Paste. F2 works in the Browser now. Duplicate and Move have no key yet.
 - A dark item says why on hover.
 - The row under the pointer has a "..." button that opens the same menu. It stands in the place of the state glyph, as in the mockup: a trailing action of the kit row would move the eye under the pointer.
-- Paste puts the copy at the end of the setup of the marked row: the selected operation or pause, else the setup of the open page. The menu of a row pastes into the setup of that row. With no such row the copy goes to the setup that it came from, as before.
-- Duplicate is a paste of a copy at the end of the setup, one undo step. It leaves the clipboard alone.
+- Paste puts the copy in the setup that it came from, as before, by the key and by the menu of an operation. The menu of a setup pastes into that setup.
+- Duplicate is a copy and a paste in one undo step. It leaves the clipboard alone, and says the reason of Copy when an operation cannot be copied.
 - "Simulate from here" is view state: it opens the simulation with the playhead at the start of the operation.
 - The Browser is 246 points wide in a new layout (it was 229). A saved layout keeps its own width.
 

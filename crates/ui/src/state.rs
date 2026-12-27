@@ -67,6 +67,8 @@ mod operation_create;
 mod op_edits;
 #[path = "state_paste.rs"]
 mod paste;
+#[path = "state_selection.rs"] mod selection;
+#[path = "state_subject.rs"] mod subject;
 pub use model_group_ui::{ModelGroupAction, ModelGroupPicker, ModelGroupViewState};
 pub use documents_ui::{DocumentId, DocumentSummary, Documents};
 #[path = "state_stock_pose.rs"]
@@ -1142,8 +1144,9 @@ pub struct State {
     /// Bumped whenever selection changed; re-sends the vertex stream (the
     /// selection tint is baked per vertex) without re-uploading geometry.
     pub selection_version: u64,
-    /// The picked entities: view state, never saved, never a step (#6894).
-    pub selection: camcraft_app::selection::Selection,
+    /// The picked entities: view state, never saved, never a step (#6894). Private (`subject`).
+    #[cfg(not(test))] selection: camcraft_app::selection::Selection,
+    #[cfg(test)] pub selection: camcraft_app::selection::Selection,
     /// Viewport image rect in logical screen coords; the shell publishes it
     /// each frame, `interact` hit-tests pointer events against it.
     pub viewport_rect: ([f32; 2], [f32; 2]),
@@ -1724,14 +1727,13 @@ pub struct State {
     pub(crate) follow: follow::Follow,
     pub(crate) op_page: crate::op_draft::PageState,
     tool_synced: (String, u64),
-    /// Which entity the docked context panes edit right now. Ephemeral view
-    /// state like the camera - not a command, not undoable (AGENTS.md); the
-    /// selection its clicks mirror is the command. [`State::pane_target`]
-    /// validates it against the world every frame, so a target that
-    /// disappears under it (delete, undo) falls back to the selection on
-    /// its own. Replaces the old per-pane show-flags and the `.opened()`
-    /// dance: the panes are persistent, what changes is their subject.
-    pub ui_target: UiTarget,
+    /// Which entity the docked context panes edit right now: view state, not a
+    /// command (AGENTS.md). [`State::pane_target`] validates it against the
+    /// world every frame, so a target that disappears under it (delete, undo)
+    /// falls back to the selection. Private (`subject` sets it with the picks).
+    #[cfg(not(test))] ui_target: UiTarget,
+    #[cfg(test)] pub ui_target: UiTarget,
+    subject_seen: subject::Seen,
     /// The last command's refusal, tagged with the pane it belongs to, so
     /// the failing pane can show the reason inline. The bottom status strip
     /// alone was invisible enough that "Add does nothing" read as a dead
@@ -2298,8 +2300,7 @@ impl State {
                 match PasteOperation::new(&self.world, &name, operation, needs_review) {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
-                        self.select(Some(name.as_str()));
-                        self.ui_target = UiTarget::Operation(name.clone());
+                        self.land_on(UiTarget::Operation(name.clone()));
                         self.doc_version += 1;
                         *self.status = format!("pasted operation {name}; generate its toolpath when ready");
                     }

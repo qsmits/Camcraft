@@ -118,9 +118,13 @@ fn the_incoming_stock_shows_while_the_carried_setups_page_is_open() {
     h.run_steps(3);
     assert_eq!(h.state().incoming_view.measured, once + 1, "re-measured once per document version");
 
-    // Another page: the sheet leaves the scene and the cache.
-    // Setup1's page. (With nothing selected the page is the one of the active setup.)
-    crate::actions::target(h.state_mut(), UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
+    // Close. With nothing selected the page is the one of the active setup, so the sheet
+    // leaves the scene and the cache with the setup.
+    h.state_mut().close_property_editor();
+    h.run_steps(2);
+    assert!(!matches!(h.state().ui_target, UiTarget::SetupNode(..)), "the page closed");
+    assert_eq!(incoming_parts(h.state()).len(), 1, "Setup2 is the active setup: its page is the page of nothing");
+    h.state_mut().pending.push_back(crate::state::CommandKind::ActivateSetup(Some("Setup1".into())));
     h.run_steps(2);
     assert!(incoming_parts(h.state()).is_empty(), "no incoming sheet on another page");
     assert!(incoming_view::mesh(h.state()).is_none(), "nothing cached to draw");

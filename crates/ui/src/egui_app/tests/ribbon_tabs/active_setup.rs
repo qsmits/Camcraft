@@ -37,9 +37,11 @@ fn two_machines(first: &str, second: &str, tools: &[&str]) -> H {
     h
 }
 
-/// A click on `name` in the Browser makes it the active setup.
+/// Make `name` active with the button on its page.
 fn activate(h: &mut H, name: &str) {
     h.get_by_label(&format!("Browser: {name}")).click();
+    h.run_steps(4);
+    h.get_by_label(&format!("Activate {name}")).click();
     h.run_steps(4);
     assert_eq!(camcraft_app::setup::active(&h.state().state.world).as_deref(), Some(name));
 }

@@ -1,10 +1,10 @@
 //! #343 in the browser, flow slice 9: each setup is a node with a radio (when
 //! there is a choice) and its machine and post under its name; its operations
 //! are its direct children. A document without setups has one node for its
-//! implicit setup. The radio and a click on a row activate undoably; the row opens the setup's page
-//! and activates it first, so no editor ever edits a setup the node does not
-//! belong to; the machine and post verbs land on the active setup's own mount
-//! when it has one.
+//! implicit setup. The radio and a click on a row under the setup activate undoably, so
+//! no editor ever edits a setup the node does not belong to; the row of the setup itself
+//! opens its page and activates nothing; the machine and post verbs land on the active
+//! setup's own mount when it has one.
 //! Provenance: our own tests over our own shell; no HSMWorks material.
 
 use super::*;
@@ -133,14 +133,27 @@ fn the_radio_activates_a_setup_undoably() {
 }
 
 #[test]
-fn a_setup_node_opens_its_page_and_activates_its_setup_first() {
+fn each_node_opens_its_page_and_activates_its_setup_first() {
+    use super::super::browser_setup_props::Prop;
     let mut state = State::new();
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
     run(&mut state, CommandKind::CreateSetup { name: None, datum_from: None });
-    // The page's editors work on the active setup, so the click activates it.
-    browser_pane::click(&mut state, Leaf::Setup("Setup1".into()));
+    for (prop, want) in [
+        (Prop::WorkZero, UiTarget::Wcs),
+        (Prop::Stock, UiTarget::Stock),
+        (Prop::Fixtures, UiTarget::SetupNode("Setup1".into(), SetupPage::Fixtures)),
+        (Prop::Tools, UiTarget::SetupNode("Setup1".into(), SetupPage::Tools)),
+    ] {
+        run(&mut state, CommandKind::ActivateSetup(Some("Setup2".into())));
+        browser_pane::click(&mut state, Leaf::Prop("Setup1".into(), prop));
+        state.drain_actions();
+        assert_eq!(state.pane_target(), want, "{prop:?}");
+        assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"), "{prop:?} activates Setup1");
+    }
+    // The setup row opens its settings and activates nothing.
+    browser_pane::click(&mut state, Leaf::Setup("Setup2".into()));
     state.drain_actions();
-    assert_eq!(state.pane_target(), UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
+    assert_eq!(state.pane_target(), UiTarget::SetupNode("Setup2".into(), SetupPage::Settings));
     assert_eq!(camcraft_app::setup::active(&state.world).as_deref(), Some("Setup1"));
     browser_pane::open_stock(&mut state, "Setup2");
     state.drain_actions();

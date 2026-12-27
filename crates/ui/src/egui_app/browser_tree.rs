@@ -204,11 +204,13 @@ fn setup_rows(state: &State, t: &UiTarget, name: &str, radio: Option<bool>, rows
     let open = state.setup_open(name);
     // The page of the active setup is also the page for no selection. A row under the
     // setup that is marked is the one mark; the setup has it while it is folded.
+    let active = radio != Some(false);
     let selected = match t {
         UiTarget::SetupNode(n, SetupPage::Tools | SetupPage::Fixtures) => n == name && !open,
-        UiTarget::SetupNode(n, _) => n == name,
-        UiTarget::None => radio != Some(false),
-        UiTarget::Stock | UiTarget::Wcs => radio != Some(false) && !open,
+        UiTarget::SetupNode(n, _) => n == name && state.page_row_marked(None),
+        UiTarget::None => active && state.page_row_marked(None),
+        UiTarget::Stock => active && !open && state.page_row_marked(Some(&setup::stock_entity_name(w, ctx))),
+        UiTarget::Wcs => active && !open && state.page_row_marked(Some(&setup::wcs_entity_name(w, ctx))),
         _ => false,
     };
     let label = if name.is_empty() { "Setup" } else { name };
@@ -364,7 +366,7 @@ fn op_row(
     let hidden = state.hidden_paths.iter().any(|p| p == name);
     // Also while a page of the setup is open from the ribbon or from Issues: the
     // marked row is the one that Delete acts on.
-    let selected = matches!(t, UiTarget::Operation(n) if n == name) || state.selection.is_selected(w, entity);
+    let selected = matches!(t, UiTarget::Operation(n) if n == name) || state.selection().is_selected(w, entity);
     let label = model::operation_label(w, name, entity);
     push_row(rows, leaves, label, suffix, tree_rows::Kind::Op, Some(icon), selected, hidden, depth, Leaf::Op(name.to_owned()));
     if let Some(row) = rows.last_mut() {

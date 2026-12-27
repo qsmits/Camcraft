@@ -139,7 +139,7 @@ fn a_proposed_stock_waits_for_the_user() {
     }
     let row = |h: &Harness<'static, ShellUi>| collect(&h.state().state).into_iter().find(|r| matches!(r.fix, Fix::CheckStock(_)));
     let issue = row(&h).expect("an Issues row");
-    assert!(issue.say.stops && issue.cause.starts_with("Setup1: the stock is proposed"), "{issue:?}");
+    assert!(issue.level == crate::egui_app::issues_card::rows::Level::Failed && issue.say.stops && issue.cause.starts_with("Setup1: the stock is proposed"), "{issue:?}");
     crate::egui_app::issues_card::apply(&mut h.state_mut().state, issue.fix);
     h.run_steps(3);
     assert!(h.query_by_label(PROPOSED).is_some());

@@ -52,6 +52,11 @@ pub(super) fn pick_mode_line(ui: &mut Ui, state: &State) {
     if crate::interact::op_pick_locked(state) {
         return;
     }
+    // A click for an operation of another setup is refused: the page says it before.
+    if let Some(why) = crate::pick_home::other_setup(state) {
+        super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.session_prefs).warn, &why);
+        return;
+    }
     list_row(ui, RichText::new(PICKING_ON).strong());
 }
 

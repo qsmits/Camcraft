@@ -256,14 +256,31 @@ fn hover(fix: &Fix) -> String {
     }
 }
 
+/// The work zero of `setup` goes to the model origin. The command sets the zero of the
+/// active setup, so the setup becomes active first, on its page; a setup that did not
+/// become active keeps the other one's zero as it is (`place_picked_zero`).
+fn keep_model_origin(state: &mut State, setup: String) {
+    let again = setup.clone();
+    if state.hold_for_typing(move |s| keep_model_origin(s, again)) {
+        return;
+    }
+    let of = Some(setup.clone()).filter(|s| !s.is_empty());
+    if crate::setup_groups::page_setup(state).as_ref() == Some(&of) {
+        super::browser_pane::focus(state, &setup);
+    } else {
+        state.show_in(&setup, UiTarget::Wcs);
+    }
+    let place = CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 };
+    state.pending.push_back(CommandKind::PickedZero { on: (state.document_key(), of), place: Box::new(place) });
+}
+
 /// Run a row's fix: an existing command, or the page of the cause.
 pub(crate) fn apply(state: &mut State, fix: Fix) {
     match fix {
         Fix::Regenerate(name) => state.generate_operation(&name),
         // #6442: `draw` adds the field request, as it holds the context.
         Fix::ChooseTool(name) | Fix::Open(name) | Fix::Field(name, _) => {
-            actions::target(state, UiTarget::Operation(name.clone()));
-            state.pending.push_back(CommandKind::Select(Some(name)));
+            state.show(UiTarget::Operation(name));
         }
         Fix::ShowMove(name, at) => {
             let spot = camcraft_app::model::find_by_name(&state.world, &name)
@@ -277,24 +294,11 @@ pub(crate) fn apply(state: &mut State, fix: Fix) {
         }
         Fix::ChooseMachine(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Machine)),
         Fix::ChoosePost(setup) => actions::target(state, UiTarget::SetupNode(setup, SetupPage::Post)),
-        Fix::SetWorkZero(setup) => {
-            super::browser_pane::focus(state, &setup);
-            actions::target(state, UiTarget::Wcs);
-        }
-        Fix::KeepModelOrigin(setup) => {
-            // The command sets the zero of the active setup.
-            super::browser_pane::focus(state, &setup);
-            state.pending.push_back(CommandKind::SetWcs { pos: [0.0; 3], roll_deg: 0.0, pitch_deg: 0.0, yaw_deg: 0.0 });
-        }
-        Fix::CheckStock(setup) | Fix::ShowStockSource(setup) => {
-            super::browser_pane::focus(state, &setup);
-            actions::target(state, UiTarget::Stock);
-        }
-        // #6385: the WCS page belongs to the active setup, so it becomes active first.
-        Fix::ChooseOffset(setup) => {
-            state.pending.push_back(CommandKind::ActivateSetup(Some(setup)));
-            actions::target(state, UiTarget::Wcs);
-        }
+        // #6385: the work zero of the page is the one of the active setup, so the
+        // setup becomes active first.
+        Fix::SetWorkZero(setup) | Fix::ChooseOffset(setup) => state.show_in(&setup, UiTarget::Wcs),
+        Fix::KeepModelOrigin(setup) => keep_model_origin(state, setup),
+        Fix::CheckStock(setup) | Fix::ShowStockSource(setup) => state.show_in(&setup, UiTarget::Stock),
         Fix::ToolLibrary(_) => state.open_tool_library(),
         Fix::ConfirmGap(name) => state.confirm_fixture_gap(&name),
         Fix::SeatFixture(name) => state.seat_fixture(&name),

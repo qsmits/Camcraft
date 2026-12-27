@@ -16,8 +16,11 @@ pub(crate) fn model_group_fold_key(key: &str) -> String {
     format!("{GROUP_FOLD}{key}")
 }
 
+/// The prefix of a setup's fold key.
+const SETUP_FOLD: &str = "setup:";
+
 fn setup_fold_key(name: &str) -> String {
-    format!("setup:{name}")
+    format!("{SETUP_FOLD}{name}")
 }
 
 impl State {
@@ -54,6 +57,15 @@ impl State {
         keys.push(setup_fold_key(""));
         keys.extend(camcraft_app::setup::names(&self.world).iter().map(|n| setup_fold_key(n)));
         self.browser_folds.apply(open, keys.iter().map(String::as_str));
+    }
+
+    /// Forget the fold of each setup whose name `gone` names: a later setup with the
+    /// name, or the one of another project, starts open.
+    pub(crate) fn forget_setup_folds(&mut self, gone: impl Fn(&str) -> bool) {
+        let folds = &mut self.browser_folds;
+        for set in [&mut folds.collapsed, &mut folds.expanded] {
+            set.retain(|fold| !fold.strip_prefix(SETUP_FOLD).is_some_and(&gone));
+        }
     }
 
     /// Forget the fold of each model group whose key `gone` names.
