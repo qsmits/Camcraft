@@ -352,3 +352,6 @@ fn a_mill_with_an_index_of_zero_degrees_is_read_too() {
     };
     assert!(at(None) > 0 && at(Some(Tilt { basis_version: 1, a_deg: 0.0, b_deg: 0.0, origin: [0.0; 3] })) > 0);
 }
+
+#[path = "only_the_cutter_9281.rs"]
+mod only_the_cutter;
