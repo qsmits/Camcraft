@@ -190,7 +190,7 @@ fn draw_row(ui: &mut Ui, state: &mut State, row: &IssueRow, show: &mut Option<Fi
             *show = Some(other);
         }
         // The tooltip is built only while hovered: no text on a still frame.
-        clicked = kit_button(ui, true, false, row.fix.label()).on_hover_ui(|ui| {
+        clicked = kit_button(ui, true, false, seat_rows::label(state, &row.fix)).on_hover_ui(|ui| {
             ui.label(hover(&row.fix));
         }).clicked();
     });

@@ -294,3 +294,53 @@ fn a_cut_header_line_is_whole_on_its_hover() {
     let cut = long.query_all_by_label_contains(&line).count();
     assert!(cut >= 1, "pane {pane}: {line:?} is on no hover (the short one: {wide})");
 }
+
+/// A vise that stands off the stock: the hold is on the folded page, its button in the
+/// group. The seat takes the line away.
+#[test]
+fn the_hold_of_a_vise_is_on_the_folded_page() {
+    use camcraft_app::commands::{InsertVise, SetStock, VisePlacement};
+    use crate::egui_app::fixture_says::PUT_IN_VISE;
+    let mut h = home(ShellUi::seeded());
+    st(&mut h).run(CommandKind::AddSetup { carry: false });
+    let setup = camcraft_app::setup::active(&h.state().state.world).expect("a setup");
+    let state = st(&mut h);
+    let shape = camcraft_app::stock::StockShape::Box { dx: 100.0, dy: 60.0, dz: 30.0 };
+    state.history.execute(&state.world, SetStock::new(&state.world, shape, Location::default()).expect("stock"));
+    let vise = camcraft_app::vise::size("125 mm").expect("125 mm").half_open().with_opening(60.0);
+    let low = Location { pos: Point3::new(0.0, 30.0, -4.0), ..Location::default() };
+    state.history.execute(&state.world, InsertVise::new(&state.world, &vise, Some(&setup), VisePlacement::At(low)).expect("a vise"));
+    state.doc_version += 1;
+    h.run_steps(2);
+    let at = (HomeGroup::Workholding, "Workholding", "starts 4.000 mm over its floor");
+    said(&mut h, at.0, at.1, at.2);
+    h.get_by_label(PUT_IN_VISE).click();
+    h.run_steps(4);
+    quiet(&mut h, at.1, at.2);
+}
+
+/// "Stock" on the row of a vise goes to the Stock row of the Browser: the row that is
+/// marked is what Delete acts on, not the thing that was selected before.
+#[test]
+fn the_way_from_a_vise_to_the_stock_marks_the_stock() {
+    let mut h = home(ShellUi::seeded());
+    st(&mut h).run(CommandKind::AddSetup { carry: false });
+    let setup = camcraft_app::setup::active(&h.state().state.world).expect("a setup");
+    let state = st(&mut h);
+    let shape = camcraft_app::stock::StockShape::Box { dx: 100.0, dy: 60.0, dz: 30.0 };
+    state.run(CommandKind::SetStockPose { shape, pos: [0.0; 3], rot: [0.0, 0.0, 0.0, 1.0] });
+    let vise = camcraft_app::vise::size("125 mm").expect("125 mm").half_open();
+    state.run(CommandKind::InsertBuiltinVise { setup: Some(setup.clone()), params: vise, fit_stock: true, pos: [0.0; 3], yaw_deg: 0.0 });
+    crate::actions::target(st(&mut h), UiTarget::SetupNode(setup.clone(), SetupPage::Fixtures));
+    let name = camcraft_app::fixture::tagged(&h.state().state.world, Some(&setup))[0].0.clone();
+    st(&mut h).run(CommandKind::Select(Some(name.clone())));
+    h.run_steps(3);
+    let page = h.state().dock.rect_of(&Tab::Properties).expect("the pane");
+    let stock = h.query_all_by_label("Stock").map(|n| n.rect()).find(|r| page.contains(r.center())).expect("the button").center();
+    h.drag_at(stock);
+    h.drop_at(stock);
+    h.run_steps(4);
+    assert_eq!(h.state().state.ui_target, UiTarget::Stock);
+    let marked = h.state().state.selected_names();
+    assert!(!marked.contains(&name) && marked == [camcraft_app::setup::stock_entity_name(&h.state().state.world, Some(&setup))], "{marked:?}");
+}

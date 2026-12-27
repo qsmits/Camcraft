@@ -26,13 +26,47 @@ dialog shows where the vise lands and how far the jaws open before you
 place, or says that the setup has no stock yet (it offers **Open the Stock
 page**). With **Fit to the stock** ticked, **Turn about Z (yaw)** accepts
 quarter turns (`0`, `90`, `180` or `270` degrees) so the jaws clamp across Y
-or X; if the stock is too wide at the current turn and a 90 degree turn
-would fit, the refusal names that turn.
+or X. When the stock is too wide for the vise as it lies, the dialog says how
+wide it is each way. If the vise holds it turned, **Turn the part 90° and
+place** turns the part with its stock and places the vise, in one undo step.
+If not, the dialog names the smallest listed vise that holds it.
 
-On the vise's row, **Jaw opening** with **Set opening** edits the opening,
-and **Open to stock** closes the moving jaw against the stock. MCP:
-`add_builtin_vise` (with optional `turn_deg` when `fit_to_stock` is true),
-`set_vise`.
+Each vise has these rows:
+
+- **Jaw opening:** the number lands when you leave the field. **Open to stock**
+  shows when the stock asks for another opening, and moves the jaw against it.
+- **Part turned:** how the part lies. **Stock** opens the group where you turn it.
+- **Grip depth:** how much of the height of the stock the jaws hold. A small
+  number is normal for jaws with a step or with stamped teeth.
+- **Above the jaws:** how far the top of the stock stands over the jaws. Type a
+  height to raise the stock: CamCraft puts parallels of the right height under
+  it and moves the vise down. The stock, the work zero and the operations stay
+  where they are. Another height changes the same parallels. The height that the
+  vise floor gives takes them out. A vise with a grip step takes no parallels.
+
+The {{ <icon name="tree-stock" /> }} **Stock** group turns the part: **Part turned** in quarter turns, and
+**Turn over** about X or Y for the second side. You can turn it before you add
+a vise. A vise that holds the stock closes on it again, with its parallels, in
+the same undo step. When the vise cannot hold the turned stock, the turn is
+refused and nothing moves. A jaw opening that you typed is not changed by a turn:
+if it is not the width of the stock, the turn is refused. The status line and the
+row of the vise show the old and the new values. Other fixtures stay; the status
+line names them.
+
+A vise that CamCraft fitted to the stock goes with it: when you change the stock
+on the setup page, the vise closes on the new one, with its parallels, in the
+same undo step. A vise that you placed or moved by position stays where it is.
+So does one with a jaw opening that you typed, and one that cannot hold the new
+stock.
+
+When a fixture does not stand at the stock, the reason stands in **Workholding**
+and in **Issues**. **Put the part in the vise** moves the vise to the stock and
+closes its jaws. See
+[When the stock changes](#when-the-stock-changes).
+
+MCP: `add_builtin_vise` (with optional `turn_deg` and `turn_part` when
+`fit_to_stock` is true), `set_vise` (with `above` for the parallels),
+`turn_part` with `in_vise`.
 
 ## Accessories
 
@@ -144,12 +178,17 @@ accessory fixture, and nothing holds the sheet for you.
 
 ## When the stock changes
 
-A fixture is fitted to the stock one time. It does not move when you change
-the size or the place of the stock later. If a vise, parallels, a plate, a
+A vise that CamCraft put on the stock goes with a stock that you change on the
+setup page, with the parallels that CamCraft put in it. The jaws then stand in
+another place, so read the status line, and look at the vise before you post.
+When you move or turn that vise, type its jaw opening, import another shape for
+it or move its parallels, it is your placement: it stays, until you press **Put
+the part in the vise**. Each other fixture is fitted to the stock one time, and does not move when you
+change the size or the place of the stock later. If a vise, parallels, a plate, a
 block or a chuck then stands off the stock or in it, the Issues card says which
-one and by how much, and the post is held. Press **Seat on the stock**, or
-**Part hangs here** if nothing carries the part and the jaws hold it. When the
-stock moved right out of the only vise or off the only block, the row gives the
+one and by how much, and the post is held. Press **Put the part in the vise**
+(for other fixtures **Seat on the stock**), or **Part hangs here** if nothing
+carries the part and the jaws hold it. When the stock moved right out of the only vise or off the only block, the row gives the
 distance: fit the fixture to the stock again, or move it there. A chuck that
 cannot close on the new stock, as on a rectangular block, holds the post too:
 use a chuck or a stock that fits, or show the real jaws with an imported fixture. The seat
@@ -195,7 +234,7 @@ on the vise floor, or on parallels that stand on the floor, and both jaws must
 touch it. If not, the Issues card says what is wrong and by how much, the
 Fixture check does not pass, and the post is held. There are two answers:
 
-- **Seat on the stock** moves the vise with its parallels and closes the
+- **Put the part in the vise** moves the vise with its parallels and closes the
   jaws, in one undo step. Nothing moves before you press it.
 - **Part hangs here** says that nothing carries the part and the jaws hold it
   at this height, for example because you took the parallels out. It covers the
@@ -231,8 +270,8 @@ Soft jaws for op 2 are an accessory in the second setup. See
 | Fixture of a later setup drawn in stock that an earlier setup can have cut | "not checked for steel inside the work", with the fixture and the stock | make sure that the fixture stands where the stock is cut away |
 | Chuck jaw inside a carried setup's stock | fixture "stands inside the stock carried from" the earlier setup | move the fixture |
 | A fixture is modelled over a gap | fixture "is modelled N mm over fixture ... and stands on nothing" | correct the heights, or press **Gap is right** in Issues |
-| Vise fitted before the earlier setup faced its seat side | "the stock that 'NAME' leaves starts N mm over its floor" | **Seat on the stock** on its row in Issues |
-| Changed the stock after you fitted the vise | "the stock starts N mm over the parallels", or "a jaw stands N mm off the stock" | **Seat on the stock** on its row in Issues |
+| Vise fitted before the earlier setup faced its seat side | "the stock that 'NAME' leaves starts N mm over its floor" | **Put the part in the vise** on its row in Issues |
+| Changed the stock after you fitted the vise | "the stock starts N mm over the parallels", or "a jaw stands N mm off the stock" | **Put the part in the vise** on its row in Issues |
 | Fit in a setup whose earlier operations are out of date | the stock that the earlier setup leaves "is not known" | generate that operation, then fit again |
 | G97 over the chuck's rating | "turns the work at N rpm (G97), over setup 'NAME''s workholding maximum of M rpm" | lower the tool's rpm, or state the chuck's real rating |
 | C-axis turning over the rating, or no C rate stated | "turns the work on the C axis ... over setup 'NAME''s workholding maximum", or "the machine states no C rate" | state the chuck's real rating or the machine's C rate |

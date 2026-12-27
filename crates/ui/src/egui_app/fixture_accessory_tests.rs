@@ -67,7 +67,7 @@ fn the_menu_and_the_page_offer_add_accessory() {
         .with_size(Vec2::new(600.0, 400.0))
         .build_ui_state(|ui, st: &mut State| super::fixtures_page::fixtures_section(ui, st, None), State::new());
     h.run();
-    h.get_by_label("Add accessory…").click();
+    super::fixture_menu_util::add(&mut h, "Add accessory…");
     h.run();
     assert!(matches!(h.state().pending.back(), Some(CommandKind::AccessoryDialog(s)) if s.is_empty()));
 }

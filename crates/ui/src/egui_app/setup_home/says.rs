@@ -132,9 +132,10 @@ pub(super) fn tools(_: &Ui, state: &mut State, ctx: Option<&str>) -> Vec<Line> {
     tool_numbers::clash(&state.world, &names).into_iter().map(header).chain(rate).collect()
 }
 
-/// What an Issues row says of a body that holds the part.
+/// The Issues rows about the fixtures of the setup, in full: the buttons that answer them
+/// are in this group, and a fold hides no hold.
 pub(super) fn workholding(_: &Ui, state: &mut State, ctx: Option<&str>) -> Vec<Line> {
-    once(checklist::holding_rows(state, ctx).iter().map(issue))
+    once(super::super::fixture_says::lines(state, ctx).into_iter().map(header))
 }
 
 /// Draw the lines that `here` takes.

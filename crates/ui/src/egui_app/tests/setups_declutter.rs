@@ -73,11 +73,11 @@ fn a_document_without_setups_has_its_workholding_in_the_group() {
         .with_size(Vec2::new(1280.0, 720.0))
         .build_ui_state(frame, ShellUi::blank());
     open(&mut h, UiTarget::SetupNode(String::new(), SetupPage::Settings));
-    for text in ["Time and travel", "Add built-in vise", "Add fixture plate"] {
+    for text in ["Time and travel", "Add workholding"] {
         assert!(!shows(&h, text), "{text:?} is folded");
     }
     open(&mut h, UiTarget::SetupNode(String::new(), SetupPage::Fixtures));
-    assert!(shows(&h, "Add built-in vise"));
+    assert!(shows(&h, "Add workholding"));
     open(&mut h, UiTarget::SetupNode(String::new(), SetupPage::Tools));
     assert!(shows(&h, "Time and travel"), "the tool list is in the Tools group");
 }
@@ -89,8 +89,8 @@ fn one_setup_keeps_workholding_in_its_group() {
         .with_size(Vec2::new(1280.0, 1400.0))
         .build_ui_state(frame, ShellUi::fresh());
     open(&mut h, UiTarget::SetupNode("Setup1".into(), SetupPage::Settings));
-    assert!(!shows(&h, "Add built-in vise"), "folded");
+    assert!(!shows(&h, "Add workholding"), "folded");
     h.get_by_label("Workholding group").click();
     h.run_steps(3);
-    assert!(shows(&h, "Add built-in vise"), "one click away");
+    assert!(shows(&h, "Add workholding"), "one click away");
 }
