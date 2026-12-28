@@ -2,6 +2,7 @@
 //! the simulation both name the block, and the edges of the tool count.
 //! Provenance: our own tests.
 
+use camcraft_app::commands::operation::remember;
 use camcraft_app::commands::turn_places::Places;
 use camcraft_app::commands::{AlignPartToSetup, ChangeTool, ImportModel, PasteOperation};
 use camcraft_app::geometry::{Point3, cube};
@@ -117,7 +118,7 @@ fn a_paste_brings_the_edges_of_the_copy() {
     }
     d.face(2);
     typed(&mut d, "Op2", json!({ "feed": 240.0 }));
-    let mut copy = op(&d, "Op2");
+    let mut copy = remember(&d.w, &op(&d, "Op2"));
     let places = Places::copy(&d.w, &copy);
     let t = model::find_by_name(&d.w, "T").and_then(|e| model::tool_of(&d.w, &e)).expect("tool");
     assert_eq!(t.flutes, Some(4));

@@ -2,6 +2,7 @@
 //! nobody typed are those of the tool there, a typed one is not raised, and undo gives them back.
 //! Provenance: our own tests.
 
+use camcraft_app::commands::operation::remember;
 use camcraft_app::commands::turn_places::Places;
 use camcraft_app::commands::operation::ReorderSetup;
 use camcraft_app::commands::{AlignPartToSetup, ApplyCutRecipe, ImportModel, PasteOperation, SetOperationSetup};
@@ -144,7 +145,7 @@ fn a_paste_brings_the_speed_of_the_copy() {
     let mut d = blocks(&[STEEL, BRASS]);
     d.on(2);
     d.face(2);
-    let mut copy = op(&d, "Op2");
+    let mut copy = remember(&d.w, &op(&d, "Op2"));
     let places = Places::copy(&d.w, &copy);
     d.source(2, StockSource::FromPrevious);
     let mut notes = Vec::new();
