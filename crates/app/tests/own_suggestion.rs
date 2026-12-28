@@ -175,3 +175,16 @@ fn a_drill_runs_the_suggested_feed_that_is_shown() {
     }
     assert!(held > 0, "a feed that the tool holds");
 }
+
+/// The drill table does not speak for a mill, and the post refuses its feed for a mill that
+/// drills. So there is no suggestion to click; the warning stays.
+#[test]
+fn a_mill_that_drills_gets_no_suggestion() {
+    let mill = Tool { feed: 200.0, rpm: 4000.0, tool_material: Some(ToolMaterial::Carbide), flutes: Some(4), cutting: Vec::new(), ..shipped("CM-1000-90") };
+    let d = Doc::new(mill, "Drill", &["A"], STEEL);
+    let why = cutting::suggest(&d.w, "A").err().unwrap_or_default();
+    assert!(why.contains("the drill table does not speak for"), "{why}");
+    assert!(ApplyCuttingData::own(&d.w, "A").is_err());
+    let m = recipe::missing(&d.w, &d.op("A"), &d.tool()).expect("a warning");
+    assert_ne!(m.remedy, recipe::Remedy::UseSuggestion);
+}

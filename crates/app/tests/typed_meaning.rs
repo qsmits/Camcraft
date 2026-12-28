@@ -265,3 +265,37 @@ fn a_raised_suggestion_follows_too() {
     d.material(ALU);
     assert_eq!((d.named("Op").spindle_rpm, feed(&d)), (None, Some(2000.0)));
 }
+
+/// A speed that is typed beside a suggestion takes the feed for each tooth of the suggestion,
+/// not that of the general values. A second click has nothing to do.
+#[test]
+fn a_speed_beside_a_suggestion_keeps_its_chip() {
+    let mut d = Doc::new(&[("T", mill(10.0, 4, 5800.0, 2000.0))], "2D Pocket");
+    d.material(STEEL);
+    for door in [ApplyCuttingData::own, ApplyCuttingData::new] {
+        d.patch(json!({ "spindle_rpm": 4000.0 }));
+        let first = door(&d.w, "Op").expect("suggestion");
+        d.h.execute(&d.w, first);
+        assert!(ApplyCuttingData::own(&d.w, "Op").is_err() && ApplyCuttingData::new(&d.w, "Op").is_err());
+        assert!(d.tool("T").cutting.is_empty(), "the tool keeps its values");
+        assert_eq!(d.runs("Op"), (5889.0, 1413.0, 353.0));
+    }
+    d.patch(json!({ "spindle_rpm": 2000.0 }));
+    assert_eq!(d.runs("Op"), (2000.0, 479.0, 119.0), "0.060 mm for each tooth");
+}
+
+/// A move of the path can be slower than each feed that the operation states: a share of the
+/// feed, or an arc at the tool centre.
+#[test]
+fn a_small_feed_of_one_move_is_refused_too() {
+    let mut d = Doc::new(&[("T", mill(10.0, 4, 4000.0, 1200.0))], "2D Pocket");
+    d.patch(json!({ "top_z": { "reference": "top_of_stock", "offset": 0.0 }, "bottom_z": { "reference": "top_of_stock", "offset": -1.0 } }));
+    assert!(program(&mut d).is_ok());
+    let e = model::find_by_name(&d.w, "Op").expect("operation");
+    let mut path = model::toolpath_of(&d.w, &e).expect("a path");
+    let slow = path.path.moves.iter_mut().filter_map(|m| m.feed.as_mut()).next_back().expect("a feed");
+    *slow = 0.4;
+    e.entity_view(&d.w).set(path);
+    let said = posting::post_setup_unwritten(&d.w).err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(said.contains("Op: the feed of a move 0.4") && said.contains("under the 1 mm/min"), "{said}");
+}
