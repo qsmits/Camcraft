@@ -374,3 +374,23 @@ fn a_feed_typed_beside_a_suggested_speed_leaves_it() {
     let op = apply(&mut state);
     assert_eq!((op.spindle_rpm, feeds(&op.params)), (Some(5889.0), (1000.0, 250.0)));
 }
+
+/// The file marks a feed as the tool's that is not: it counts as typed on the page too. So the
+/// same number typed again is no edit, and a newer number of an agent is shown.
+#[test]
+fn a_wrong_mark_of_the_file_makes_no_edit_of_the_same_number() {
+    let mut state = page(OpType::Pocket, &[("T", mill(10.0, 4, 4000.0, 1200.0))]);
+    let e = camcraft_app::model::find_by_name(&state.world, "Op").expect("operation");
+    let mut op = live(&state, "Op");
+    camcraft_app::operation::origins::set_feed(&mut op.params, "feed", 300.0);
+    assert_eq!(op.origins.of(Number::Feed), Origin::Given);
+    e.entity_view(&state.world).set(op);
+    state.doc_version += 1;
+    state.sync_ops_ui();
+    type_in(&mut state, "Feed", 300.0);
+    assert!(!state.has_page_edits());
+    let patch = camcraft_app::commands::EditOperationParams::with_params_patch(&state.world, "Op", &serde_json::json!({ "feed": 100.0 })).expect("patch");
+    state.execute_edit(patch);
+    state.sync_ops_ui();
+    assert_eq!((feeds(&live(&state, "Op").params).0, feeds(&state.op_ui.params).0), (100.0, 100.0));
+}

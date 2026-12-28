@@ -29,7 +29,7 @@ use crate::units::{self, Unit};
 
 #[path = "tool_change/page.rs"]
 mod page;
-pub use page::{Numbers, Typed, on_page};
+pub use page::{Numbers, Typed, on_page, stored_marks};
 
 /// The numbers of the operation with its new tool.
 #[derive(Clone, Debug, PartialEq)]

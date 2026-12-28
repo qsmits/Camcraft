@@ -196,7 +196,7 @@ impl State {
         if kept.as_ref().is_some_and(|k| k.tries_over) {
             *self.status = format!("{} was changed beside its page: the tool that was tried is dropped", self.op_label(name));
         }
-        self.op_ui = OpUi::from_op(name, op);
+        self.op_ui = OpUi::from_op(name, &Operation { origins: camcraft_app::tool_change::stored_marks(&self.world, op), ..op.clone() });
         self.op_ui.picks = armed;
         let edited = kept.is_some();
         if let Some(kept) = kept {
@@ -303,7 +303,7 @@ impl State {
                 let mine = Fields::of_draft(&self.op_ui);
                 self.op_ui.take_fields(merge::landed(self.op_ui.base.as_deref(), &before, edit, &mine, &now));
             }
-            self.op_ui.landed_as(now, op.origins);
+            self.op_ui.landed_as(now, camcraft_app::tool_change::stored_marks(&self.world, &op));
         }
         let line = self.applied_line(name, n, edit);
         self.op_page.note = Some(line.clone());

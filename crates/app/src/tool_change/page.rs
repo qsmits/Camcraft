@@ -140,8 +140,10 @@ pub fn on_page(world: &World, stored: &Operation, typed: &Typed, page: &Operatio
     Changed { params: out.params, spindle_rpm: out.spindle_rpm, origins: out.origins, kept }
 }
 
-/// The marks of the operation, without those that its numbers do not bear out.
-fn stored_marks(world: &World, stored: &Operation) -> NumberOrigins {
+/// The marks of the operation, without those that its numbers do not bear out: for the page
+/// too, a mark of the file proves nothing by itself.
+#[must_use]
+pub fn stored_marks(world: &World, stored: &Operation) -> NumberOrigins {
     let Some(tool) = tool_named(world, &stored.tool) else { return stored.origins.clone() };
     numbers::proven(stored, &Cut::of_op(world, stored, &stored.tool, &tool))
 }
