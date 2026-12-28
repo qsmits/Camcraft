@@ -190,7 +190,7 @@ fn no_feed_reaches_the_program_as_zero() {
                 let mut d = Doc::new(&[("T", mill(10.0, 4, 4000.0, 1200.0))], "2D Contour");
                 camcraft_app::units::set(&d.w, unit);
                 d.h.execute(&d.w, SelectPost::new(&d.w, PostRef::Named("Fanuc".into())).expect("post"));
-                d.patch(json!({ "top_z": { "reference": "top_of_stock", "offset": 0.0 }, "bottom_z": { "reference": "top_of_stock", "offset": -3.0 }, "finish_passes": 1 }));
+                d.patch(json!({ "top_z": { "reference": "top_of_stock", "offset": 0.0 }, "bottom_z": { "reference": "top_of_stock", "offset": -3.0 }, "finish": { "allowance": 0.2, "passes": 1 } }));
                 d.patch(patch.clone());
                 d.patch(json!({ "spindle_rpm": rpm }));
                 match program(&mut d) {

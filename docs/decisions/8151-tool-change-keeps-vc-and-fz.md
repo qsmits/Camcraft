@@ -15,7 +15,8 @@ up outside of the open page.
    build, and a mark beside a number that its source does not give. The last one is worked out
    at the change itself: the stored number is compared with what the tool, the material and the
    machine gave until then (`landing::proven`). A mark that its number does not bear out is
-   taken away, so a later change does not trust it either. A number that an agent, a script or
+   taken away, so a later change does not trust it either. This holds for the speed, the feeds
+   and the steps, outside of the page and on it. A number that an agent, a script or
    a recipe states is typed.
 4. Each such change is one undo step with the command, the path is out of date where a number
    moved, and the status line and an agent (`moved`) get what moved: "Contour1 S1500 F120 to
@@ -25,7 +26,9 @@ up outside of the open page.
    earlier try is kept. When something else gives the operation other numbers, the tries are
    over and those numbers stand.
 6. "Use suggestion" gives the speed and the feed to this operation alone, in one undo step.
-   They count as typed. The tool and its other operations keep their values. "Save in the
+   Nobody typed them (owner, 28 Dec): with another material the operation takes what its tool
+   gives, else the suggestion again for a shipped tool, else the general values with the
+   warning. An edit of the tool in the same material makes the suggestion again. The tool and its other operations keep their values. "Save in the
    tool" is the only button that writes the tool; its operations then follow it by rule 1.
    A turning operation takes its surface speed from the tool (G96), so without a speed of its
    own it has only "Save in the tool". The suggested feed of a hole cycle is held to the feed
@@ -63,12 +66,16 @@ up outside of the open page.
    tool: both of its feeds are start values that the user sets, and it goes down beside the
    part. A retract is a rapid or a typed number.
 
-12. **A typed feed keeps what it was typed for.** Steel, aluminium and steel again give the same
-   feed in steel. In aluminium the speed goes up and the typed feed does not, so its feed per
-   tooth is lower there. The operation stores the teeth a minute that the feed was typed for
-   (`origins::Chip`), and the next slower speed counts from them. It only limits how far a feed
-   goes down, it is never a reason to raise one, and it counts only beside the feed that it was
-   stored with. F600 at S5800: S1500 F155, then S5800 F155, then S1500 F155, not F40.
+12. **What was typed is kept and never worked out again.** Each typed feed (cutting, plunge,
+   finish, ramp, entry) has the feed for each turn and the teeth of the moment when it was
+   typed, and a typed speed its surface speed (`origins::Chip`). What runs is the lower one of
+   the number that stands and of that chip at the teeth and the speed of now. The number that
+   stands is the ceiling. It never comes from a lowered number: F600 at S5800, then S1500 F155,
+   S5800 F155, S1500 F155, not F40. A copy takes it along. It counts only beside the number that
+   it was stored with; a number without one is typed for the tool and the speed of now.
+13. **No program has a feed under 1 mm/min.** A post writes whole mm/min, so it would be F0 or
+   more than was meant. The post refuses it by name, whoever gave it: each feed that the
+   operation states, and each that its path runs.
 
 **Limits are ceilings.** The number that stands, the machine, what the tool of a Drill or a
 Thread states, and for a feed that was typed on another tool the chip table and the maximum
@@ -91,8 +98,13 @@ values, with a warning and "Use suggestion".
 
 **The material is on the stock alone** (owner, 28 Dec): the operation page has one quiet line on
 the values that run, and a click on it shows the stock. A setup that takes over the stock of an
-earlier setup has the material of that stock; its stock page shows it read-only. The file keeps
-the word for each stock, so a project of before and an older build post the same. The material
+earlier setup reads the material of that stock each time (`stock_material::of_setup`, also for
+the checks of the post); its stock page shows it read-only. Nothing is copied: a stock of its own
+keeps its word for the day that the setup goes back to it, and a setup without a stock has the
+material too. A project of before in which such a setup ran another material keeps it there until
+the next pick, and the stock page says it. Where the two readings differ, the file says
+`block_material` for the setup and has version 115, because an older build would post another
+speed; each other file keeps its version. The material
 of the document (`set_work_material`, the key of the file) stays: it reads as that of a stock
 that states none, and the first pick writes it on the stock.
 
@@ -107,8 +119,9 @@ that states none, and the first pick writes it on the stock.
 - The steps are no matter of this rule: one that nobody typed follows the tool and the material,
   a typed one stays.
 - A typed number lands as it is typed, also over a limit, and the post names it, as before.
-- Under 1 mm/min nothing is made up: the edit of a tool is refused, also a speed alone, and
-  the post names the operation.
+- Under 1 mm/min nothing is made up: the edit of a tool is refused, also a speed alone.
+- A mill in a Drill operation gets no suggestion: the drill table does not speak for it.
+- The warning that a tool has no values for the material stays beside typed numbers.
 - A machine that does not run an operation (a lathe under a pocket) gives it no limit; the post
   refuses that pair of machine and operation by itself.
 - A tool that is held to the machine (#6878) keeps its feed per tooth, by the function that a
@@ -122,7 +135,7 @@ that states none, and the first pick writes it on the stock.
 - The typed stepover of a Face is a share of the cutter and keeps that share on the page.
 - Each number of a cut recipe counts as typed: somebody saved it.
 
-**In the file:** the marks of #8143, and `chip` beside them (point 12). An older build ignores both and posts the same numbers.
+**In the file:** the marks of #8143, and `typed_for` beside them (point 12). An older build ignores both and posts the same numbers.
 
 **Why:** the same rpm on another diameter is another cut, and the same mm/min with half the
 flutes is twice the chip. A mark alone cannot be trusted for a rise: seven times a door left a
@@ -133,8 +146,8 @@ our own chip table for aluminium, four of them more than the post accepts there.
 They state the top of the table now (`assets/tools/SOURCES.md`). Thus a new
 operation with a shipped tool is not refused for its feed in any material.
 
-**Dropped:** to store what a typed number means (surface speed, feed per tooth, a ceiling)
-beside the number; a cache of the tries; the rule of 27 Dec that nothing goes up outside of the
+**Dropped:** to copy the material to each stock of a block (it destroyed the setup's own word);
+one chip for all feeds of an operation; a cache of the tries; the rule of 27 Dec that nothing goes up outside of the
 page, which left aluminium at the feed of steel.
 
 **Cost to change later:** one function, with its tables in `app/tests/never_up.rs`,

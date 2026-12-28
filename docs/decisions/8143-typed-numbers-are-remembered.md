@@ -15,8 +15,8 @@ mm/min is both a typed feed and the start value of a kind.
   field and out of it is not typing.
 - An edit through a door that gives no names (a script with whole parameters) marks
   what it changes.
-- What a change of tool or material sets is the tool's. So is a suggestion
-  that an operation without its own speed takes together with the tool's row.
+- What a change of tool or material sets is the tool's. So is a suggestion that the user
+  takes.
 - A new operation compares one time, when it is made: a number that its tool
   gives there is the tool's, each other one was stated. A number that a patch, a
   hole pattern, "Face to size" or a cut recipe names is typed.
