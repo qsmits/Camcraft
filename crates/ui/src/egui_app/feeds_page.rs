@@ -231,8 +231,9 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
         units::Unit::Millimeters => (3, 0.001),
         units::Unit::Inches => (4, 0.0001),
     };
-    // A Drill has one feed, with its feed per revolution beside it; a tap feeds at its pitch.
-    if matches!(state.op_ui.params(), camcraft_app::operation::OpParams::Drill { .. }) {
+    // A tap feeds at its pitch: a feed per tooth would write a feed that does
+    // not post.
+    if super::holes_page::says::tap_feed(state).is_some() {
         return;
     }
     let rows = [

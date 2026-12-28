@@ -315,7 +315,7 @@ fn the_automatic_number_typed_over_itself_is_the_users() {
 fn a_tap_has_no_field_and_shows_the_way_to_its_tool() {
     let mut h = pair("Drill", ["TAP-M6", "TAP-M8"]);
     assert!(h.query_by_role_and_label(Role::SpinButton, SPINDLE).is_none());
-    assert!(h.query_by_label("1500 rpm").is_some() && h.query_by_label_contains("A tap runs the speed that its tool states").is_some());
+    assert!(h.query_by_label("1500 rpm").is_some() && h.query_by_label_contains(", set on the tool").is_some());
     let mut drill = pair("Drill", DRILLS);
     go(&mut drill, Door::Enter("2345"), &own(DRILLS));
     let tap = catalog().into_iter().find(|(n, _)| *n == "TAP-M6").map(|(_, t)| t).expect("tap");
