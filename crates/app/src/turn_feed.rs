@@ -163,6 +163,17 @@ pub(crate) fn on_change(params: &OpParams, own: Option<f64>, was: (&Tool, Option
     follow(params, Some(run(was)), run(now))
 }
 
+/// The feeds of the turning operation `params` go down with the speed, from `was` to `now` rpm, in
+/// whole mm/min. None goes up.
+pub(crate) fn hold_per_turn(params: &mut OpParams, was: Option<f64>, now: Option<f64>) {
+    let Some(share) = was.zip(now).map(|(was, now)| now / was).filter(|share| *share > 0.0 && *share < 1.0) else { return };
+    if let Some((feed, plunge)) = crate::cutting_turn::turn_feeds_mut(params) {
+        for f in [feed, plunge] {
+            *f = (*f * share + 1e-6).floor().max(f.min(1.0));
+        }
+    }
+}
+
 fn tool_named(world: &World, name: &str) -> Option<Tool> {
     crate::model::find_by_name(world, name).and_then(|e| crate::model::tool_of(world, &e))
 }

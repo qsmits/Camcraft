@@ -31,9 +31,22 @@ pub(crate) fn hold_to_share(p: &mut OpParams, made: impl Fn(Number) -> bool) {
 /// ("Auto") and an unset feed state nothing.
 pub(crate) fn each_feed(p: &mut OpParams, mut f: impl FnMut(&'static str, &mut f64)) {
     match p {
-        OpParams::Drill { feed, plunge_feed, .. } | OpParams::Thread { feed, plunge_feed, .. } => {
+        OpParams::Drill { feed, plunge_feed, deep_peck, .. } => {
             f("feed", feed);
             f("plunge feed", plunge_feed);
+            if let Some(v) = deep_peck.as_mut().and_then(|deep| deep.preposition_feed.as_mut()) {
+                f("pre-position feed", v);
+            }
+            return;
+        }
+        OpParams::Thread { feed, plunge_feed, .. } => {
+            f("feed", feed);
+            f("plunge feed", plunge_feed);
+            return;
+        }
+        OpParams::SlotUndercut(op) => {
+            f("feed", &mut op.feed);
+            f("plunge feed", &mut op.plunge_feed);
             return;
         }
         OpParams::Contour { finish_feed: Some(v), .. } => f("finish feed", v),
@@ -65,3 +78,7 @@ pub(crate) fn feeds(p: &OpParams) -> Vec<(&'static str, f64)> {
 pub(crate) fn main_feed(p: &OpParams) -> &'static str {
     if matches!(p, OpParams::Drill { .. }) { "plunge feed" } else { "feed" }
 }
+
+#[cfg(test)]
+#[path = "cut_feeds_tests.rs"]
+mod tests;

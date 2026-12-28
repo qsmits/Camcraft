@@ -300,6 +300,11 @@ fn moved(was: &Operation, now: &Operation, sure: &NumberOrigins, (from, to, same
     if let Some(m) = &out.speed {
         m.keep(&mut out.origins, to.tool.diameter);
     }
+    // The feeds of a turning kind have no marks. In another material they keep their feed per turn
+    // at most, as each typed one.
+    if from.name == to.name && from.material != to.material {
+        crate::turn_feed::hold_per_turn(&mut out.params, ran, spindle.or_else(|| to.tool_speed()));
+    }
     // #9631: the start value of a turning feed goes down to that of another insert or material.
     let turned = crate::turn_feed::on_change(&out.params, spindle, (from.tool, from.material), (to.tool, to.material));
     if let Some(params) = turned.filter(|_| from.name != to.name || from.material != to.material) {
