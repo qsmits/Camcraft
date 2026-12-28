@@ -8,7 +8,7 @@
 
 use camcraft_app::commands::{AddTool, ApplyCuttingData, ChangeTool, CreateOperation, CreateSetup, EditOperationLinks, EditOperationParams, GenerateOperation, History, PasteOperation, SelectPost, SetStock, SetStockMaterial, remember};
 use camcraft_app::operation::origins::{Number, Origin};
-use camcraft_app::operation::{KindInfo, OpParams, SrcRef, feed_rating, recipe, seed_for_tool, seed_params};
+use camcraft_app::operation::{KindInfo, OpParams, SrcRef, recipe, seed_for_tool, seed_params};
 use camcraft_app::schema::{Operation, PostRef};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tool_change::{Typed, on_page};
@@ -94,16 +94,16 @@ impl Doc {
 #[test]
 fn a_typed_feed_that_got_tiny_is_still_the_users() {
     let mut d = Doc::new(&[("T", mill(10.0, 4, 4000.0, 3000.0))], "2D Pocket");
-    d.patch(json!({ "feed": 20.0 }));
+    d.patch(json!({ "feed": 20.0, "top_z": { "reference": "top_of_stock", "offset": 0.0 }, "bottom_z": { "reference": "top_of_stock", "offset": -1.0 } }));
     for rpm in [100.0, 8000.0, 4000.0] {
         d.patch(json!({ "spindle_rpm": rpm }));
         assert!(d.runs("Op").1 <= 0.5, "S{rpm}: {:?}", d.runs("Op"));
         assert_eq!(d.named("Op").origins.of(Number::Feed), Origin::Typed);
-        let said = feed_rating::problems(&d.w);
-        assert!(said.iter().any(|p| p.starts_with("Op: feed 0.50 mm/min is under") && p.contains("type a higher feed")), "{said:?}");
+        let said = program(&mut d).expect_err("no post");
+        assert!(said.contains("Op: feed 0.5") && said.contains("is under the 1 mm/min") && said.contains("type a higher feed"), "{said}");
     }
     d.patch(json!({ "feed": 20.0 }));
-    assert_eq!((d.runs("Op").1, feed_rating::problems(&d.w)), (20.0, Vec::new()));
+    assert!(d.runs("Op").1 == 20.0 && program(&mut d).is_ok_and(|words| words.iter().any(|w| w == "F20.")));
 }
 
 /// The copy knows the four teeth that its feed was typed for.
@@ -191,6 +191,7 @@ fn no_feed_reaches_the_program_as_zero() {
                 camcraft_app::units::set(&d.w, unit);
                 d.h.execute(&d.w, SelectPost::new(&d.w, PostRef::Named("Fanuc".into())).expect("post"));
                 d.patch(json!({ "top_z": { "reference": "top_of_stock", "offset": 0.0 }, "bottom_z": { "reference": "top_of_stock", "offset": -3.0 }, "finish": { "allowance": 0.2, "passes": 1 } }));
+                d.patch(json!({ "plunge_feed": 300.0 }));
                 d.patch(patch.clone());
                 d.patch(json!({ "spindle_rpm": rpm }));
                 match program(&mut d) {

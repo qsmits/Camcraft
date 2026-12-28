@@ -197,11 +197,11 @@ fn a_feed_that_gave_way_is_the_one_of_the_tool() {
     d.edit("D3", |t| t.cutting[0].rpm = 6000.0);
     assert_eq!(d.feeds().0, 24.0);
     d.edit("D3", |t| t.cutting[0].rpm = 1500.0);
-    assert_eq!(d.feeds().0, 15.0, "its own 0.010 mm, also after the faster S6000");
+    assert_eq!(d.feeds().0, 24.0, "the row states F24 at S1500 now");
 }
 
-/// A suggestion states its speed also where that number stands already: another tool
-/// counts from it, not from the speed that was typed before.
+/// A suggestion takes the place of a typed speed also where that number stands already:
+/// another tool gives its own speed, and nothing of the one that was typed before.
 #[test]
 fn a_suggestion_states_a_speed_that_stands_already() {
     let grade = |t: Tool| Tool { tool_material: Some(ToolMaterial::Carbide), ..t };
@@ -213,7 +213,7 @@ fn a_suggestion_states_a_speed_that_stands_already() {
     d.h.execute(&d.w, ApplyCuttingData::new(&d.w, "Op").expect("suggestion"));
     assert_eq!(d.op().spindle_rpm, Some(2600.0), "the machine holds the suggestion too");
     d.take("D25");
-    assert_eq!(d.op().spindle_rpm, Some(104.0), "Vc 8 of the suggestion on 25 mm");
+    assert_eq!(d.op().spindle_rpm, None, "nobody typed it: the S2292 of the tool");
 }
 
 /// A project of before does not say for which speed a feed was typed. On a machine that

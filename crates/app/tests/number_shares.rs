@@ -345,15 +345,15 @@ fn another_kind_does_not_get_the_feed_of_the_one_before() {
     assert!(seen > 0, "no kind takes the ball");
 }
 
-/// A typed feed that a slower tool takes under 1 mm/min is not the user's number any more:
-/// the post names it.
+/// A typed feed that a slower tool takes under 1 mm/min is still the user's, and the post
+/// names it.
 #[test]
 fn a_feed_under_one_that_the_program_made_is_named() {
     let mut d = Doc::with(mill(10.0, 4, 4000.0, 1200.0), "2D Pocket");
     let plane = |offset: f64| json!({ "reference": "top_of_stock", "offset": offset });
     d.patch(json!({ "plunge_feed": 3.0, "top_z": plane(0.0), "bottom_z": plane(-3.0) }));
     d.edit(|t| t.rpm = 1000.0);
-    assert_eq!((d.feeds().1, d.op().origins.of(Number::Plunge)), (0.75, Origin::Given));
+    assert_eq!((d.feeds().1, d.op().origins.of(Number::Plunge)), (0.75, Origin::Typed));
     d.h.execute(&d.w, GenerateOperation::new(&d.w, "Op").expect("a path"));
     assert!(feed_rating::problems(&d.w).iter().any(|p| p.contains("under the 1 mm/min")), "{:?}", feed_rating::problems(&d.w));
 }

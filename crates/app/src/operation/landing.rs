@@ -142,7 +142,9 @@ pub(crate) fn at<'a>(op: &Operation, spindle: Option<f64>, to: &Cut<'_>, follow:
                 (now, limit) = (top, Some(why));
             }
         }
-        out.feeds.push(Moved { what, typed, per, wanted, now, limit, edges, teeth, away: s.away });
+        // One that a limit of another tool lowered is still one that was typed elsewhere.
+        let away = s.away || op.origins.chips.contains_key(&key(what));
+        out.feeds.push(Moved { what, typed, per, wanted, now, limit, edges, teeth, away });
     }
     hold_to_the_tool(op, &out.params, &its, spindle, to, &mut out.feeds);
     each_feed(&mut out.params, |what, f| {
@@ -270,7 +272,7 @@ fn moved(was: &Operation, now: &Operation, sure: &NumberOrigins, (from, to, same
         given.extend(origins::differing(&was.params, &now.params));
     }
     let mut op = now.clone();
-    for n in [Number::Feed, Number::Plunge, Number::Return] {
+    for (n, _) in origins::NUMBERS {
         if sure.of(n) != was.origins.of(n) && now.origins.of(n) == Origin::Given {
             op.origins.set(n, Origin::Unknown);
         }

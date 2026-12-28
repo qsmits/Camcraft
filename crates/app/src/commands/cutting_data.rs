@@ -171,7 +171,7 @@ impl ApplyCuttingData {
             });
         }
         let runs = op.spindle_rpm.unwrap_or_else(|| cutting_rows::rpm_in(world, op.setup.as_deref(), &tool));
-        if runs == s.rpm && params == op.params {
+        if runs == s.rpm && params == op.params && (op.origins.held_speed || op.spindle_rpm.is_none()) {
             return Err(already_runs(world, name, &s));
         }
         let edit = EditOperationParams::own_suggestion(world, name, params, s.rpm, &stated)?;
@@ -204,27 +204,21 @@ impl ApplyCuttingData {
         let op = model::find_by_name(world, name)
             .and_then(|e| model::operation_of(world, &e))
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        // The speed of a suggestion that the operation holds is not a typed one: the suggestion
+        // goes in the tool's row, and the operation runs that.
+        if op.spindle_rpm.is_some() && !op.origins.held_speed {
+            return Self::own(world, name);
+        }
         let tool = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| CommandError::NotFound(op.tool.clone()))?;
         let mut params = op.params.clone();
-        let mut next = tool.clone();
-        // The speed of a suggestion that the operation holds is not a typed one: the suggestion
-        // goes in the tool's row, and the operation runs that again.
-        let held = op.origins.held_speed;
-        let override_rpm = op.spindle_rpm.is_some() && !held;
-        // #8143: the speed the operation runs is its tool's row for the
-        // material in force on its setup; the suggestion lands in that row
-        // (the tool's own speed is the `Unknown` row's).
-        let rpm_now = op.spindle_rpm.unwrap_or_else(|| cutting_rows::rpm_in(world, op.setup.as_deref(), &tool));
-        if !override_rpm {
-            // S and F together, in the row that `rpm_in` reads for this setup.
-            // A material that is stated gets a row of its own: the general
-            // values speak for every other material.
-            let stated = crate::stock_material::in_force(world, op.setup.as_deref());
-            let from = if stated == Some(s.material) { with_row_of(&tool, &s) } else { tool.clone() };
-            next = cutting_rows::with_row_speed(&from, stated, s.rpm, Some(s.feed));
-        }
+        // #8143: S and F together, in the row that `rpm_in` reads for this setup.
+        // A material that is stated gets a row of its own: the general
+        // values speak for every other material.
+        let in_force = crate::stock_material::in_force(world, op.setup.as_deref());
+        let from = if in_force == Some(s.material) { with_row_of(&tool, &s) } else { tool.clone() };
+        let mut next = cutting_rows::with_row_speed(&from, in_force, s.rpm, Some(s.feed));
         let edit_params = if let Some(plan) = s.turning {
             // #891: a turning op takes the feed AND the plunge at the
             // suggested rpm, and the tool keeps the Vc and feed per rev
@@ -234,13 +228,7 @@ impl ApplyCuttingData {
             })?;
             *feed = s.feed;
             *plunge = plan.plunge_feed;
-            // #5172: an operation with its own spindle speed writes
-            // nothing to the shared tool - its Vc and feed per rev are
-            // the G96 words of every other operation on that tool.
-            if !override_rpm {
-                next.turning =
-                    Some(TurningData { vc: s.vc, feed_per_rev: s.fz, max_rpm: plan.max_rpm });
-            }
+            next.turning = Some(TurningData { vc: s.vc, feed_per_rev: s.fz, max_rpm: plan.max_rpm });
             (params != op.params).then_some(params)
         } else if s.hole.is_some() {
             // #897: a drill op takes the feed AND the plunge feed its
@@ -259,26 +247,19 @@ impl ApplyCuttingData {
             *feed = s.feed;
             moved.then_some(params)
         };
-        let next_override = if held {
-            Some(None)
-        } else if override_rpm && (rpm_now - s.rpm).abs() >= 1e-9 {
-            Some(Some(s.rpm))
-        } else {
-            None
-        };
-        let edit = match (edit_params, next_override) {
-            (Some(p), Some(r)) => Some(EditOperationParams::with_params_and_spindle_rpm(world, name, p, r, false)?),
-            (Some(p), None) => Some(EditOperationParams::new(world, name, p)?),
-            (None, Some(r)) => Some(EditOperationParams::with_spindle_rpm(world, name, r)?),
+        let edit = match (edit_params, op.origins.held_speed) {
+            (Some(p), true) => Some(EditOperationParams::with_params_and_spindle_rpm(world, name, p, None, false)?),
+            (Some(p), false) => Some(EditOperationParams::new(world, name, p)?),
+            (None, true) => Some(EditOperationParams::with_spindle_rpm(world, name, None)?),
             // The other feeds can still have to go with the speed.
-            (None, None) if next != tool => Some(EditOperationParams::new(world, name, op.params.clone())?),
-            (None, None) => None,
+            (None, false) if next != tool => Some(EditOperationParams::new(world, name, op.params.clone())?),
+            (None, false) => None,
         };
         // Without a speed of its own the operation runs the tool's row: its
         // feed is the tool's too. No other feed goes up with it (`commands::follow`).
         let hole = s.hole.is_some();
         let stated: &[(Number, f64)] = if s.turning.is_some() { &[] } else { &[(Number::Feed, s.feed), (Number::Plunge, s.feed)][..if hole { 2 } else { 1 }] };
-        let edit = edit.map(|e| e.suggested(!override_rpm, stated)).filter(EditOperationParams::changes);
+        let edit = edit.map(|e| e.suggested(stated)).filter(EditOperationParams::changes);
         // #7569: `judged`, not `new` - the suggestion reads the operation's
         // setup machine, and a hold here would read the active setup's
         // maximum. One machine judges the pair the suggestion states.

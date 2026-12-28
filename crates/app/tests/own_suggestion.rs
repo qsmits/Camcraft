@@ -97,18 +97,19 @@ fn use_suggestion_changes_this_operation_only_in_one_step() {
     assert_eq!(d.runs("A"), (5889.0, 1413.0, 353.0));
     assert_eq!((d.op("B"), d.tool()), (before.1.clone(), tool.clone()), "the tool and its other operation");
     assert!(d.op("A").stamp.is_none(), "the path is out of date");
-    assert_eq!(d.line("A"), "Mild steel \u{b7} the suggestion, in this operation only");
-    assert!(recipe::missing(&d.w, &d.op("A"), &d.tool()).is_none() && recipe::missing(&d.w, &d.op("B"), &d.tool()).is_some());
+    assert_eq!(d.line("A"), "Mild steel \u{b7} suggested values");
+    let warned = |name: &str| recipe::missing(&d.w, &d.op(name), &d.tool()).map(|m| (m.rest, m.remedy)).expect("a warning");
+    assert_eq!(warned("A"), ("The suggestion runs: S5889 F1413.".to_owned(), recipe::Remedy::SaveInTool));
+    assert_eq!(warned("B").1, recipe::Remedy::UseSuggestion);
     assert!(ApplyCuttingData::own(&d.w, "A").is_err(), "it runs already");
     let more = feed_hold::words(&d.w, &d.op("A"), &d.tool());
     assert_eq!(more, None, "the general values of the tool are no advice beside it");
     d.h.undo(&d.w);
     assert_eq!((d.op("A"), d.op("B"), d.tool()), (before.0, before.1, tool), "one undo step");
     d.h.redo(&d.w);
-    // The user took the numbers: another material does not raise them.
+    // Nobody typed the numbers: with another material the operation takes what its tool gives.
     d.material(ALU);
-    assert_eq!(d.runs("A"), (5889.0, 1413.0, 353.0));
-    assert_eq!(d.line("A"), "Aluminium 6061 \u{b7} speed and feed typed by you");
+    assert_eq!((d.runs("A"), d.line("A").as_str()), (d.runs("B"), "Aluminium 6061 \u{b7} general values of the tool"));
 }
 
 /// A plunge feed that nobody typed is a quarter of the suggested feed. A typed one above it
@@ -132,7 +133,9 @@ fn save_in_the_tool_writes_the_tool_and_its_operations_follow() {
     let mut d = Doc::new(mine(), "2D Pocket", &["A", "B", "C"], STEEL);
     d.patch("C", json!({ "spindle_rpm": 3000.0, "feed": 400.0 }));
     let warned = |name: &str| recipe::missing(&d.w, &d.op(name), &d.tool()).is_some();
-    assert_eq!((warned("B"), warned("C")), (true, false), "no advice beside a speed and a feed that the user typed");
+    assert_eq!((warned("B"), warned("C")), (true, true), "also beside a speed and a feed that the user typed");
+    let words = recipe::missing(&d.w, &d.op("C"), &d.tool()).map(|m| m.text());
+    assert_eq!(words.as_deref(), Some("T has no values for mild steel. You typed S3000 F400. Suggested: S5889 F1413."));
     d.own("A");
     let (own, typed) = (d.runs("A"), d.runs("C"));
     d.save("A");

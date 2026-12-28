@@ -117,12 +117,11 @@ impl EditOperationParams {
         Ok(edit)
     }
 
-    /// A suggestion stated the numbers `what`: with the row of the tool (`by_tool`) they
-    /// are the tool's, else they are typed.
-    pub(in crate::commands) fn suggested(mut self, by_tool: bool, what: &[(Number, f64)]) -> Self {
+    /// A suggestion in the row of the tool stated the numbers `what`: they are the tool's.
+    pub(in crate::commands) fn suggested(mut self, what: &[(Number, f64)]) -> Self {
         for (n, v) in what {
             crate::operation::origins::set(&mut self.next.params, *n, *v);
-            self.next.origins.set(*n, if by_tool { Origin::Given } else { Origin::Typed });
+            self.next.origins.set(*n, Origin::Given);
         }
         self
     }
