@@ -58,7 +58,7 @@ impl SetWorkMaterial {
             }
         }
         for (name, e) in &named {
-            let Some(op) = model::operation_of(world, e) else { continue };
+            let Some(op) = model::stored_operation_of(world, e) else { continue };
             let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
                 continue;
             };
@@ -68,7 +68,7 @@ impl SetWorkMaterial {
             let prev_in_force = crate::stock_material::in_force(world, op.setup.as_deref());
             let own = crate::setup::stock_entity(world, op.setup.as_deref()).and_then(|e| crate::stock_material::of_entity(world, &e));
             if let Some(params) = after_pick(&op, &tool, (prev_in_force, material), next, own.is_none()) {
-                ops.push(EditOperationParams::new(world, name, params)?);
+                ops.push(EditOperationParams::by_rule(world, name, params)?);
             }
         }
         Ok(Self { prev, next, tools, ops })
@@ -119,7 +119,7 @@ impl ApplyCuttingData {
     pub fn new(world: &World, name: &str) -> Result<Self, CommandError> {
         let s = cutting::suggest(world, name).map_err(CommandError::Invalid)?;
         let op = model::find_by_name(world, name)
-            .and_then(|e| model::operation_of(world, &e))
+            .and_then(|e| model::stored_operation_of(world, &e))
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
         let tool = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
@@ -183,7 +183,7 @@ impl ApplyCuttingData {
         // #7569: `judged`, not `new` - the suggestion reads the operation's
         // setup machine, and a hold here would read the active setup's
         // maximum. One machine judges the pair the suggestion states.
-        let change = if next == tool { None } else { Some(ChangeTool::judged(world, &op.tool, next, true)?.but(name)) };
+        let change = if next == tool { None } else { Some(ChangeTool::judged(world, &op.tool, next, true)?) };
         if edit.is_none() && change.is_none() {
             let u = crate::units::of(world);
             return Err(CommandError::Invalid(format!(

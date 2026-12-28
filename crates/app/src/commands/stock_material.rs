@@ -49,7 +49,7 @@ impl SetStockMaterial {
         let material = next.or_else(|| crate::cutting::material_of(world));
         let mut ops = Vec::new();
         for (name, e) in model::named_entities(world) {
-            let Some(op) = model::operation_of(world, &e) else { continue };
+            let Some(op) = model::stored_operation_of(world, &e) else { continue };
             // #8143: keyed on the stock entity, so setups that share a stock all follow it.
             if stock_material::block_of(world, op.setup.as_deref()) != stock_name {
                 continue;
@@ -60,7 +60,7 @@ impl SetStockMaterial {
             let prev_in_force = stock_material::in_force(world, op.setup.as_deref());
             let named = setup::stock_entity_name(world, op.setup.as_deref()) == stock_name;
             if let Some(params) = after_pick(&op, &tool, (prev_in_force, material), crate::cutting::material_of(world), named) {
-                ops.push(EditOperationParams::new(world, &name, params)?);
+                ops.push(EditOperationParams::by_rule(world, &name, params)?);
             }
         }
         Ok(Self { stock_name, prev, own, next, ops })

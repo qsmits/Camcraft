@@ -267,8 +267,6 @@ pub(crate) fn start_value(params: &OpParams, tool: &Tool, material: Option<WorkM
 /// change from `prev` (see [`seed_feed_for_tool`]), or `None` when nothing
 /// would move. #8143: a number the user typed stays. A feed or a step moves
 /// only while it is still the previous row's number or the kind's own seed.
-/// #9696: a feed that is the number of another row of the tool goes down too,
-/// and the plunge feed follows the feed (`start_feeds`).
 #[must_use]
 pub fn reseeded_params(
     params: &OpParams,
@@ -286,13 +284,10 @@ pub fn reseeded_params(
         let was = *feed;
         let seeded = row_in(tool, prev).is_some_and(|p| same(p.feed, was))
             || base.as_mut().and_then(|b| cutting::feed_mut(b).map(|f| *f)).is_some_and(|d| same(d, was));
-        // #9696: from the number of another row (a material without a row stood between) only down.
-        let to = if seeded { r.feed } else { crate::start_feeds::lower(tool, was, r.feed) };
-        if !same(was, to) {
-            *feed = to;
+        if seeded && !same(was, r.feed) {
+            *feed = r.feed;
             moved = true;
         }
-        moved |= crate::start_feeds::follow_plunge(&mut next, was, tool, r.feed);
     }
     // #8143: a Drill or Thread op takes the tool's stated feed (#2598) like the milling kinds, each
     // field on its own: a feed or a plunge feed the user typed stays.

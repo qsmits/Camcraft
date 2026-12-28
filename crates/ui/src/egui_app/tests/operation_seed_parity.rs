@@ -107,7 +107,7 @@ fn the_two_doors_name_a_new_operation_by_one_rule() {
 }
 /// One live MCP call on the window's world, allowed once as the window's
 /// Allow does (`load_machine` and `post` always wait for it).
-fn mcp_allowed(h: &mut Shell, name: &str, arguments: Value) -> Value {
+pub(super) fn mcp_allowed(h: &mut Shell, name: &str, arguments: Value) -> Value {
     let request = json!({
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": { "name": name, "arguments": arguments.clone() },

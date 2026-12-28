@@ -127,7 +127,7 @@ pub fn collect(world: &World) -> ProjectFile {
                     gap_word: d.gap_word.as_ref().and_then(|w| serde_json::to_value(w).ok()),
                 });
             let op_meta = model::operation_meta_of(world, &entity);
-            let operation = model::operation_of(world, &entity).map(|op| OperationDto {
+            let operation = model::stored_operation_of(world, &entity).map(|op| OperationDto {
                 label: op_meta.label,
                 order: op_meta.order,
                 places_follow: crate::commands::turn_places::follows(world, &op, &op_meta.needs_review),
@@ -151,6 +151,7 @@ pub fn collect(world: &World) -> ProjectFile {
                 suppressed: op.suppressed,
                 spindle_rpm: op.spindle_rpm,
                 setup: op.setup,
+                open_feeds: Some(crate::open_feeds::of(world, &entity)).filter(|o| o.any()),
                 failure: crate::operation::failure_of(world, &entity).as_ref().map(super::FailureDto::from_failure),
                 probe_results: crate::operation::probe_results_of(world, &entity)
                     .as_ref()

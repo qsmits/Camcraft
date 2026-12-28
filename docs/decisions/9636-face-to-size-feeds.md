@@ -1,47 +1,52 @@
-## #9636 - a face to size takes the feeds of its tool when nobody gives one
+## #9636 - a face to size runs the feeds of its tool when nobody gives one
 
-**Decided.** `FaceToSizeSpec` states a feed or none. The command fills in what is
-missing, when it makes the Face: the feed of the tool from the row in force for
-the material of the stock (the new box included), and a quarter of it to plunge.
-The Stock page and MCP `face_to_size` give only what the user or the agent gave.
+**Decided.** `FaceToSizeSpec` states a feed or none. For a feed that is missing, the
+operation stores the start value that a face to size always had, 1200 and 300 mm/min,
+with a mark that nobody gave it (`OpenFeeds`, one mark for each of the two feeds). What
+runs is worked out where the operation is read (`open_feeds.rs`), as the speed is:
 
-- A feed that is given stays, also one above the tool.
-- A plunge feed that is missing is a quarter of the lower of two feeds: that of the
-  tool and the one that is given.
-- A plunge feed that nobody gave is rounded down to a whole mm/min. It is at least 1,
-  because a post can write less as F0, and never above the cutting feed.
-- On the page a number that the user types counts as given, also when it is the one
-  that the page shows.
-- A feed that nobody gave is never above the start values 1200 and 300 of before, when
-  the command makes the Face. A tool that states more keeps them.
-- **After a change (#9696)** a feed that nobody gave follows the material of the stock
-  in each chain of changes, for a face to size and for each other milling operation.
-  An operation stores a number and not who gave it. So a feed is a start value while
-  it is a number that its tool gives for ANY material, its general feed, or 1200. The
-  plunge feed is one while it is the quarter of such a feed, or 300.
-  - From the row of the material before, and from 1200, the feed goes to the new row,
-    up or down, as before. From each other start value it only goes down.
-  - An edit of the tool takes along the feed that still has the old number of the row
-    in force, in the same undo step. Another tool, or an edit of another row, can take
-    a number out of the tool: the feed goes down to the next number that the tool gives.
-- The page shows the feeds that the command will use. A typed one stays when the
-  user chooses another tool, and the other one follows.
-- A tool that states no usable feed: the command asks for the feed. It does not
-  make one up.
-- The recorded request `face_to_size` has the two feeds as a number or `null`.
-  Both keys stay required, so each older request reads as before.
+- the feed: the lower one of the stored number and the feed of the tool for the material
+  in force (its row, else its own number);
+- the plunge feed: the lower one of the stored number and a quarter of the feed, or of the
+  feed of the tool where the user gave a higher one. It is rounded down to a whole mm/min.
+- Neither is below 1 mm/min for a tool that states less, because a post can write less as
+  F0. A tool that states no usable feed: the command asks for the feed.
 
-**Why.** The page and the tool filled in 1200 and 300. For a mill with S4000 F400
-that is three times its feed, and the command could not see that nobody gave it.
+`model::operation_of` gives the operation as it runs, so each reader is right by default:
+the path and its stamp, the checks, the page, the lists, MCP. A command that writes an
+operation back starts from `model::stored_operation_of`.
 
-**Dropped.** A mark on the operation that a command filled the feed in: #9497 adds
-one, with a new form of the project file, and each place that makes or copies an
-operation has to carry it. The set of numbers also repairs the operations in files
-that exist. A start value for the depth per pass and the stepover from the tool:
-MCP asks for both, and the page shows them before the user adds the Face.
+- **Nothing moves the mark or the stored number for this rule.** The stored numbers go the
+  way of each other operation, by the code that was there. So what runs is never faster
+  than before, in any sequence, also where a mark is lost, wrong or old.
+- A feed is given, and its mark goes, when a patch names it (also with the number that
+  runs), when the user types it on the page (also the number that is shown), when an edit
+  writes another number, or when the user takes a suggestion. The tool never raises or
+  lowers a given feed.
+- A copy, a duplicate and a cut recipe have the stored numbers and the marks.
+- On the open page the draft has the stored numbers; the page shows those that run.
+- The project file has the optional key `open_feeds`, with no version step, as `failure`.
+  An older build ignores it: there the operation runs its stored 1200 and 300.
+- An operation without a mark has the stamp that it had. With a mark the stamp has the feeds
+  that run, so a changed row, tool or material makes the path stale.
+- The recorded request `face_to_size` has the two feeds as a number or `null`. Both keys
+  stay required, so each older request reads as before.
 
-**What it cannot see.** A typed number that is equal to a number of the tool counts
-as a start value, as a typed 1200 did before.
+**Why.** The page and the tool filled in 1200 and 300. For a mill with S4000 F400 that is
+three times its feed, and the command could not see that nobody gave it.
 
-**Cost to change later.** The rule is in `start_feeds.rs`; #9497 replaces it with its
-marks.
+**Dropped.** Two earlier forms stored the lowered feed.
+- The first one asked the number: a feed was a start value while it was one that its tool
+  gives. The numbers of the tool change under it: a material without a row, an edit of the
+  row, an import, two edits of a row that does not run, and a row that goes above 1200 and
+  back left a feed that was too high.
+- The second one remembered the number of before beside the lowered feed and moved it with
+  each command. Each way that makes or changes an operation had to move the two in step: a
+  move between setups, a paste, a duplicate, a deleted tool, two tools on one page, an agent
+  under an open page and a recipe did not.
+Also dropped: the same rule for the other milling kinds. They stay as they are (#9696). A
+start value for the depth per pass and the stepover from the tool: MCP asks for both, and
+the page shows them before the user adds the Face.
+
+**Cost to change later.** The rule is in `open_feeds.rs`. #9497 has marks for more numbers
+and can take its place; the stored numbers need no change then.

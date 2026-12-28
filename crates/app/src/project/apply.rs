@@ -927,7 +927,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                 if let Some(f) = &odto.failure {
                     entity.entity_view(world).set(f.to_failure(&dto.name)?);
                 }
-                // #7729: the probe measurements imported from a controller log.
+                crate::open_feeds::set(world, &entity, odto.open_feeds.unwrap_or_default());
                 if let Some(pr) = &odto.probe_results {
                     entity.entity_view(world).set(pr.to_results(&dto.name)?);
                 }

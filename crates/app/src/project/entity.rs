@@ -452,10 +452,10 @@ pub struct OperationDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<super::FailureDto>,
     /// #7729: the probe measurement results imported from a controller
-    /// log; absent - no import, so no version bump (the `area` and
-    /// `failure` precedent).
+    /// log; absent - no import, so no version bump (as `area`, `failure`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe_results: Option<super::ProbeResultsDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub open_feeds: Option<crate::open_feeds::OpenFeeds>, // #9636, as `failure`
 }
 
 impl MoveDto {

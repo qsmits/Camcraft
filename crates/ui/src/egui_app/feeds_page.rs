@@ -12,6 +12,7 @@
 
 use egui::Ui;
 
+use camcraft_app::open_feeds::OpenFeeds;
 use camcraft_app::cutting;
 use camcraft_app::model;
 use camcraft_app::tools::ToolMaterial;
@@ -250,6 +251,20 @@ fn op_chip_load_rows(ui: &mut Ui, state: &mut State, tool: &camcraft_app::tools:
     if let (Some(f), camcraft_app::operation::OpParams::Drill { feed, .. }) = (typed, &mut state.op_ui.params) {
         *feed = f;
     }
+}
+
+/// Draw the row of a feed. #9636: a number that the user types there is given, also when it
+/// is the one that stood there; the page takes it with [`take_given`].
+pub(super) fn feed_row(ui: &mut Ui, name: &str, draw: impl FnOnce(&mut Ui)) {
+    if super::fields::numeric::typed_in(ui, draw) {
+        let of = OpenFeeds { feed: name == "feed", plunge_feed: name == "plunge_feed" };
+        ui.data_mut(|d| d.insert_temp(egui::Id::unique("op_page_given_feed"), of));
+    }
+}
+
+/// The feed that the user typed on the page in this frame.
+pub(super) fn take_given(ui: &Ui) -> OpenFeeds {
+    ui.data_mut(|d| d.remove_temp(egui::Id::unique("op_page_given_feed"))).unwrap_or_default()
 }
 
 fn plunge_feed_mut(p: &mut camcraft_app::operation::OpParams) -> Option<&mut f64> {

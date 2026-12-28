@@ -12,6 +12,7 @@
 use serde_json::{Map, Value};
 
 use camcraft_app::commands::PageEdit;
+use camcraft_app::open_feeds::{OpenFeeds, pair};
 use camcraft_app::operation::OpParams;
 use camcraft_app::project::{params_from_stored_json, params_to_json};
 
@@ -26,6 +27,19 @@ pub(super) const SOURCE: &str = "@source";
 pub(super) const AREA: &str = "@area";
 pub(super) const COOLANT: &str = "@coolant";
 pub(super) const SPINDLE: &str = "@spindle";
+
+/// The two feeds, by their names in the project file.
+const FEED: &str = "feed";
+const PLUNGE: &str = "plunge_feed";
+
+/// The feeds whose number or mark differs.
+fn feeds_differ(a: &Fields, b: &Fields) -> OpenFeeds {
+    let (x, y) = (pair(&a.params), pair(&b.params));
+    OpenFeeds {
+        feed: a.open.feed != b.open.feed || x.map(|p| p.0) != y.map(|p| p.0),
+        plunge_feed: a.open.plunge_feed != b.open.plunge_feed || x.map(|p| p.1) != y.map(|p| p.1),
+    }
+}
 
 /// `draft`'s edits of `base`, on `now`. `None` when there are none, or when
 /// they are for another kind of operation.
@@ -49,6 +63,10 @@ pub(super) fn onto(base: &Fields, draft: &Fields, now: &Fields) -> Option<Fields
         area: pick(draft.area != base.area).area.clone(),
         coolant: pick(draft.coolant != base.coolant).coolant,
         spindle_rpm: pick(draft.spindle_rpm != base.spindle_rpm).spindle_rpm,
+        open: OpenFeeds {
+            feed: pick(feeds_differ(draft, base).feed).open.feed,
+            plunge_feed: pick(feeds_differ(draft, base).plunge_feed).open.plunge_feed,
+        },
         params,
     })
 }
@@ -66,6 +84,7 @@ pub(super) fn landed(base: Option<&Fields>, before: &Fields, edit: &PageEdit, dr
         area: edit.area.clone().unwrap_or_else(|| before.area.clone()),
         coolant: edit.coolant.unwrap_or(before.coolant),
         spindle_rpm: edit.spindle_rpm.unwrap_or(before.spindle_rpm),
+        open: edit.open.unwrap_or(before.open),
     };
     // The draft as the user means it, on the document before the edit. A
     // draft equal to its base has nothing left to send (a parked page): it
@@ -91,6 +110,7 @@ pub(super) fn without(now: &Fields, draft: &Fields, paths: &[String]) -> Option<
         area: pick(own(AREA)).area.clone(),
         coolant: pick(own(COOLANT)).coolant,
         spindle_rpm: pick(own(SPINDLE)).spindle_rpm,
+        open: OpenFeeds { feed: pick(own(FEED)).open.feed, plunge_feed: pick(own(PLUNGE)).open.plunge_feed },
         params: back(&draft.params, mine)?,
     })
 }
@@ -109,6 +129,12 @@ pub(super) fn changed_paths(from: &Fields, to: &Fields) -> Vec<String> {
         && let (Some(a), Some(b)) = (fields_of(&from.params), fields_of(&to.params))
     {
         diff("", &a, &b, &mut out);
+    }
+    // A feed that the user typed as the number that is stored.
+    for (path, was, is) in [(FEED, from.open.feed, to.open.feed), (PLUNGE, from.open.plunge_feed, to.open.plunge_feed)] {
+        if was != is && !out.iter().any(|p| p == path) {
+            out.push(path.to_owned());
+        }
     }
     out
 }

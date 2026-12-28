@@ -13,7 +13,7 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::commands::{BatchCommand, Command, CommandError, CreateOperation, SetStock};
+use crate::commands::{BatchCommand, Command, CommandError, CreateOperation, SetStock, WithOpenFeeds};
 use crate::model;
 use crate::operation::{Height, OpParams, SrcRef};
 use crate::schema::Location;
@@ -366,7 +366,7 @@ impl FaceToSize {
         if let Some(s) = stock {
             steps.push(Box::new(s));
         }
-        steps.push(Box::new(op));
+        steps.push(Box::new(WithOpenFeeds::new(op, &name, feeds::open_of(spec))));
         Ok(Self { operation: name, stock_set, origins_fixed, batch: BatchCommand::new("Face to size", steps) })
     }
 

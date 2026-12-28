@@ -120,13 +120,13 @@ pub(super) fn fields(ui: &mut Ui, world: &World, params: &mut OpParams, cx: &mut
                 hint(ui, "rows stop a tool radius short of a hole and cross it at clearance; cut-across runs through a bore at feed");
             }
             if tab == SEC_FEEDS {
-                prop_row(ui, "Feed", |ui| num_feed(ui, u, feed));
+                super::feeds_page::feed_row(ui, "feed", |ui| prop_row(ui, "Feed", |ui| num_feed(ui, u, feed)));
                 hint(ui, "Feed is the cutting speed along the row.");
                 check_row(ui, "Climb milling", climb);
                 hint(ui, "Climb milling cuts in the climb direction.");
             }
             if tab == adv(SEC_FEEDS) {
-                prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed));
+                super::feeds_page::feed_row(ui, "plunge_feed", |ui| prop_row(ui, "Plunge feed", |ui| num_feed(ui, u, plunge_feed)));
                 hint(ui, "Plunge feed is the feed of the plunge into the cut.");
             }
         }

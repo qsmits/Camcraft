@@ -75,7 +75,7 @@ impl State {
             *self.status = format!("copy failed: operation '{name}' was not found");
             return;
         };
-        let Some(operation) = model::operation_of(&self.world, &entity) else {
+        let Some(operation) = model::stored_operation_of(&self.world, &entity) else {
             *self.status = format!("copy failed: '{name}' is not an operation");
             return;
         };
@@ -87,7 +87,7 @@ impl State {
         let label = model::operation_label(&self.world, name, &entity);
         self.operation_clipboard = Some(OperationClipboard {
             places: camcraft_app::commands::turn_places::Places::copy(&self.world, &operation), label: label.clone(), operation,
-            needs_review: meta.needs_review,
+            needs_review: meta.needs_review, open: camcraft_app::open_feeds::of(&self.world, &entity),
         });
         *self.status = format!("copied operation {label}");
     }

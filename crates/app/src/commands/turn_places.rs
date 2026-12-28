@@ -189,7 +189,7 @@ impl Changes {
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {
         let mut edits = Vec::new();
         for (name, e) in setup::operation_order(world) {
-            let Some(op) = model::operation_of(world, &e) else { continue };
+            let Some(op) = model::stored_operation_of(world, &e) else { continue };
             let delta = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))?;
             let asks = asks(&op);
             if delta.is_none() && !asks {

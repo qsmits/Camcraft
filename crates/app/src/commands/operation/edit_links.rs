@@ -28,7 +28,7 @@ impl EditOperationLinks {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
-        let prev = model::operation_of(world, &entity)
+        let prev = model::stored_operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         if let Some(why) = prev.params.face_floor_stock_refusal() {
             return Err(CommandError::Invalid(why.into()));
@@ -57,11 +57,8 @@ impl EditOperationLinks {
                     } else if let Some(rpm) = next.spindle_rpm {
                         validate_spindle_rpm(world, tool, &next.params, rpm)?;
                     }
-                    // #9696: and a feed of the old tool does not stay as a typed one.
-                    let old = model::find_by_name(world, &prev.tool).and_then(|e| model::tool_of(world, &e));
-                    if let Some(p) = crate::start_feeds::retargeted(
+                    if let Some(p) = crate::cutting_rows::retargeted_params(
                         &next.params,
-                        old.as_ref(),
                         &t,
                         crate::stock_material::in_force(world, prev.setup.as_deref()),
                         crate::cutting::material_of(world),

@@ -371,9 +371,7 @@ fn rest_pocket_draft_rows(state: &State, out: &mut Vec<IssueRow>) {
         return;
     }
     // A draft that mirrors an operation that has changed since is old: it is not what the page would apply.
-    let still = camcraft_app::model::find_by_name(&state.world, &state.op_ui.name)
-        .and_then(|e| camcraft_app::model::operation_of(&state.world, &e))
-        .is_some_and(|op| state.op_ui.over(&op));
+    let still = state.stored_fields(&state.op_ui.name).is_some_and(|now| state.op_ui.base.as_deref() == Some(&now));
     if !still {
         return;
     }

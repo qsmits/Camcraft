@@ -247,7 +247,6 @@ pub struct ChangeTool {
     next: Tool,
     /// #6878: the stated speed was held to the machine's maximum.
     hold: Option<String>,
-    along: along::Along, // #9696: the operations whose feed is a number that this edit takes away
 }
 
 impl ChangeTool {
@@ -258,7 +257,7 @@ impl ChangeTool {
         // the speed that lands.
         let (next, hold) = Self::cap(world, name, next)?;
         let mut cmd = Self::judged(world, name, next, true)?;
-        (cmd.hold, cmd.along) = (hold, along::Along::of(world, name, &cmd.prev, &cmd.next, true)); // they ride the command
+        cmd.hold = hold; // the hold rides the command
         Ok(cmd)
     }
 
@@ -359,7 +358,12 @@ impl ChangeTool {
                 ))
             })?;
         }
-        Ok(ChangeTool { name: name.to_string(), hold: None, along: along::Along::of(world, name, &prev, &next, false).when(follow), prev, next })
+        Ok(ChangeTool {
+            name: name.to_string(),
+            prev,
+            next,
+            hold: None,
+        })
     }
 }
 
@@ -373,11 +377,9 @@ impl Command for ChangeTool {
                 .entity_view(world)
                 .set(ToolDef { tool: self.next.clone(), number });
         }
-        self.along.apply(world);
     }
 
     fn invert(&self, world: &World) {
-        self.along.invert(world);
         if let Some(entity) = model::find_by_name(world, &self.name) {
             let number = model::tool_number_of(world, &entity);
             entity
@@ -390,8 +392,6 @@ impl Command for ChangeTool {
 #[path = "tool_clamp.rs"]
 pub(crate) mod clamp;
 
-#[path = "tool_along.rs"]
-mod along;
 #[path = "tool_delete.rs"]
 mod delete;
 pub use delete::DeleteTool;

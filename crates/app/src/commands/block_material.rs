@@ -262,7 +262,7 @@ pub(super) fn apply(world: &World, command: impl Command + 'static) -> (Box<dyn 
     // Few commands get here, so only they pay for the numbers of before: back and again, as undo
     // and redo do.
     let read = |name: &String| {
-        let op = model::find_by_name(world, name).and_then(|e| model::operation_of(world, &e))?;
+        let op = model::find_by_name(world, name).and_then(|e| model::stored_operation_of(world, &e))?;
         Some((Stood::of(world, &op)?, op))
     };
     command.invert(world);

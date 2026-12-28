@@ -208,7 +208,7 @@ mod contour_plunge_feed;
 mod contour_finish;
 // #7529: one label for each row of "Tool and cutting data".
 mod row_labels_unique;
-mod operation_seed_parity; // #6882: the page and MCP seed and name a new op alike.
+mod operation_seed_parity; mod feeds_nobody_gave; // #6882: the page and MCP seed and name a new op alike.
 // #1119: the census of unnamed widgets, run from the layout tests.
 mod name_census;
 // #1119 slice 6: the setup rows with their own label name each control.

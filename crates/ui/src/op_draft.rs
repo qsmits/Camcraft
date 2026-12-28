@@ -13,9 +13,9 @@
 //! Provenance: our own page law; the three-way merge is the textbook one.
 
 use camcraft_app::commands::{CommandError, EditOperationPage, PageEdit};
+use camcraft_app::open_feeds::OpenFeeds;
 use camcraft_app::operation::{AreaControls, CoolantMode, OpParams, SrcRef};
-use camcraft_app::schema::Operation;
-use camcraft_app::model;
+use camcraft_app::{model, schema::Operation};
 
 use crate::state::{CommandKind, ErrorScope, OpUi, State, UiTarget};
 
@@ -34,10 +34,11 @@ pub(crate) use esc::NextEsc;
 use esc::Discarded;
 #[path = "op_draft_names.rs"]
 mod names;
+#[path = "op_draft_open.rs"] mod open;
 #[path = "op_draft_hold.rs"]
 mod hold;
 pub(crate) use hold::{leaves_the_caret, needs_the_page};
-pub(crate) use names::Mark;
+pub(crate) use names::Mark; pub use open::Shown;
 
 /// Fields edited on the operation page.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,27 +49,31 @@ pub struct Fields {
     pub area: AreaControls,
     pub coolant: CoolantMode,
     pub spindle_rpm: Option<f64>,
+    /// The feeds of `params` that nobody gave: `params` has the stored numbers (`op_draft_open`).
+    pub open: OpenFeeds,
 }
 
 impl Fields {
+    /// The stored operation `op`, with the feeds `open` that nobody gave.
     #[must_use]
-    pub fn of(op: &Operation) -> Self {
+    pub fn of(op: &Operation, open: OpenFeeds) -> Self {
         Fields {
             tool: op.tool.clone(),
             src: op.src.clone(),
             params: op.params.clone(),
             area: op.area.clone(),
             coolant: op.coolant,
-            spindle_rpm: op.spindle_rpm,
+            spindle_rpm: op.spindle_rpm, open,
         }
     }
 
     #[must_use]
     pub fn of_draft(ui: &OpUi) -> Self {
+        let (params, open) = ui.to_store();
         Fields {
             tool: ui.tool.clone(),
             src: ui.src(),
-            params: ui.params.clone(),
+            params, open,
             area: ui.area.clone(),
             coolant: ui.coolant,
             spindle_rpm: ui.spindle_rpm,
@@ -78,10 +83,11 @@ impl Fields {
     /// What turns `from` into this one.
     fn edit_of(&self, from: &Fields) -> PageEdit {
         let tool = (self.tool != from.tool).then(|| self.tool.clone());
+        let numbers = tool.is_some() || self.params != from.params || self.open != from.open;
         PageEdit {
             src: (self.src != from.src).then(|| self.src.clone()),
             // A new tool seeds its own feeds: the numbers of the page go with it.
-            params: (tool.is_some() || self.params != from.params).then(|| self.params.clone()),
+            params: numbers.then(|| self.params.clone()), open: numbers.then_some(self.open),
             area: (self.area != from.area).then(|| self.area.clone()),
             coolant: (self.coolant != from.coolant).then_some(self.coolant),
             spindle_rpm: (self.spindle_rpm != from.spindle_rpm).then_some(self.spindle_rpm),
@@ -143,10 +149,7 @@ pub(crate) struct PageState {
 }
 
 fn op_of(state: &State, name: &str) -> Option<Operation> {
-    if name.is_empty() {
-        return None;
-    }
-    model::find_by_name(&state.world, name).and_then(|e| model::operation_of(&state.world, &e))
+    model::find_by_name(&state.world, name).filter(|_| !name.is_empty()).and_then(|e| model::operation_of(&state.world, &e))
 }
 
 /// "2 edits", "1 edit".
@@ -164,19 +167,18 @@ impl State {
         model::find_by_name(&self.world, name).map_or_else(|| name.to_owned(), |e| model::operation_label(&self.world, name, &e))
     }
 
-    /// Another tool on the open page: its own feeds, and no speed for a tool that does
-    /// not spin, as the document will have them (`EditOperationLinks` seeds the same).
-    pub(crate) fn put_tool_in_draft(&mut self, tool: &str) {
-        let was = std::mem::replace(&mut self.op_ui.tool, tool.to_owned());
-        let named = |name: &str| model::find_by_name(&self.world, name).and_then(|e| model::tool_of(&self.world, &e));
-        let (old, Some(t)) = (named(&was), named(tool)) else { return };
+    /// Another tool on the open page, on its stored numbers: the tool's own feeds, and
+    /// no speed for a tool that does not spin (`EditOperationLinks` seeds the same).
+    fn seed_tool_in_draft(&mut self, tool: &str) {
+        let old = std::mem::replace(&mut self.op_ui.tool, tool.to_owned());
+        let Some(t) = model::find_by_name(&self.world, tool).and_then(|e| model::tool_of(&self.world, &e)) else { return };
         if !camcraft_app::posting::spins_spindle(t.kind) {
             self.op_ui.spindle_rpm = None;
         }
         let setup = op_of(self, &self.op_ui.name).and_then(|op| op.setup);
         let material = camcraft_app::stock_material::in_force(&self.world, setup.as_deref());
         let document = camcraft_app::cutting::material_of(&self.world);
-        if let Some(params) = camcraft_app::start_feeds::retargeted(&self.op_ui.params, old.as_ref(), &t, material, document).or_else(|| camcraft_app::turn_feed::on_tool_change(&self.world, setup.as_deref(), &self.op_ui.params, self.op_ui.spindle_rpm, &was, &t)) {
+        if let Some(params) = camcraft_app::cutting_rows::retargeted_params(&self.op_ui.params, &t, material, document).or_else(|| camcraft_app::turn_feed::on_tool_change(&self.world, setup.as_deref(), &self.op_ui.params, self.op_ui.spindle_rpm, &old, &t)) {
             self.op_ui.params = params;
         }
     }
@@ -187,15 +189,15 @@ impl State {
         if self.op_ui.name != name {
             return op;
         }
-        let Fields { tool, src, params, area, coolant, spindle_rpm } = Fields::of_draft(&self.op_ui);
-        Operation { tool, src, params, area, coolant, spindle_rpm, ..op }
+        let Fields { tool, src, area, coolant, spindle_rpm, .. } = Fields::of_draft(&self.op_ui);
+        Operation { tool, src, params: self.op_ui.params.clone(), area, coolant, spindle_rpm, ..op }
     }
 
     /// The document changed under the draft: the edits stay, and each field
     /// that the user did not touch takes the new value. A draft without edits
     /// is the operation as it stands.
     pub(crate) fn mirror_operation(&mut self, name: &str, op: &Operation) {
-        let now = Fields::of(op);
+        let now = self.stored_fields(name).unwrap_or_else(|| Fields::of(op, OpenFeeds::default()));
         let same = self.op_ui.name == name;
         let armed = if same { self.op_ui.picks } else { Default::default() };
         let role = self.op_ui.start_exit_pick.filter(|_| same);
@@ -206,9 +208,9 @@ impl State {
         }
         self.op_ui = OpUi::from_op(name, op);
         self.op_ui.picks = armed;
-        if let Some(kept) = kept {
-            self.op_ui.take_fields(kept);
-        }
+        self.op_ui.base = Some(Box::new(now.clone()));
+        self.op_ui.take_fields(kept.unwrap_or(now));
+        self.show_running_feeds();
         // A start or exit pick writes into the draft only, so it goes on while
         // the draft does.
         self.op_ui.start_exit_pick = role.filter(|_| edited);
@@ -231,11 +233,11 @@ impl State {
         kind == Some(ui.params.kind()) && Fields::of_draft(ui) != *base
     }
 
-    /// The page shows `op` as it is stored, in each field: a pick in the
+    /// The page shows the operation as it is stored, in each field: a pick in the
     /// viewport builds on the stored operation, so it waits until this holds.
     /// A pick that is queued and has not run yet makes it false too.
-    pub(crate) fn page_is_stored(&self, op: &Operation) -> bool {
-        Fields::of_draft(&self.op_ui) == Fields::of(op)
+    pub(crate) fn page_is_stored(&self) -> bool {
+        self.stored_fields(&self.op_ui.name) == Some(Fields::of_draft(&self.op_ui))
     }
 
     /// The draft has edits, and they are for another kind of operation.
@@ -247,8 +249,7 @@ impl State {
     /// The edits of `draft` over the document as it is now, and how many
     /// controls they are. `None` when there is nothing to apply.
     fn edit_of_draft(&self, draft: &OpUi) -> Option<(PageEdit, usize)> {
-        let op = self.entity_of_draft(draft).and_then(|e| model::operation_of(&self.world, &e))?;
-        let (now, mine) = (Fields::of(&op), Fields::of_draft(draft));
+        let (now, mine) = (self.fields_of(&self.entity_of_draft(draft)?)?, Fields::of_draft(draft));
         let base = draft.base.as_deref()?;
         let target = if *base == now { mine } else { merge::onto(base, &mine, &now)? };
         let edit = target.edit_of(&now);
@@ -295,20 +296,20 @@ impl State {
 
     /// Land a checked page edit as one undo step.
     fn land_page_edit(&mut self, name: &str, command: EditOperationPage, edit: &PageEdit, n: usize) {
-        let before = op_of(self, name).map(|op| Fields::of(&op));
+        let before = self.stored_fields(name);
         self.execute_edit(command);
         // What the draft holds is in the document now: nothing to apply twice,
         // also when an undo takes it back later. The page shows what the
         // document wrote, also where its door rewrote the edit (#2599, #3843).
         if self.op_ui.name == name
-            && let Some(op) = op_of(self, name)
+            && let Some(now) = self.stored_fields(name)
         {
-            let now = Fields::of(&op);
             if let Some(before) = before {
                 let mine = Fields::of_draft(&self.op_ui);
                 self.op_ui.take_fields(merge::landed(self.op_ui.base.as_deref(), &before, edit, &mine, &now));
             }
             self.op_ui.base = Some(Box::new(now));
+            self.show_running_feeds();
         }
         let line = self.applied_line(name, n, edit);
         self.op_page.note = Some(line.clone());
@@ -344,8 +345,7 @@ impl State {
     /// The control that the document refuses: the one that the refusal names,
     /// the only one that changed, or the one without which the rest passes.
     fn culprit(&self, draft: &OpUi, edit: &PageEdit, why: &CommandError) -> Option<Mark> {
-        let op = op_of(self, &draft.name)?;
-        let (now, mine) = (Fields::of(&op), Fields::of_draft(draft));
+        let (now, mine) = (self.stored_fields(&draft.name)?, Fields::of_draft(draft));
         let changed = names::changed(&now, &mine);
         if let Some(mark) = why.field().and_then(|label| changed.iter().find(|m| m.label == Some(label))) {
             return Some(mark.clone());

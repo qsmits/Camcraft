@@ -11,6 +11,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::model;
+use crate::open_feeds::{self, OpenFeeds};
 use crate::operation::{AreaControls, CoolantMode, OpParams, SrcRef};
 use crate::schema::Operation;
 
@@ -27,6 +28,9 @@ pub struct PageEdit {
     pub coolant: Option<CoolantMode>,
     /// `Some(None)` takes the operation's own speed away.
     pub spindle_rpm: Option<Option<f64>>,
+    /// The feeds of `params` that nobody gave: `params` are the numbers to store then
+    /// (`open_feeds`). `None`: they are the numbers that run.
+    pub open: Option<OpenFeeds>,
 }
 
 impl PageEdit {
@@ -49,6 +53,8 @@ pub struct EditOperationPage {
     name: String,
     prev: Operation,
     next: Operation,
+    /// The feeds that nobody gave, before and after.
+    open: (OpenFeeds, OpenFeeds),
     /// The turn-review note of the hole places, as the edit door of the
     /// parameters keeps it (#8412): re-picked places clear it, undo brings it
     /// back.
@@ -68,18 +74,20 @@ impl EditOperationPage {
     /// after the other on the operation, which is put back before this returns.
     pub fn new(world: &World, name: &str, edit: &PageEdit) -> Result<Self, CommandError> {
         let entity = model::find_by_name(world, name).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-        let prev = model::operation_of(world, &entity).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
+        let prev = model::stored_operation_of(world, &entity).ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         // The doors write the review note beside the operation (#8412): both
         // go back, so that a check that is refused or only previewed changes
         // nothing of the document.
         let meta = model::operation_meta_of(world, &entity);
+        let was = open_feeds::of(world, &entity);
         let put_back = || {
+            open_feeds::set(world, &entity, was);
             entity.entity_view(world).set(prev.clone());
             entity.entity_view(world).set(meta.clone());
         };
         let first = Self::run(world, name, edit, &[Part::Links, Part::Cut, Part::Rest]);
         put_back();
-        let next = match first {
+        let (next, now) = match first {
             // A new tool can need the new numbers first (a narrower slot, then
             // its cutter), and they land once more over the tool's own feeds.
             Err(why) if edit.links() && edit.cut() => {
@@ -90,15 +98,15 @@ impl EditOperationPage {
             other => other?,
         };
         let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next);
-        Ok(Self { name: name.to_owned(), prev, next, review })
+        Ok(Self { name: name.to_owned(), prev, next, open: (was, now), review })
     }
 
-    fn run(world: &World, name: &str, edit: &PageEdit, order: &[Part]) -> Result<Operation, CommandError> {
+    fn run(world: &World, name: &str, edit: &PageEdit, order: &[Part]) -> Result<(Operation, OpenFeeds), CommandError> {
         for part in order {
             Self::part(world, name, edit, *part)?;
         }
         model::find_by_name(world, name)
-            .and_then(|e| model::operation_of(world, &e))
+            .and_then(|e| Some((model::stored_operation_of(world, &e)?, open_feeds::of(world, &e))))
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))
     }
 
@@ -106,9 +114,14 @@ impl EditOperationPage {
         match part {
             Part::Links if edit.links() => EditOperationLinks::new(world, name, edit.tool.as_deref(), edit.src.clone())?.apply(world),
             Part::Cut if edit.cut() => {
-                let now = model::find_by_name(world, name).and_then(|e| model::operation_of(world, &e));
+                let now = model::find_by_name(world, name).and_then(|e| model::stored_operation_of(world, &e));
                 let params = edit.params.clone().or(now.map(|op| op.params)).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-                EditOperationParams::edit(world, name, params, edit.area.clone(), edit.spindle_rpm, false)?.apply(world);
+                let cmd = EditOperationParams::edit(world, name, params.clone(), edit.area.clone(), edit.spindle_rpm, false)?;
+                match edit.open.filter(|_| edit.params.is_some()) {
+                    Some(open) => cmd.stored(&params, open),
+                    None => cmd,
+                }
+                .apply(world);
             }
             Part::Rest => {
                 if let Some(rpm) = edit.spindle_rpm.filter(|_| !edit.cut()) {
@@ -136,6 +149,7 @@ impl Command for EditOperationPage {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
             self.review.write(world, &entity, true);
+            open_feeds::set(world, &entity, self.open.1);
         }
     }
 
@@ -143,6 +157,7 @@ impl Command for EditOperationPage {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.prev.clone());
             self.review.write(world, &entity, false);
+            open_feeds::set(world, &entity, self.open.0);
         }
     }
 }
