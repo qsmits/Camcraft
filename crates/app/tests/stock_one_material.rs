@@ -155,6 +155,52 @@ fn carried(w: &World) -> (f64, f64) {
     runs(w, "InSetup2")
 }
 
+/// The S and the F words of the program of `setup`, each one time.
+fn words(w: &World, h: &mut History, setup: &str) -> Vec<String> {
+    on(w, h, setup);
+    let heights = serde_json::json!({ "top_z": { "reference": "top_of_stock", "offset": 0.0 }, "bottom_z": { "reference": "top_of_stock", "offset": -2.0 } });
+    for (name, _) in model::named_entities(w).into_iter().filter(|(_, e)| model::is_operation(w, e)) {
+        h.execute(w, EditOperationParams::with_params_patch(w, &name, &heights).expect("heights"));
+        h.execute(w, camcraft_app::commands::GenerateOperation::new(w, &name).expect("generate"));
+    }
+    let text = posting::post_setup_unwritten(w).expect("the post").program;
+    let mut out: Vec<String> = Vec::new();
+    for word in text.split_whitespace().filter(|w| w.starts_with(['S', 'F']) && w[1..].starts_with(|c: char| c.is_ascii_digit())) {
+        if !out.iter().any(|w| w == word) {
+            out.push(word.to_owned());
+        }
+    }
+    out
+}
+
+/// #9632: three setups on one block of brass. The first stock is deleted and made again, and
+/// steel is picked on it: the program of each setup is that of steel.
+#[test]
+fn a_block_that_is_made_again_gives_its_material_to_each_setup_on_it() {
+    let (w, mut h) = doc(true);
+    h.execute(&w, SetWorkMaterial::new(&w, STEEL).expect("the document"));
+    on(&w, &mut h, "Setup1");
+    h.execute(&w, SetStockMaterial::new(&w, BRASS).expect("brass"));
+    h.execute(&w, CreateSetup::new(&w, None, Some("Setup2")).expect("setup"));
+    on(&w, &mut h, "Setup3");
+    h.execute(&w, SetSetupStockSource::new(&w, "Setup3", StockSource::FromPrevious).expect("carry"));
+    let t = model::find_by_name(&w, "T").and_then(|e| model::tool_of(&w, &e)).expect("tool");
+    let mut p = seed_params(KindInfo::ALL.iter().position(|k| k.label == "2D Pocket").expect("kind"));
+    seed_for_tool(&w, &mut p, &t);
+    h.execute(&w, CreateOperation::new(&w, "InSetup3", "T", SrcRef::Stock, p).expect("operation"));
+    let all = |w: &World| ["InSetup1", "InSetup2", "InSetup3"].map(|name| runs(w, name));
+    assert_eq!(all(&w), [(5800.0, 3000.0); 3]);
+    on(&w, &mut h, "Setup1");
+    let first = camcraft_app::setup::stock_entity_name(&w, Some("Setup1"));
+    h.execute(&w, camcraft_app::commands::DeleteEntity::new(&w, &first).expect("delete"));
+    h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+    let _ = SetStockMaterial::new(&w, STEEL).map(|cmd| h.execute(&w, cmd));
+    assert_eq!(all(&w), [(1500.0, 120.0); 3]);
+    for setup in ["Setup1", "Setup2", "Setup3"] {
+        assert_eq!(words(&w, &mut h, setup), ["S1500", "F30.", "F120."], "{setup}");
+    }
+}
+
 /// Setup2 has steel on its own block. It takes over the brass of Setup1 and goes back: its own
 /// word was never touched.
 #[test]
@@ -170,7 +216,15 @@ fn its_own_material_is_there_when_a_setup_goes_back_to_its_stock() {
         assert_eq!((materials(&w), carried(&w)), ([BRASS, BRASS], (5800.0, 3000.0)));
         // The file says it, and an older build does not open it with the other reading.
         let text = project::save_text(&w).expect("save");
-        assert!(text.contains(&format!("\"version\": {}", project::BLOCK_MATERIAL_PROJECT_VERSION)) && text.contains("block_material"), "{}", &text[..200]);
+        let version = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("json")["version"].clone();
+        assert!(version(&text) == project::BLOCK_MATERIAL_PROJECT_VERSION && text.contains("block_material"), "{}", version(&text));
+        // One material for both: the file keeps the version that it had.
+        let (one, mut steps) = (new_world(), History::default());
+        project::open(&one, &text).expect("open");
+        on(&one, &mut steps, "Setup1");
+        steps.execute(&one, SetStockMaterial::new(&one, STEEL).expect("steel"));
+        let text = project::save_text(&one).expect("save");
+        assert!(version(&text).as_u64() < Some(u64::from(project::BLOCK_MATERIAL_PROJECT_VERSION)) && !text.contains("block_material"), "{}", version(&text));
         let again = new_world();
         project::open(&again, &text).expect("open");
         assert_eq!((materials(&again), carried(&again)), ([BRASS, BRASS], (5800.0, 3000.0)));
@@ -220,8 +274,14 @@ fn a_project_of_before_keeps_two_materials_until_the_next_pick() {
         project::open(&w, &file.to_string()).expect("open");
         assert_eq!((materials(&w), carried(&w)), ([first, own], before), "it runs what it ran");
         assert!(stock_material::keeps_its_own(&w, Some("Setup2")));
+        // The program is the one of the material that `main` reads there.
+        let (copy, mut steps) = (new_world(), History::default());
+        project::open(&copy, &file.to_string()).expect("open");
+        let want = if own.is_some() { ["S1500", "F30.", "F120."] } else { ["S5800", "F750.", "F3000."] };
+        assert_eq!(words(&copy, &mut steps, "Setup2"), want);
         let text = project::save_text(&w).expect("save");
-        assert!(!text.contains("block_material"));
+        let version = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("json")["version"].clone();
+        assert!(!text.contains("block_material") && version(&text) == file["version"], "it keeps its version");
         on(&w, &mut h, "Setup1");
         h.execute(&w, SetStockMaterial::new(&w, first).expect("the same material is a pick too"));
         assert_eq!(materials(&w), [first, first]);
