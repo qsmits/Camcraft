@@ -97,6 +97,8 @@ mod f0_tool_change;
 mod f0_tool_edit_holds;
 #[path = "../tool_feed_limits.rs"]
 mod f0_tool_feed_limits;
+#[path = "../typed_meaning.rs"]
+mod f0_typed_meaning;
 #[path = "../typed_numbers.rs"]
 mod f0_typed_numbers;
 #[path = "../tool_numbers.rs"]

@@ -1,5 +1,5 @@
 //! The stock is the one place that states the material: a setup that takes over the stock of an
-//! earlier setup has the material of that stock and follows it, in one undo step.
+//! earlier setup reads the material of that stock, and its own word stays as it is.
 //!
 //! Gate map: covers app::stock_material, app::commands (SetStockMaterial, SetWorkMaterial,
 //! follow), app::operation::recipe.
@@ -61,7 +61,7 @@ fn a_setup_that_takes_over_a_stock_has_its_material() {
         let cmd = SetStockMaterial::new(&w, STEEL).expect("steel");
         assert_eq!((cmd.stock_name(), cmd.seeded()), (camcraft_app::setup::stock_entity_name(&w, Some("Setup1")).as_str(), 2), "stated from {active}");
         h.execute(&w, cmd);
-        assert_eq!(materials(&w), [STEEL, STEEL], "the file has it for each stock");
+        assert_eq!(materials(&w), [STEEL, STEEL]);
         assert_eq!([runs(&w, "InSetup1"), runs(&w, "InSetup2")], [(1500.0, 120.0); 2]);
         assert_eq!(h.followed(), ["InSetup1 S5800 F3000 to S1500 F120", "InSetup2 S5800 F3000 to S1500 F120"]);
         assert!(SetStockMaterial::new(&w, STEEL).is_err(), "it states it already");
@@ -148,4 +148,84 @@ fn the_message_says_what_a_material_changed() {
         "Stock is now mild steel. 1 operation has a new speed and feed. InSetup1: your feed went from F2900 to F750 for mild steel.",
         "Stock is now mild steel. 1 operation has a new speed and feed. InSetup1 keeps your S1000 F60. Check them for mild steel.",
     ]);
+}
+
+/// The operation of the last setup on S1500 F120 of steel or on the general S5800 F3000.
+fn carried(w: &World) -> (f64, f64) {
+    runs(w, "InSetup2")
+}
+
+/// Setup2 has steel on its own block. It takes over the brass of Setup1 and goes back: its own
+/// word was never touched.
+#[test]
+fn its_own_material_is_there_when_a_setup_goes_back_to_its_stock() {
+    let (w, mut h) = doc(false);
+    for (setup, m) in [("Setup1", BRASS), ("Setup2", STEEL)] {
+        on(&w, &mut h, setup);
+        h.execute(&w, SetStockMaterial::new(&w, m).expect("material"));
+    }
+    for _ in 0..2 {
+        assert_eq!((materials(&w), carried(&w)), ([BRASS, STEEL], (1500.0, 120.0)));
+        h.execute(&w, SetSetupStockSource::new(&w, "Setup2", StockSource::FromPrevious).expect("carry"));
+        assert_eq!((materials(&w), carried(&w)), ([BRASS, BRASS], (5800.0, 3000.0)));
+        // The file says it, and an older build does not open it with the other reading.
+        let text = project::save_text(&w).expect("save");
+        assert!(text.contains(&format!("\"version\": {}", project::BLOCK_MATERIAL_PROJECT_VERSION)) && text.contains("block_material"), "{}", &text[..200]);
+        let again = new_world();
+        project::open(&again, &text).expect("open");
+        assert_eq!((materials(&again), carried(&again)), ([BRASS, BRASS], (5800.0, 3000.0)));
+        h.execute(&w, SetSetupStockSource::new(&w, "Setup2", StockSource::Own).expect("its own"));
+    }
+    assert!(!project::save_text(&w).expect("save").contains("block_material"));
+}
+
+/// Setup2 has no block of its own: the material is that of the stock that it takes over, also
+/// for the check of the chip load, and also in the file.
+#[test]
+fn a_setup_without_a_block_reads_the_stock_that_it_takes_over() {
+    let (w, mut h) = doc(true);
+    on(&w, &mut h, "Setup1");
+    h.execute(&w, SetStockMaterial::new(&w, STEEL).expect("steel"));
+    h.execute(&w, camcraft_app::commands::DeleteEntity::new(&w, "Setup2/Stock").expect("delete the block"));
+    assert!(camcraft_app::setup::stock_entity(&w, Some("Setup2")).is_none());
+    assert_eq!((stock_material::in_force(&w, Some("Setup2")), carried(&w)), (STEEL, (1500.0, 120.0)));
+    let again = new_world();
+    project::open(&again, &project::save_text(&w).expect("save")).expect("open");
+    assert_eq!((stock_material::in_force(&again, Some("Setup2")), carried(&again)), (STEEL, (1500.0, 120.0)));
+    h.execute(&w, EditOperationParams::with_params_patch(&w, "InSetup2", &serde_json::json!({ "spindle_rpm": 1500.0, "feed": 3000.0 })).expect("typed"));
+    let op = model::find_by_name(&w, "InSetup2").and_then(|e| model::operation_of(&w, &e)).expect("operation");
+    let t = model::find_by_name(&w, "T").and_then(|e| model::tool_of(&w, &e)).expect("tool");
+    assert!(camcraft_app::chip_pair::problem(&w, "InSetup2", &op, &t, 1500.0).is_some_and(|p| p.contains("mm/tooth")), "the check has the steel");
+}
+
+/// A project of before in which the setup that takes over runs another material opens with it
+/// and says so; the next pick gives both one.
+#[test]
+fn a_project_of_before_keeps_two_materials_until_the_next_pick() {
+    for own in [STEEL, None] {
+        let (w, mut h) = doc(false);
+        for (setup, m) in [("Setup1", if own.is_none() { STEEL } else { BRASS }), ("Setup2", own)] {
+            on(&w, &mut h, setup);
+            if m.is_some() {
+                h.execute(&w, SetStockMaterial::new(&w, m).expect("material"));
+            }
+        }
+        let first = materials(&w)[0];
+        // What an older build wrote: the setup takes over, and its block has its own word.
+        let mut file: serde_json::Value = serde_json::from_str(&project::save_text(&w).expect("save")).expect("json");
+        let setup = file["entities"].as_array_mut().expect("entities").iter_mut().find(|e| e["name"] == "Setup2").expect("Setup2");
+        setup["setup"]["stock_source"] = serde_json::json!("from_previous");
+        let before = carried(&w);
+        let (w, mut h) = (new_world(), History::default());
+        project::open(&w, &file.to_string()).expect("open");
+        assert_eq!((materials(&w), carried(&w)), ([first, own], before), "it runs what it ran");
+        assert!(stock_material::keeps_its_own(&w, Some("Setup2")));
+        let text = project::save_text(&w).expect("save");
+        assert!(!text.contains("block_material"));
+        on(&w, &mut h, "Setup1");
+        h.execute(&w, SetStockMaterial::new(&w, first).expect("the same material is a pick too"));
+        assert_eq!(materials(&w), [first, first]);
+        h.undo(&w);
+        assert_eq!((materials(&w), carried(&w)), ([first, own], before));
+    }
 }
