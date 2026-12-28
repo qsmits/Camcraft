@@ -2,21 +2,25 @@
 //! that the tool gave (`speed`: the operation's own speed is one that a tool gave), under
 //! `typed` those of the typed ones. A name under both words is
 //! typed, and one that the file does not name counts as typed. A mark counts only where its
-//! number is the one that the tool gives (`landing::proven`). `chip`: what the typed feeds were
-//! typed for (`origins::Chip`).
+//! number is the one that the tool gives (`landing::proven`). `typed_for`: what a typed
+//! number was typed for (`origins::Chip`).
 //!
 //! Provenance: our own file format.
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
 use super::numbers::SPEED;
 use super::origins::{Chip, NUMBERS, NumberOrigins, Origin};
 
-/// The chip of the typed feeds (`origins::Chip`).
+/// `origins::Chip`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 struct ChipDto {
-    feed: f64,
-    teeth: f64,
+    stands: f64,
+    per: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    teeth: Option<f64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -25,8 +29,8 @@ pub struct OriginsDto {
     tool: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     typed: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    chip: Option<ChipDto>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    typed_for: BTreeMap<String, ChipDto>,
 }
 
 impl OriginsDto {
@@ -41,7 +45,8 @@ impl OriginsDto {
         let speed = |list: &[String]| list.iter().any(|t| t == SPEED);
         let mut out = NumberOrigins::default();
         out.held_speed = speed(&self.tool) && !speed(&self.typed);
-        out.chip = self.chip.filter(|c| [c.feed, c.teeth].iter().all(|v| v.is_finite() && *v > 0.0)).map(|c| Chip { feed: c.feed, teeth: c.teeth });
+        let sane = |c: &ChipDto| [c.stands, c.per, c.teeth.unwrap_or(1.0)].iter().all(|v| v.is_finite() && *v > 0.0);
+        out.chips = self.typed_for.iter().filter(|(_, c)| sane(c)).map(|(what, c)| (what.clone(), Chip { stands: c.stands, per: c.per, teeth: c.teeth })).collect();
         for (n, name) in NUMBERS {
             let under = |list: &[String]| list.iter().any(|t| t == name);
             if under(&self.typed) {
@@ -59,6 +64,6 @@ impl NumberOrigins {
     #[must_use]
     pub fn to_file(&self) -> OriginsDto {
         let of = |origin| NUMBERS.iter().filter(move |(n, _)| self.of(*n) == origin).map(|(_, name)| (*name).to_owned());
-        OriginsDto { tool: of(Origin::Given).chain(self.held_speed.then(|| SPEED.to_owned())).collect(), typed: of(Origin::Typed).collect(), chip: self.chip.map(|c| ChipDto { feed: c.feed, teeth: c.teeth }) }
+        OriginsDto { tool: of(Origin::Given).chain(self.held_speed.then(|| SPEED.to_owned())).collect(), typed: of(Origin::Typed).collect(), typed_for: self.chips.iter().map(|(what, c)| (what.clone(), ChipDto { stands: c.stands, per: c.per, teeth: c.teeth })).collect() }
     }
 }

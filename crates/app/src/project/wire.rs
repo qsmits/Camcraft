@@ -94,7 +94,7 @@ pub fn collect(world: &World) -> ProjectFile {
                         post: d.post.as_ref().map(SetupPostDto::from_ref),
                         post_source: super::post_source_dto::write(d.post.as_ref(), d.post_source),
                         relative_to: d.relative_to.clone(),
-                        stock_source: d.stock_source.map(|s| s.word().to_string()),
+                        stock_source: d.stock_source.map(|s| s.word().to_string()), block_material: crate::stock_material::file_says(world, &name),
                         post_options: d.post_options.as_ref().map(SetupPostOptionsDto::from_options),
                         post_properties: d.post_properties.as_ref().map(|p| p.by_post.clone()),
                         nose_to_axis: d.nose_to_axis.filter(|v| v.is_finite()),

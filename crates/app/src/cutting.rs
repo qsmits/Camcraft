@@ -251,6 +251,9 @@ pub(crate) fn suggest_for(world: &World, op: &crate::schema::Operation, tool: &T
     if !tabulated(tool.kind) {
         return Err(format!("the cutting-data table does not speak for a {}", tool.kind));
     }
+    if matches!(op.params, crate::operation::OpParams::Drill { .. }) {
+        return Err(format!("the drill table does not speak for a {}", tool.kind));
+    }
     let tm = tool
         .tool_material
         .ok_or_else(|| format!("tool {} states no tool material (HSS or carbide)", op.tool))?;

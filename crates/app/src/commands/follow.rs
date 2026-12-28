@@ -20,7 +20,7 @@ use flecs_ecs::prelude::World;
 
 use super::Command;
 use crate::machine::Kind;
-use crate::{model, stock_material};
+use crate::model;
 use crate::operation::{OpParams, cut_feeds};
 use crate::operation::origins::{Number, Origin};
 use crate::operation::feed_hold::FeedHold;
@@ -61,7 +61,7 @@ impl Stand {
         let Beside { material, document, hold, machine } = self.beside;
         // The limits of a machine that does not run the operation say nothing of it.
         let runs = machine.is_none_or(|kind| self.op.params.kind().info().admits(kind));
-        Cut { name: &self.op.tool, tool: &self.tool, material, document, hold: if runs { hold } else { FeedHold::default() } }
+        Cut { name: &self.op.tool, tool: &self.tool, material, document, hold: if runs { hold } else { FeedHold::default() }, suggests: false }.taken(&self.op)
     }
 }
 
@@ -104,9 +104,6 @@ fn followed(was: &Stand, now: &Stand) -> Option<Operation> {
 /// A command with what followed it.
 struct WithFollowers {
     command: Box<dyn Command>,
-    /// The stocks that took the material of the stock that their setup takes over now: the
-    /// name, before, after.
-    stocks: Vec<(String, Option<WorkMaterial>, Option<WorkMaterial>)>,
     /// The name, before, after.
     operations: Vec<(String, Operation, Operation)>,
 }
@@ -116,10 +113,9 @@ struct WithFollowers {
 ///
 /// Also what moved, one line for each operation: "Op1 S1500 F120 to S5800 F3000".
 pub(super) fn apply(world: &World, command: impl Command + 'static) -> (Box<dyn Command>, Vec<Move>) {
-    let (before, took) = (stands(world), stock_material::takers(world));
+    let before = stands(world);
     command.apply(world);
     let command: Box<dyn Command> = Box::new(command);
-    let stocks = take_over(world, &took);
     let u = crate::units::of(world);
     let (mut operations, mut said) = (Vec::new(), Vec::new());
     for (name, now) in stands(world) {
@@ -129,11 +125,11 @@ pub(super) fn apply(world: &World, command: impl Command + 'static) -> (Box<dyn 
         said.extend(moved(world, &name, was, next.as_ref().unwrap_or(&now.op), &now, u));
         operations.extend(next.map(|next| (name, now.op, next)));
     }
-    if operations.is_empty() && stocks.is_empty() {
+    if operations.is_empty() {
         return (command, said);
     }
     set(world, &operations, true);
-    (Box::new(WithFollowers { command, stocks, operations }), said)
+    (Box::new(WithFollowers { command, operations }), said)
 }
 
 /// What the program runs of `next` that it did not of `was`.
@@ -198,20 +194,6 @@ impl std::fmt::Display for Move {
     }
 }
 
-/// A setup that takes over the stock of another one since this command has its material.
-fn take_over(world: &World, before: &[(String, String)]) -> Vec<(String, Option<WorkMaterial>, Option<WorkMaterial>)> {
-    let mut out = Vec::new();
-    for (name, source) in stock_material::takers(world).into_iter().filter(|t| !before.contains(t)) {
-        let (own, its) = (crate::setup::stock_entity_name(world, Some(&name)), crate::setup::stock_entity_name(world, Some(&source)));
-        let (was, next) = (stock_material::of_setup(world, Some(&name)), stock_material::of_setup(world, Some(&source)));
-        if own != its && was != next && crate::setup::stock_entity(world, Some(&name)).is_some() {
-            stock_material::land(world, &own, next);
-            out.push((own, was, next));
-        }
-    }
-    out
-}
-
 fn set(world: &World, operations: &[(String, Operation, Operation)], after: bool) {
     for (name, was, next) in operations {
         if let Some(e) = model::find_by_name(world, name) {
@@ -223,13 +205,11 @@ fn set(world: &World, operations: &[(String, Operation, Operation)], after: bool
 impl Command for WithFollowers {
     fn apply(&self, world: &World) {
         self.command.apply(world);
-        self.stocks.iter().for_each(|(name, _, next)| stock_material::land(world, name, *next));
         set(world, &self.operations, true);
     }
 
     fn invert(&self, world: &World) {
         set(world, &self.operations, false);
-        self.stocks.iter().for_each(|(name, was, _)| stock_material::land(world, name, *was));
         self.command.invert(world);
     }
 

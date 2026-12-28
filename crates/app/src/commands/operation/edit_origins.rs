@@ -44,15 +44,14 @@ pub(super) fn for_its_setup(world: &World, op: Operation) -> Operation {
     Operation { params: changed.params, spindle_rpm: changed.spindle_rpm, origins: changed.origins, ..op }
 }
 
-/// `op` with the speed that its tool gives it here, for a copy that can land in another
+/// `op` with what its typed numbers are typed for here, for a copy that can land in another
 /// setup.
 #[must_use]
 pub fn remember(world: &World, op: &Operation) -> Operation {
     let mut op = op.clone();
     if let Some(tool) = tool_named(world, &op.tool) {
         let here = Cut::of_op(world, &op, &op.tool, &tool);
-        op.origins = numbers::proven(&op, &here);
-        op.origins.ran = here.tool_speed().filter(|_| op.spindle_rpm.is_none());
+        op.origins = numbers::remembered(&op, &here);
     }
     op
 }
@@ -104,10 +103,18 @@ impl EditOperationParams {
         self.next != self.prev
     }
 
-    /// The speed `rpm` and the feeds of `params` that `stated` names are the operation's own:
-    /// the user took them with "Use suggestion".
+    /// The user took the speed `rpm` and the feeds of `params` that `stated` names with "Use
+    /// suggestion". They are not typed: they follow another material (`Cut::suggests`). A
+    /// turning operation follows nothing, so there they are.
     pub(in crate::commands) fn own_suggestion(world: &World, name: &str, params: crate::operation::OpParams, rpm: f64, stated: &[String]) -> Result<Self, CommandError> {
-        Self::edit(world, name, params, None, Some(Some(rpm)), false, stated)
+        let mut edit = Self::edit(world, name, params, None, Some(Some(rpm)), false, stated)?;
+        if !crate::cutting_turn::css_op(&edit.next.params) {
+            for n in [Number::Feed, Number::Plunge].into_iter().filter(|n| stated.iter().any(|w| w == n.name())) {
+                edit.next.origins.set(n, Origin::Given);
+            }
+            edit.next.origins.held_speed = true;
+        }
+        Ok(edit)
     }
 
     /// A suggestion stated the numbers `what`: with the row of the tool (`by_tool`) they

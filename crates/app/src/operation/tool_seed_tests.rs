@@ -35,7 +35,7 @@ fn follow_marked(p: &mut OpParams, origins: crate::operation::origins::NumberOri
         spindle_rpm: None,
         origins,
     };
-    let cut = |name, tool| crate::operation::numbers::Cut { name, tool, material, document: material, hold: Default::default() };
+    let cut = |name, tool| crate::operation::numbers::Cut { name, tool, material, document: material, hold: Default::default(), suggests: false };
     let next = crate::operation::numbers::at(&op, None, &cut("NEW", tool), (true, true), &|_| None).params;
     let moved = next != *p;
     *p = next;

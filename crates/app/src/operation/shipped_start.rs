@@ -6,7 +6,8 @@
 //!
 //! [`row_for`] is that suggestion as the row that the tool does not have, so the numbers of
 //! an operation with a speed of its own are made in one place (`numbers::own`), also when
-//! another speed is typed later. It leaves out the raise for a thin chip of an adaptive cut:
+//! another speed is typed later. For a suggestion that the user took ("Use suggestion") it is
+//! that of his own tool too. The one that runs by itself leaves out the raise for a thin chip of an adaptive cut:
 //! the entry of such an operation cuts at its full width with the same feed.
 //!
 //! Provenance: our own rule over our own chip tables (`cutting`, `cutting_hole`).
@@ -55,15 +56,15 @@ pub(super) fn row_for(p: &OpParams, cut: &Cut<'_>) -> Option<CuttingRow> {
     let edge = tool.tool_material?;
     let hole = matches!(p, OpParams::Drill { .. });
     let drills = hole && cutting_hole::tabulated(tool.kind);
-    let mills = cutting::tabulated(tool.kind) && (hole || cutting::feed_of(p).is_some());
+    let mills = cutting::tabulated(tool.kind) && cutting::feed_of(p).is_some();
     if !(drills || mills) || matches!(p, OpParams::Thread { .. }) || posting::feed_depends_on_spindle(p, Some(tool.kind)) {
         return None;
     }
-    if cutting_rows::row_in(tool, Some(material)).is_some_and(|r| r.material.is_some()) || !is_shipped(tool, cut.hold.spindle) {
+    if cutting_rows::row_in(tool, Some(material)).is_some_and(|r| r.material.is_some()) || !(cut.suggests || is_shipped(tool, cut.hold.spindle)) {
         return None;
     }
     let spindle = crate::machine::Machine { spindle_max: cut.hold.spindle, spindle_min: cut.hold.least, ..Default::default() };
-    let s = if drills { cutting_hole::compute(cut.name, tool, edge, material, Some(&spindle)) } else { cutting::compute(cut.name, tool, tool.flutes?, edge, material, None, Some(&spindle)) }.ok()?;
+    let s = if drills { cutting_hole::compute(cut.name, tool, edge, material, Some(&spindle)) } else { cutting::compute(cut.name, tool, tool.flutes?, edge, material, if cut.suggests { cutting::adaptive_load(p) } else { None }, Some(&spindle)) }.ok()?;
     Some(CuttingRow::plain(Some(material), usable(s.rpm)?, usable(s.feed)?))
 }
 

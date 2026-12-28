@@ -26,8 +26,9 @@ use crate::tools::WorkMaterial;
 pub struct SetStockMaterial {
     /// The stock entity that the active setup works on, at construction.
     stock_name: String,
-    /// Each stock that is the same block, with the material that it stated.
-    stocks: Vec<(String, Option<WorkMaterial>)>,
+    prev: Option<WorkMaterial>,
+    /// The setups on this block that ran a material of their own since a project of before.
+    own: Vec<String>,
     next: Option<WorkMaterial>,
     /// How many operations have other numbers in the material (`commands::follow` moves them).
     moved: usize,
@@ -41,15 +42,14 @@ impl SetStockMaterial {
     /// stock already states `next`.
     pub fn new(world: &World, next: Option<WorkMaterial>) -> Result<Self, CommandError> {
         let active = setup::active(world);
-        let stock = |name: &str| model::find_by_name(world, name).filter(|e| model::is_stock(world, e));
-        let mut names = stock_material::stocks_of(world, active.as_deref());
-        let stock_name = names.first().cloned().unwrap_or_default();
-        if stock(&stock_name).is_none() {
+        let stock_name = stock_material::block_of(world, active.as_deref());
+        let Some(stock) = model::find_by_name(world, &stock_name).filter(|e| model::is_stock(world, e)) else {
             return Err(CommandError::Invalid(format!("no stock '{stock_name}' - set the stock first")));
-        }
-        names.retain(|n| stock(n).is_some());
-        let stocks: Vec<_> = names.into_iter().map(|n| (n.clone(), stock(&n).and_then(|e| stock_material::of_entity(world, &e)))).collect();
-        if stocks.iter().all(|(_, m)| *m == next) {
+        };
+        let prev = stock_material::of_entity(world, &stock);
+        let mut own = setup::names(world);
+        own.retain(|name| stock_material::keeps_its_own(world, Some(name)) && stock_material::block_of(world, Some(name)) == stock_name);
+        if prev == next && own.is_empty() {
             return Err(CommandError::Invalid(format!("'{stock_name}' already states that workpiece material")));
         }
         let material = next.or_else(|| crate::cutting::material_of(world));
@@ -57,8 +57,7 @@ impl SetStockMaterial {
         for (name, e) in model::named_entities(world) {
             let Some(op) = model::operation_of(world, &e) else { continue };
             // #8143: keyed on the stock entity, so setups that share a stock all follow it.
-            let its = setup::stock_entity_name(world, op.setup.as_deref());
-            if !stocks.iter().any(|(n, _)| *n == its) {
+            if stock_material::block_of(world, op.setup.as_deref()) != stock_name {
                 continue;
             }
             let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
@@ -71,7 +70,7 @@ impl SetStockMaterial {
             typed.extend(super::follow::typed_pair(world, &name, &op, &tool));
             kept.extend(line);
         }
-        Ok(Self { stock_name, stocks, next, moved, kept, typed })
+        Ok(Self { stock_name, prev, own, next, moved, kept, typed })
     }
 
     /// How many operations the material's rows re-seeded.
@@ -132,14 +131,12 @@ impl SetStockMaterial {
 
 impl Command for SetStockMaterial {
     fn apply(&self, world: &World) {
-        for (name, _) in &self.stocks {
-            stock_material::land(world, name, self.next);
-        }
+        stock_material::land(world, &self.stock_name, self.next);
+        self.own.iter().for_each(|name| stock_material::set_own(world, name, false));
     }
 
     fn invert(&self, world: &World) {
-        for (name, prev) in &self.stocks {
-            stock_material::land(world, name, *prev);
-        }
+        stock_material::land(world, &self.stock_name, self.prev);
+        self.own.iter().for_each(|name| stock_material::set_own(world, name, true));
     }
 }

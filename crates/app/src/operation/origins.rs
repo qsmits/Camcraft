@@ -6,10 +6,12 @@
 //! material and the machine (`operation::numbers`). A number without a mark, or with
 //! two, counts as typed.
 //!
-//! The marks serve the open page: which numbers follow there, and what it says. Outside of
-//! it no number goes up, whoever gave it (`landing::follow`).
+//! A mark proves nothing by itself: it counts where the number is the one that its source
+//! gives (`landing::proven`). What a typed number was typed for stands beside it ([`Chip`]).
 //!
 //! Provenance: our own law over our own seeds.
+
+use std::collections::BTreeMap;
 
 use flecs_ecs::prelude::World;
 
@@ -62,15 +64,17 @@ pub enum Origin {
     Given,
 }
 
-/// What a typed feed was typed for, where another tool or material runs more teeth a minute
-/// now and the feed did not go up with them. The next slower one counts from here, so steel,
-/// aluminium and steel again give the feed of the first steel. It only limits how far a feed
-/// goes down, and it counts only beside the feed that it was kept for.
+/// What the user meant with a feed or a speed that he typed: written when the number first
+/// gives way to another tool, material or speed, and read from then on instead of the lowered
+/// number. It never raises a number, and it counts only beside the number that it stands for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Chip {
-    pub feed: f64,
-    /// Teeth a minute: the speed x the teeth (1 for a drill).
-    pub teeth: f64,
+    /// The number that stands now.
+    pub stands: f64,
+    /// The feed for each turn (mm); of the speed: rpm x diameter.
+    pub per: f64,
+    /// The teeth that shared the feed; `None`: a drill, or a tool that does not say.
+    pub teeth: Option<f64>,
 }
 
 /// The origin of each number of one operation.
@@ -80,10 +84,8 @@ pub struct NumberOrigins {
     /// The operation's own speed is that of a suggestion, and nobody typed it: it follows the
     /// tool, the material and the machine.
     pub(crate) held_speed: bool,
-    /// The chip of the typed feeds, where a faster speed runs above them.
-    pub(crate) chip: Option<Chip>,
-    /// Of a copy that is not in a document: the speed that its tool gave it there.
-    pub(crate) ran: Option<f64>,
+    /// What each typed number was typed for, by its name in the file.
+    pub(crate) chips: BTreeMap<String, Chip>,
 }
 
 impl NumberOrigins {
@@ -163,10 +165,13 @@ impl NumberOrigins {
             self.set(*n, Origin::Typed);
         }
         self.held_speed &= what != super::numbers::SPEED;
-        // A feed that is typed now is typed for the speed that runs now.
-        if what.contains("feed") {
-            self.chip = None;
-        }
+        // It is typed for what runs now.
+        self.chips.remove(what);
+    }
+
+    /// What the number `what` was typed for, where it is still the one that `stands`.
+    pub(crate) fn chip(&self, what: &str, stands: f64) -> Option<Chip> {
+        self.chips.get(what).copied().filter(|c| close(c.stands, stands))
     }
 }
 
@@ -278,7 +283,7 @@ pub(crate) fn close(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-6
 }
 
-fn same(a: Option<Value>, b: Option<Value>) -> bool {
+pub(super) fn same(a: Option<Value>, b: Option<Value>) -> bool {
     match (a, b) {
         (Some(Value::Plain(Some(a))), Some(Value::Plain(Some(b)))) => close(a, b),
         (Some(Value::Shape(Lead::Arc { radius: a })), Some(Value::Shape(Lead::Arc { radius: b }))) => close(a, b),

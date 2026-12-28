@@ -26,6 +26,13 @@ pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
     let now = camcraft_app::stock_material::in_force(&state.world, active.as_deref());
     // One block has one material: the setup that the stock comes from states it.
     if let Some(source) = camcraft_app::stock_material::source_setup(&state.world, active.as_deref()).filter(|s| Some(s) != active.as_ref()) {
+        if camcraft_app::stock_material::keeps_its_own(&state.world, active.as_deref()) {
+            let its = camcraft_app::stock_material::in_force(&state.world, Some(&source)).map_or(NOT_STATED, |m| m.label());
+            super::layout::prop_row_hint(ui, "Workpiece material", "a pick on the stock there gives both one material", |ui| {
+                super::layout::list_row_wrapped(ui, format!("{} (saved with this setup; the stock of {source}: {its})", now.map_or(NOT_STATED, |m| m.label())))
+            });
+            return;
+        }
         super::layout::prop_row_hint(ui, "Workpiece material", &format!("this setup takes over the stock of {source}: its material is set on the stock there"), |ui| {
             super::layout::list_row_wrapped(ui, format!("{} (stock of {source})", now.map_or(NOT_STATED, |m| m.label())))
         });

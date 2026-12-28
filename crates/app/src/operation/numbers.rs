@@ -25,7 +25,7 @@ use flecs_ecs::prelude::World;
 use super::{OpParams, chip_limit};
 use super::cut_feeds::hold_to_share;
 use super::feed_hold::FeedHold;
-pub(crate) use super::landing::{Changed, Limit, Moved, MovedSpeed, Stood, at, chip_after, follow, land_copy, proven, speed_on, typed_at};
+pub(crate) use super::landing::{Changed, Limit, Moved, MovedSpeed, Stood, at, follow, land_copy, proven, remembered, speed_on};
 use super::origins::{self, Number, Origin, Value};
 use crate::machining2d::Lead;
 use crate::schema::Operation;
@@ -43,6 +43,9 @@ pub(crate) struct Cut<'a> {
     /// (#2724).
     pub document: Option<WorkMaterial>,
     pub hold: FeedHold,
+    /// The operation runs a suggestion that the user took: the source of its numbers in
+    /// place of a tool that has no values for the material, also of his own.
+    pub suggests: bool,
 }
 
 /// The kind of the machine of a setup; `None`: a part in the spindle, which takes each kind.
@@ -79,7 +82,7 @@ fn is_rated(p: &OpParams) -> bool {
 impl<'a> Cut<'a> {
     /// `tool`, named `name`, on `setup` as the document is now.
     pub(crate) fn of(world: &World, setup: Option<&str>, name: &'a str, tool: &'a Tool) -> Self {
-        Self { name, tool, material: crate::stock_material::in_force(world, setup), document: cutting::material_of(world), hold: FeedHold::of(world, setup) }
+        Self { name, tool, material: crate::stock_material::in_force(world, setup), document: cutting::material_of(world), hold: FeedHold::of(world, setup), suggests: false }
     }
 
     /// `tool`, named `name`, for `op`. The limits of a machine that does not run the operation (a
@@ -88,7 +91,13 @@ impl<'a> Cut<'a> {
         let setup = op.setup.as_deref();
         let runs = machine_kind(world, setup).is_none_or(|kind| op.params.kind().info().admits(kind));
         let cut = Self::of(world, setup, name, tool);
-        if runs { cut } else { Self { hold: FeedHold::default(), ..cut } }
+        if runs { cut } else { Self { hold: FeedHold::default(), ..cut } }.taken(op)
+    }
+
+    /// Does `op`, on this tool, run a suggestion that the user took? A shipped tool starts with
+    /// one of its own (`shipped_start`).
+    pub(crate) fn taken(self, op: &Operation) -> Self {
+        Self { suggests: op.origins.held_speed && op.tool == self.name && !super::shipped_start::runs(op, &self), ..self }
     }
 
     /// The speed of the tool for the material: its row, else its own.
@@ -205,7 +214,7 @@ pub(crate) fn after_edit(world: &World, before: &Operation, mut next: Operation,
         return next;
     }
     let Some(tool) = crate::model::find_by_name(world, &next.tool).and_then(|e| crate::model::tool_of(world, &e)) else { return next };
-    let cut = Cut::of_op(world, &next, &next.tool, &tool);
+    let cut = Cut { suggests: Cut::of_op(world, before, &before.tool, &tool).suggests, ..Cut::of_op(world, &next, &next.tool, &tool) };
     let mut given = stated.to_vec();
     if before.spindle_rpm != next.spindle_rpm {
         next.origins.state(SPEED);

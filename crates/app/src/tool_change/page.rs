@@ -79,7 +79,9 @@ impl Typed {
 /// document of now.
 #[must_use]
 pub fn on_page(world: &World, stored: &Operation, typed: &Typed, page: &Operation) -> Changed {
-    let mut op = Operation { spindle_rpm: stored.spindle_rpm, origins: stored_marks(world, stored), ..page.clone() };
+    // The marks that the numbers bear out: the others of the file prove nothing.
+    let stored = &Operation { origins: stored_marks(world, stored), ..stored.clone() };
+    let mut op = Operation { spindle_rpm: stored.spindle_rpm, origins: stored.origins.clone(), ..page.clone() };
     origins::copy(&mut op.params, &stored.params, None);
     op.origins.held_speed &= page.tool == stored.tool;
     for (what, given) in &typed.0 {
@@ -106,7 +108,7 @@ pub fn on_page(world: &World, stored: &Operation, typed: &Typed, page: &Operatio
     let (from, rpm) = beside(SPEED);
     // A speed that is one of a tool gives way to that of the tool on the page.
     let rpm = rpm.filter(|_| speed.is_some() || !other_tool || !stored.origins.held_speed);
-    let moved = rpm.filter(|_| from != page.tool).and_then(|rpm| numbers::speed_on(rpm, on(from).diameter, &to));
+    let moved = rpm.filter(|_| from != page.tool).and_then(|rpm| numbers::speed_on(rpm, on(from).diameter, &to, &op.origins));
     let spindle = moved.as_ref().map_or(rpm, |m| Some(m.now)).filter(|_| crate::posting::spins_spindle(new.kind));
     // Nobody typed a speed: that of the suggestion, where the tool on the page has no values.
     let nobodys = if speed.is_some() { spindle.is_none() } else { other_tool && spindle.is_none() };
@@ -124,17 +126,15 @@ pub fn on_page(world: &World, stored: &Operation, typed: &Typed, page: &Operatio
         // A number that was typed for just this tool and this speed stands as it is, also
         // over a limit: the post names it.
         (name != page.tool || rpm != spindle).then(|| {
-            let ran = rpm.or_else(|| Cut::of_op(world, stored, name, on(name)).tool_speed());
-            // One of the document counts from what it was typed for.
-            let rpm = if typed.0.contains_key(&numbers::key(what)) { ran } else { numbers::typed_at(stored, on(name), ran) };
+            let rpm = rpm.or_else(|| Cut::of_op(world, stored, name, on(name)).tool_speed());
             Stood { rpm, tool: on(name), away: name != page.tool }
         })
     };
     let mut out = numbers::at(&op, spindle, &to, (follows, other_tool), &stood);
-    out.speed = moved;
-    if !out.feeds.is_empty() {
-        out.origins.chip = numbers::chip_after(&out, &new, &op.params);
+    if let Some(m) = &moved {
+        m.keep(&mut out.origins);
     }
+    out.speed = moved;
     hold_to_share(&mut out.params, |n| op.origins.of(n) == Origin::Given);
     let kept = if other_tool { line(&said(world, stored, &out, &to, gave_way)) } else { None };
     Changed { params: out.params, spindle_rpm: out.spindle_rpm, origins: out.origins, kept }

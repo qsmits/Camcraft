@@ -62,14 +62,6 @@ fn typed(op: &Operation) -> Option<&'static str> {
     }
 }
 
-/// Does `op` run the numbers that "Use suggestion" states?
-pub(super) fn is_own_suggestion(world: &World, op: &Operation, cut: &Cut<'_>) -> bool {
-    let Some(s) = cut.material.and_then(|m| cutting::suggest_for(world, op, cut.tool, m).ok()) else { return false };
-    let s = cutting_hole::held_to_tool(world, op, cut.tool, s);
-    let main = cut_feeds::main_feed(&op.params);
-    op.spindle_rpm == Some(s.rpm) && cut_feeds::feeds(&op.params).contains(&(main, s.feed))
-}
-
 /// "Mild steel \u{b7} values from the tool", "Mild steel \u{b7} speed typed by you" or "Mild steel
 /// \u{b7} suggested values". The
 /// material alone for a kind of tool that has no values for each material.
@@ -80,8 +72,7 @@ pub fn line(world: &World, op: &Operation, tool: &Tool) -> Option<String> {
     // A lathe, a torch, a tap: their values are not kept for each material in this way.
     let Some((from, _)) = read(op, &cut) else { return Some(label.to_owned()) };
     if let Some(what) = typed(op) {
-        let words = if what == "speed and feed" && is_own_suggestion(world, op, &cut) { "the suggestion, in this operation only".to_owned() } else { format!("{what} typed by you") };
-        return Some(format!("{label} \u{b7} {words}"));
+        return Some(format!("{label} \u{b7} {what} typed by you"));
     }
     // A project of before does not say who gave its feed.
     let words = match from {
@@ -126,17 +117,13 @@ fn pair(rpm: f64, feed: f64, u: Unit) -> String {
     format!("S{rpm:.0} F{}", units::feed(feed, u))
 }
 
-/// The warning where the tool of `op` has no values for the material of the stock. `None` also
-/// where the user typed both the speed and the feed, or where the operation runs the suggested
-/// numbers as its own.
+/// The warning where the tool of `op` has no values for the material of the stock, also where
+/// the user typed the speed and the feed.
 #[must_use]
 pub fn missing(world: &World, op: &Operation, tool: &Tool) -> Option<Missing> {
     let cut = Cut::of_op(world, op, &op.tool, tool);
     let (from, material) = read(op, &cut)?;
     let material = material.filter(|_| matches!(from, From::Suggestion | From::Missing))?;
-    if op.spindle_rpm.is_some() && !op.origins.held_speed && !shipped_start::feed_is_its(op) {
-        return None;
-    }
     let u = units::of(world);
     let main = cut_feeds::main_feed(&op.params);
     let feed = cut_feeds::feeds(&op.params).into_iter().find(|(what, _)| *what == main)?.1;
@@ -146,10 +133,14 @@ pub fn missing(world: &World, op: &Operation, tool: &Tool) -> Option<Missing> {
     if from == From::Suggestion {
         return Some(Missing { head, rest: format!("The suggestion runs: {runs}."), remedy: Remedy::SaveInTool });
     }
-    let its = if typed(op).is_none() && op.spindle_rpm.is_none() && shipped_start::feed_is_its(op) { "its general values: " } else { "" };
+    let runs = match typed(op) {
+        Some("speed and feed") => format!("You typed {runs}."),
+        None if op.spindle_rpm.is_none() && shipped_start::feed_is_its(op) => format!("It runs its general values: {runs}."),
+        _ => format!("It runs {runs}."),
+    };
     match cutting::suggest_for(world, op, tool, material).map(|s| cutting_hole::held_to_tool(world, op, tool, s)) {
-        Ok(s) if s.rpm == rpm && s.feed == feed => None,
-        Ok(s) => Some(Missing { head, rest: format!("It runs {its}{runs}. Suggested: {}.", pair(s.rpm, s.feed, u)), remedy: Remedy::UseSuggestion }),
+        Ok(s) if s.rpm == rpm && s.feed == feed => Some(Missing { head, rest: format!("{runs} That is the suggestion."), remedy: Remedy::SaveInTool }),
+        Ok(s) => Some(Missing { head, rest: format!("{runs} Suggested: {}.", pair(s.rpm, s.feed, u)), remedy: Remedy::UseSuggestion }),
         Err(why) => {
             let why = if tool.tool_material.is_none() {
                 "the tool does not say HSS or carbide".to_owned()
@@ -158,7 +149,7 @@ pub fn missing(world: &World, op: &Operation, tool: &Tool) -> Option<Missing> {
             } else {
                 why
             };
-            Some(Missing { head: format!("{head}, and there is no suggestion: {why}"), rest: format!("It runs {its}{runs}."), remedy: Remedy::OpenTool })
+            Some(Missing { head: format!("{head}, and there is no suggestion: {why}"), rest: runs, remedy: Remedy::OpenTool })
         }
     }
 }
