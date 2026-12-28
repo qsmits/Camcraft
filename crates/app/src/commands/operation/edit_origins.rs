@@ -100,7 +100,7 @@ impl CreateOperation {
     /// [`Self::all_stated`], from a recipe that was saved in the material `saved`. #9632: one that
     /// was saved with none goes on each stock, and lands there as a copy does.
     #[must_use]
-    pub(super) fn from_a_recipe(self, world: &World, saved: Option<crate::tools::WorkMaterial>) -> Self {
+    pub(super) fn saved_in(self, world: &World, saved: Option<crate::tools::WorkMaterial>) -> Self {
         let mut made = self.all_stated();
         let Some(tool) = crate::model::find_by_name(world, &made.operation.tool).and_then(|e| crate::model::tool_of(world, &e)) else { return made };
         let op = made.operation.clone();
