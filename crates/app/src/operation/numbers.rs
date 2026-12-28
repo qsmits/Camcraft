@@ -156,6 +156,7 @@ pub(crate) fn own(params: &OpParams, speed: Option<f64>, cut: &Cut<'_>) -> OpPar
     // tooth of the suggestion, not that of its general values.
     let suggested = speed.and_then(usable).and_then(|_| super::shipped_start::row_for(params, cut)).map(|row| {
         let mut tool = cut.tool.clone();
+        tool.cutting.retain(|r| r.material != row.material);
         tool.cutting.push(row);
         tool
     });
