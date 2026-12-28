@@ -115,7 +115,9 @@ pub(crate) fn block_setup(world: &World, name: &str) -> String {
 }
 
 /// For each setup of `chain`, the first setups of the document: the one whose stock the block is
-/// that the program works on there (#9632). It is the simulation's own way, from cut to cut. A
+/// that the program works on there (#9632). A setup that starts from its own stock has that one,
+/// also where the simulation carries another block in: the page of the setup and the simulation
+/// must both name another block. It is the simulation's own way, from cut to cut. A
 /// carry keeps the block and a new block is another one. A clip keeps the piece, and the word of
 /// its stock counts where the setup starts from that stock. On each way to the first cut the
 /// block is the one that its carry starts on.
@@ -144,7 +146,8 @@ pub(crate) fn block_setups(world: &World, chain: &[(String, Option<StockSource>)
             to
         });
     }
-    out
+    // Both must name another block: the page of the setup and the simulation.
+    (0..chain.len()).map(|i| if i > 0 && takes(i) { out[i] } else { i }).collect()
 }
 
 /// The setups in the order of the program, each with the stock source that the user picked.

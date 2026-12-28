@@ -10,7 +10,7 @@ use camcraft_app::tools::WorkMaterial;
 
 use crate::state::{CommandKind, State};
 
-use super::fields::combo;
+use super::fields::combo_with_missing;
 
 /// The picker's first entry, while the stock has no material.
 pub(super) const NOT_STATED: &str = "Not stated";
@@ -42,15 +42,25 @@ pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
     let mut names: Vec<&str> = [NOT_STATED][..first].to_vec();
     names.extend(WorkMaterial::ALL.iter().map(|m| m.label()));
     let mut idx = now.and_then(|m| WorkMaterial::ALL.iter().position(|x| *x == m)).map_or(0, |i| i + first);
+    // While a setup on this stock keeps its own word, a pick of the material that is shown counts
+    // too: it gives them one material.
+    let stock = camcraft_app::stock_material::block_of(&state.world, active.as_deref());
+    let joins = camcraft_app::setup::names(&state.world).iter().map(|s| Some(s.as_str())).any(|s| {
+        camcraft_app::stock_material::keeps_its_own(&state.world, s) && camcraft_app::stock_material::block_of(&state.world, s) == stock
+    });
+    let shown = joins.then(|| names[idx]);
+    if joins {
+        idx = names.len();
+    }
     ui.horizontal(|ui| {
         // #1119: the label names the combo.
         let lab = ui.label("Workpiece material");
-        super::layout::named_by(ui, lab.id, |ui| combo(ui, "stock.material", &mut idx, &names));
+        super::layout::named_by(ui, lab.id, |ui| combo_with_missing(ui, "stock.material", &mut idx, &names, shown));
     })
     .response
     .on_hover_text("The operations on this stock take the values of their tools for this material");
     let picked = idx.checked_sub(first).and_then(|i| WorkMaterial::ALL.get(i).copied());
-    if picked != now {
+    if idx < names.len() && (joins || picked != now) {
         state.pending.push_back(CommandKind::SetStockMaterial(picked));
     }
 }

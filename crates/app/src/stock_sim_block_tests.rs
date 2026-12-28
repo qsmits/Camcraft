@@ -8,7 +8,8 @@ use flecs_ecs::prelude::World;
 
 use super::{block_setup, route};
 use crate::commands::operation::ReorderSetup;
-use crate::commands::{ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, DeleteEntity, History, SetSetupStockSource, SetStock};
+use crate::commands::{ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, DeleteEntity, History, ImportModel, SetSetupStockSource, SetStock};
+use crate::geometry::{Point3, cube};
 use crate::operation::{KindInfo, SrcRef, seed_params};
 use crate::setup_stock::{self, StockSource};
 use crate::stock::StockShape;
@@ -93,6 +94,8 @@ fn chain(dice: &mut Dice) -> (World, Vec<String>) {
     let (world, mut h) = (crate::world::new_world(), History::default());
     let tool = crate::tools::catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("tool");
     h.execute(&world, AddTool::new(&world, "T", tool).expect("tool"));
+    // A setup turns with its part.
+    h.execute(&world, ImportModel::from_mesh("part", cube(Point3::new(-20.0, -20.0, 0.0), Point3::new(20.0, 20.0, 15.0))));
     let block = |h: &mut History, setup: &str, dz: f64| {
         h.execute(&world, ActivateSetup::new(&world, Some(setup)).expect("active"));
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 60.0, dy: 60.0, dz }, Default::default()).expect("stock"));
@@ -145,27 +148,37 @@ fn chain(dice: &mut Dice) -> (World, Vec<String>) {
 
 #[test]
 fn the_block_of_a_setup_is_the_one_that_the_simulation_has() {
-    let (mut dice, mut compared, mut taken, mut passed) = (Dice(9632), 0, 0, 0);
+    let (mut dice, mut compared, mut taken, mut passed, mut clipped, mut carried) = (Dice(9632), 0, 0, 0, 0, 0);
     for round in 0..900 {
         let (world, cuts) = chain(&mut dice);
         let words = [None, Some(WorkMaterial::MildSteel), Some(WorkMaterial::Brass)];
         for name in crate::setup::names(&world) {
             stock_material::land(&world, &crate::setup::stock_entity_name(&world, Some(&name)), words[dice.roll(3)]);
+            stock_material::set_own(&world, &name, dice.roll(4) == 0);
         }
         for (name, material) in stock_material::in_force_each(&world) {
             assert_eq!(material, stock_material::in_force(&world, Some(&name)), "round {round}, {name}");
         }
         for name in &cuts {
             let Some(has) = walked(&world, name, &cuts) else { continue };
+            // Where the page says "its own stock" the setup reads that, also where the
+            // simulation carries another block in.
+            let own = setup_stock::effective(&world, name) != Some(StockSource::FromPrevious);
+            carried += usize::from(own && has != *name);
+            let has = if own { name.clone() } else { has };
             let of = crate::setup::names(&world);
             let words: Vec<_> = of.iter().map(|n| (n, setup_stock::effective(&world, n), cuts.contains(n))).collect();
             assert_eq!(block_setup(&world, name), has, "round {round}, {name} in {words:?}");
             compared += 1;
             taken += usize::from(has != *name);
+            // A setup that takes over, where the simulation clips to its block all the same.
+            let from = cuts.iter().take_while(|cut| *cut != name).last();
+            let takes = setup_stock::effective(&world, name) == Some(StockSource::FromPrevious);
+            clipped += usize::from(takes && from.is_some_and(|from| setup_stock::between(&world, from, name) == StockSource::Own));
             // A walk back from setup to setup names another one here.
             passed += usize::from(crate::setup_stock_copy::stands_on(&world, name) != has);
         }
     }
-    println!("compared {compared}, on the block of an earlier setup {taken}, of those past a block between {passed}");
-    assert!(compared > 1200 && taken > 400 && passed > 30, "{compared} {taken} {passed}");
+    println!("compared {compared}, on the block of an earlier setup {taken}, of those past a block between {passed}, clipped {clipped}, its own word {carried}");
+    assert!(compared > 1200 && taken > 400 && passed > 20 && clipped > 5 && carried > 5, "{compared} {taken} {passed} {clipped} {carried}");
 }
