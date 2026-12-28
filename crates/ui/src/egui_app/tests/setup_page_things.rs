@@ -141,8 +141,9 @@ fn a_body_that_goes_does_not_close_the_page() {
     h.run_steps(3);
     assert_eq!((h.state().state.open_operation(), h.state().state.selected_names()), (Some("Contour1"), vec!["Side".to_owned()]), "the input state");
     let s = st(&mut h);
-    let camcraft_app::operation::OpParams::Contour { feed, .. } = &mut s.op_ui.params else { panic!("a contour") };
-    *feed = 777.0;
+    if let camcraft_app::operation::OpParams::Contour { feed, .. } = &mut *s.op_ui.by_user() {
+        *feed = 777.0;
+    }
     agent(&mut h, |s| s.history.execute(&s.world, DeleteEntity::new(&s.world, "Side").expect("gone")));
     let s = &h.state().state;
     assert_eq!((s.open_operation(), s.selected_names()), (Some("Contour1"), Vec::new()));

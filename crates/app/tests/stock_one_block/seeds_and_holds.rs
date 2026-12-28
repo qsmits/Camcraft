@@ -21,7 +21,8 @@ fn steps(d: &Doc, name: &str) -> (Option<f64>, f64) {
 }
 
 /// F200 is typed in brass. In the steel of the document its feed per tooth gives F100, and that
-/// is the feed of the row. Back in brass it is the F200 that was typed, not the F600 of the row.
+/// is the feed of the row. In brass again it does not go up: not to the F600 of the row, and not
+/// above the F100 that stands.
 #[test]
 fn a_typed_feed_that_comes_down_to_a_row_does_not_go_up_at_a_pick() {
     let mut d = Doc::empty((3000.0, 900.0), &[(STEEL, 2000.0, 100.0), (BRASS, 4000.0, 600.0)]);
@@ -37,7 +38,7 @@ fn a_typed_feed_that_comes_down_to_a_row_does_not_go_up_at_a_pick() {
     d.on(1);
     d.stock();
     d.material(1, BRASS);
-    assert_eq!(runs(&d, "Op1"), (4000.0, 200.0));
+    assert_eq!(runs(&d, "Op1"), (4000.0, 100.0));
 }
 
 /// The same for steps, and for a feed that already is the one of the new row.

@@ -216,8 +216,10 @@ fn mill(world: &World) -> OpParams {
 
 pub(super) fn circular(world: &World, r: f64, top: f64, bottom: f64) -> OpParams {
     let mut p = mill(world);
-    if let OpParams::Circular { radius, clearance_z, bottom_z, top_z, .. } = &mut p {
+    if let OpParams::Circular { radius, clearance_z, bottom_z, top_z, stepover, stepdown, .. } = &mut p {
         (*radius, *clearance_z, *bottom_z, *top_z) = (r, Height::fixed(CLEAR), Height::fixed(bottom), Height::fixed(top));
+        // The rings and the levels of these jobs, the same with each tool.
+        (*stepover, *stepdown) = (3.0, 5.0);
     }
     p
 }

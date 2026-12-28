@@ -126,8 +126,9 @@ pub(super) fn base(f: &Fix) -> (World, History) {
 pub(super) fn params(world: &World, f: &Fix) -> OpParams {
     let mut p = operation::seed_params(OpType::Bore.ordinal());
     operation::seed_for_tool(world, &mut p, &f.tool());
-    if let OpParams::Bore { clearance_z, holes, .. } = &mut p {
-        (*clearance_z, *holes) = (Height::fixed(CLEAR), f.holes.clone());
+    if let OpParams::Bore { clearance_z, holes, stepdown, .. } = &mut p {
+        // The levels of these jobs, the same with each tool.
+        (*clearance_z, *holes, *stepdown) = (Height::fixed(CLEAR), f.holes.clone(), 5.0);
     }
     (f.edit)(&mut p);
     p
