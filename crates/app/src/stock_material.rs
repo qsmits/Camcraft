@@ -112,7 +112,8 @@ pub(crate) fn in_force_each(world: &World) -> Vec<(String, Option<WorkMaterial>)
 #[must_use]
 pub fn in_force_line(world: &World, setup: Option<&str>) -> String {
     if let Some(m) = of_setup(world, setup) {
-        let at = crate::setup::effective(world, setup).map_or_else(String::new, |n| format!(" of {n}"));
+        let block = source_setup(world, setup).filter(|_| !keeps_its_own(world, setup));
+        let at = block.or_else(|| crate::setup::effective(world, setup)).map_or_else(String::new, |n| format!(" of {n}"));
         return format!("{} (stock{at})", m.label());
     }
     crate::cutting::material_of(world)

@@ -1,5 +1,5 @@
 //! SetStockMaterial (#2015): state the workpiece material of the active
-//! setup's stock - and seed it: every operation of that setup takes its
+//! setup's stock (the one that it takes over, #9632) - and seed it: every operation on it takes its
 //! tool's seeds for the material now in force there (the feed of a row
 //! naming it, the row's stepdown / stepover; `cutting_rows`), all in one
 //! undo step. `None` clears it, and the document's material speaks for

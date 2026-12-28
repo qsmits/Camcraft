@@ -18,7 +18,8 @@ pub(super) const NOT_STATED: &str = "Not stated";
 /// Draw the row; a hint while the setup has no stock to state it on.
 pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
     let active = camcraft_app::setup::active(&state.world);
-    if camcraft_app::setup::stock_entity(&state.world, active.as_deref()).is_none() {
+    let source = camcraft_app::stock_material::source_setup(&state.world, active.as_deref());
+    if camcraft_app::setup::stock_entity(&state.world, source.as_deref()).is_none() {
         ui.label("Set a stock to state its workpiece material.");
         return;
     }

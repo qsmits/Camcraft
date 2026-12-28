@@ -28,7 +28,7 @@ thread_local! {
 fn walked(world: &World, name: &str, cuts: &[String]) -> Option<String> {
     let planned: Vec<Planned> = cuts.iter().map(|s| plan(s)).collect();
     ASKED.take();
-    let _ = walk(world, &planned, Vec::new(), None, false);
+    let _ = walk(world, &planned, Vec::new(), None, false, f64::INFINITY);
     let mut asked = ASKED.take().into_iter();
     let first = asked.next()?;
     let start = route(world, None, first.1.as_deref()).into_iter().next().flatten()?;
