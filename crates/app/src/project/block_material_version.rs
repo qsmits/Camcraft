@@ -9,7 +9,7 @@ use super::{EntityDto, proposed_stock_version::PROPOSED_STOCK_PROJECT_VERSION};
 /// stock, else the document's: it would run another row of each tool there, and post another
 /// speed. It must refuse the file by its version instead. A file in which both readings are the
 /// same has no such key and keeps the version it had.
-pub const BLOCK_MATERIAL_PROJECT_VERSION: u32 = 115;
+pub const BLOCK_MATERIAL_PROJECT_VERSION: u32 = 116;
 const _: () = assert!(BLOCK_MATERIAL_PROJECT_VERSION > PROPOSED_STOCK_PROJECT_VERSION, "this step must stand above every other conditional step");
 
 /// The setups that say it (`stock_material::settle`).

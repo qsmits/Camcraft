@@ -103,7 +103,7 @@ the checks of the post); its stock page shows it read-only. Nothing is copied: a
 keeps its word for the day that the setup goes back to it, and a setup without a stock has the
 material too. A project of before in which such a setup ran another material keeps it there until
 the next pick, and the stock page says it. Where the two readings differ, the file says
-`block_material` for the setup and has version 115, because an older build would post another
+`block_material` for the setup and has version 116, because an older build would post another
 speed; each other file keeps its version. The material
 of the document (`set_work_material`, the key of the file) stays: it reads as that of a stock
 that states none, and the first pick writes it on the stock.
