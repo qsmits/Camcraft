@@ -172,11 +172,11 @@ fn a_feed_of_the_program_is_never_over_the_maximum_chip_load_of_the_tool() {
     assert!(d.chip().is_none(), "{:?}", d.chip());
     let row = d.tool("P").cutting.iter().find(|r| r.material == Some(ALU)).map(|r| (r.rpm, r.feed));
     assert_eq!(row, Some((rpm, d.feeds().0)), "the tool gets no more either");
-    // With a speed of its own the operation gets the suggestion as typed numbers.
+    // With a speed of its own the operation gets the suggestion alone.
     d.patch(json!({ "spindle_rpm": 3000.0 }));
     d.h.execute(&d.w, ApplyCuttingData::new(&d.w, "Op").expect("suggestion"));
     let rpm = d.op().spindle_rpm.expect("its own speed");
-    assert_eq!((d.feeds().0, d.op().origins.of(Number::Feed)), ((0.02 * rpm + 1e-6).floor(), Origin::Typed), "at S{rpm}");
+    assert_eq!((d.feeds().0, d.op().origins.of(Number::Feed)), ((0.02 * rpm + 1e-6).floor(), Origin::Given), "at S{rpm}");
 }
 
 /// A typed feed over the maximum of the tool stays, and the post names it, with and without

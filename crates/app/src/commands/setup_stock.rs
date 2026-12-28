@@ -65,11 +65,12 @@ impl SetSetupStockSource {
         Ok(SetSetupStockSource { setup: name.to_string(), prev, next: source, follow })
     }
 
-    fn write(&self, world: &World, source: (Option<StockSource>, bool)) {
+    fn write(&self, world: &World, (source, own_material): (Option<StockSource>, bool)) {
         if let Some(entity) = model::find_by_name(world, &self.setup) {
             let view = entity.entity_view(world);
             if let Some(mut def) = view.try_get::<&SetupDef>(|d| d.clone()) {
-                (def.stock_source, def.own_material) = source;
+                def.stock_source = source;
+                def.own_material = own_material;
                 view.set(def);
             }
         }

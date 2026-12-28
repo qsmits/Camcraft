@@ -204,14 +204,14 @@ impl ApplyCuttingData {
         let op = model::find_by_name(world, name)
             .and_then(|e| model::operation_of(world, &e))
             .ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
-        // The speed of a suggestion that the operation holds is not a typed one: the suggestion
-        // goes in the tool's row, and the operation runs that.
-        if op.spindle_rpm.is_some() && !op.origins.held_speed {
-            return Self::own(world, name);
-        }
         let tool = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| CommandError::NotFound(op.tool.clone()))?;
+        // The suggestion that a shipped tool starts with goes in the tool's row, and the
+        // operation runs that.
+        if op.spindle_rpm.is_some() && (!op.origins.held_speed || Cut::of_op(world, &op, &op.tool, &tool).suggests) {
+            return Self::own(world, name);
+        }
         let mut params = op.params.clone();
         // #8143: S and F together, in the row that `rpm_in` reads for this setup.
         // A material that is stated gets a row of its own: the general

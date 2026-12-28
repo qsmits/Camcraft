@@ -142,9 +142,7 @@ pub(crate) fn at<'a>(op: &Operation, spindle: Option<f64>, to: &Cut<'_>, follow:
                 (now, limit) = (top, Some(why));
             }
         }
-        // One that a limit of another tool lowered is still one that was typed elsewhere.
-        let away = s.away || op.origins.chips.contains_key(&key(what));
-        out.feeds.push(Moved { what, typed, per, wanted, now, limit, edges, teeth, away });
+        out.feeds.push(Moved { what, typed, per, wanted, now, limit, edges, teeth, away: s.away });
     }
     hold_to_the_tool(op, &out.params, &its, spindle, to, &mut out.feeds);
     each_feed(&mut out.params, |what, f| {
