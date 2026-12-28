@@ -142,7 +142,7 @@ pub(crate) fn plan_program_until_ungenerated(
 }
 
 /// The tools that the plan leaves out: they carve nothing in the column model.
-fn left_out(kind: crate::tools::ToolKind) -> bool {
+pub(crate) fn left_out(kind: crate::tools::ToolKind) -> bool {
     matches!(kind, crate::tools::ToolKind::Probe | crate::tools::ToolKind::Torch | crate::tools::ToolKind::Wire)
 }
 
@@ -158,10 +158,15 @@ pub(crate) enum Cut {
 }
 
 pub(crate) fn cut_of(world: &flecs_ecs::prelude::World, op: &crate::schema::Operation) -> Cut {
+    cut_by(op, crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t)).map(|t| t.kind))
+}
+
+/// [`cut_of`] with the kind of its tool.
+pub(crate) fn cut_by(op: &crate::schema::Operation, tool: Option<crate::tools::ToolKind>) -> Cut {
     if wire::skips(op) || waterjet::skips(op) {
         return Cut::NotCounted;
     }
-    match crate::model::find_by_name(world, &op.tool).and_then(|t| crate::model::tool_of(world, &t)).map(|t| t.kind) {
+    match tool {
         Some(crate::tools::ToolKind::Probe) => Cut::Nothing,
         Some(kind) if left_out(kind) => Cut::NotCounted,
         _ => Cut::Counted,

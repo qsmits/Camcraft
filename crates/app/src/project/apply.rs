@@ -17,9 +17,9 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     // #3368: a tip-form file reads as the v78 file it is (file.rs); #5172's v101,
     // #7127's v102, #6137's v103, #7882's v104, #4095's v108, #6374's v109,
     // #6645's v110 and the proposed stock's step read natively.
-    file.version = super::proposed_stock_version::read_natively(super::setup_probe_wire::read_natively(super::deep_peck_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
+    file.version = super::block_material_version::read_natively(super::proposed_stock_version::read_natively(super::setup_probe_wire::read_natively(super::deep_peck_version::read_natively(super::contour_tab_version::read_natively(super::max_chip_load_version::read_natively(
         super::manual_load_version::read_natively(super::op_spindle_version::read_natively(super::thread_callouts_dto::read_natively(super::tip_form_read_version(file.version)))),
-    )))));
+    ))))));
     // #6509 (v100), then #6132 (v99) and #4718 (v98): conditional steps read natively.
     super::edge_follow_dto::normalize_conditional_versions(&mut file);
     let from = file.version;
@@ -785,7 +785,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
     let model_names: std::collections::HashSet<String> = file.entities.iter()
         .filter(|e| e.kind.unwrap_or(EntityKind::Model) == EntityKind::Model)
         .map(|e| e.name.clone()).collect();
-    let followed = file.entities.iter().filter(|e| e.operation.as_ref().is_some_and(|o| o.places_follow) || e.pattern.as_ref().is_some_and(|p| p.direction.is_some())).map(|e| e.name.clone()).collect(); // #8412
+    let followed = file.entities.iter().filter(|e| e.operation.as_ref().is_some_and(|o| o.places_follow) || e.pattern.as_ref().is_some_and(|p| p.direction.is_some())).map(|e| e.name.clone()).collect(); /* #8412 */ let said = super::block_material_version::said(&file.entities);
     for mut dto in file.entities {
         let kind = dto.kind.unwrap_or(EntityKind::Model);
         let entity = model::spawn(world, &dto.name);
@@ -1021,7 +1021,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
                     // #6542: absent in every earlier file - a post of its own reads as a user pick.
                     post_source: super::post_source_dto::setup(&sdto.post, sdto.post_source.as_deref()),
                     relative_to: sdto.relative_to.clone(),
-                    stock_source,
+                    stock_source, own_material: false,
                     post_options,
                     post_properties,
                     // #821: absent in every earlier file - states none.
@@ -1049,7 +1049,7 @@ pub(super) fn check_and_apply(world: &World, mut file: ProjectFile) -> Result<Ve
             entity.entity_view(world).set(super::fixture_keys::fixture_def(f, &dto.name, &mut notes));
         }
     }
-    crate::model_fidelity::adopt_copies(world); // #1056: a legacy model copy takes its source's flag
+    crate::stock_material::settle(world, &said); notes.extend(crate::stock_material_kept::notes(world)); crate::model_fidelity::adopt_copies(world); // #1056: a legacy model copy takes its source's flag
     crate::commands::turn_places::check_loaded(world, &followed);
     // #819: a place on a plate the file does not hold is dropped, never
     // left for the next plate of that name to pick up.

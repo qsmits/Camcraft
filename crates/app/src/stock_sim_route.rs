@@ -22,8 +22,9 @@
 #[path = "stock_sim_old_copy.rs"]
 mod old_copy;
 
-use flecs_ecs::prelude::World;
+use flecs_ecs::prelude::*;
 
+use crate::schema::{Name, Operation, SetupDef, ToolDef};
 use crate::setup_stock::{self, StockSource};
 
 /// How a setup gets its stock from a setup before it.
@@ -46,6 +47,8 @@ fn kind(world: &World, from: &str, to: &str) -> Kind {
 /// `to`. With no `frame` the program starts: the first one is the setup whose
 /// block it starts on.
 pub(crate) fn route(world: &World, frame: Option<&str>, to: Option<&str>) -> Vec<Option<String>> {
+    #[cfg(test)]
+    block_tests::ASKED.with_borrow_mut(|asked| asked.push((frame.map(str::to_owned), to.map(str::to_owned))));
     let Some(name) = to else { return vec![None] };
     let way = match frame {
         None => from_the_start(world, name),
@@ -119,3 +122,79 @@ fn between(world: &World, from: &str, name: &str) -> Option<Vec<String>> {
     };
     (own_stock_between || last_differs()).then(|| names[a + 1..=b].to_vec())
 }
+
+/// The setup whose stock the block is that the program works on in `name` ([`block_setups`]).
+pub(crate) fn block_setup(world: &World, name: &str) -> String {
+    let chain = picks(world);
+    let Some(at) = chain.iter().position(|(n, _)| n == name).filter(|at| *at > 0 && chain[*at].1 != Some(StockSource::Own)) else {
+        return name.to_owned();
+    };
+    block_setups(world, &chain[..=at]).pop().map_or_else(|| name.to_owned(), |i| chain[i].0.clone())
+}
+
+/// For each setup of `chain`, the first setups of the document: the one whose stock the block is
+/// that the program works on there (#9632). A setup that starts from its own stock has that one,
+/// also where the simulation carries another block in: the page of the setup and the simulation
+/// must both name another block. It is the simulation's own way, from cut to cut. A
+/// carry keeps the block and a new block is another one. A clip keeps the piece, and the word of
+/// its stock counts where the setup starts from that stock. On each way to the first cut the
+/// block is the one that its carry starts on.
+pub(crate) fn block_setups(world: &World, chain: &[(String, Option<StockSource>)]) -> Vec<usize> {
+    let cut = cut_in(world, chain);
+    let takes = |i: usize| chain[i].1.or_else(|| setup_stock::effective(world, &chain[i].0)) == Some(StockSource::FromPrevious);
+    let states = |from: usize, to: usize| match chain[to].1 {
+        Some(pick) => pick == StockSource::Own,
+        None => match kind(world, &chain[from].0, &chain[to].0) {
+            Kind::NewBlock => true,
+            Kind::Clip => !takes(to),
+            Kind::Carry => false,
+        },
+    };
+    let mut out: Vec<usize> = Vec::with_capacity(chain.len());
+    for to in 0..chain.len() {
+        out.push(if let Some(from) = (0..to).rev().find(|i| cut[*i]) {
+            let step = |name: &Option<String>| chain.iter().position(|(n, _)| Some(n) == name.as_ref());
+            // From a setup to the next one there is nothing between, so `route` gives that one.
+            let mut way = if from + 1 == to { vec![to] } else { route(world, Some(&chain[from].0), Some(&chain[to].0)).iter().filter_map(step).collect() };
+            way.insert(0, from);
+            way.windows(2).rev().find(|step| states(step[0], step[1])).map_or(out[from], |step| step[1])
+        } else if to > 0 && takes(to) {
+            out[to - 1]
+        } else {
+            to
+        });
+    }
+    // Both must name another block: the page of the setup and the simulation.
+    (0..chain.len()).map(|i| if i > 0 && takes(i) { out[i] } else { i }).collect()
+}
+
+/// The setups in the order of the program, each with the stock source that the user picked.
+pub(crate) fn picks(world: &World) -> Vec<(String, Option<StockSource>)> {
+    let mut all = Vec::new();
+    world.each_entity::<(&Name, &SetupDef)>(|_, (n, d)| all.push((d.order, n.0.clone(), d.stock_source)));
+    all.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    all.into_iter().map(|(_, name, pick)| (name, pick)).collect()
+}
+
+/// Does the program cut in each of `setups`, the first setups of the document?
+fn cut_in(world: &World, setups: &[(String, Option<StockSource>)]) -> Vec<bool> {
+    let mut idle = Vec::new();
+    world.each_entity::<(&Name, &ToolDef)>(|_, (n, t)| {
+        if super::left_out(t.tool.kind) {
+            idle.push((n.0.clone(), t.tool.kind));
+        }
+    });
+    let mut cut = vec![false; setups.len()];
+    world.each_entity::<&Operation>(|_, op| {
+        // No setup is the first one.
+        let at = op.setup.as_ref().map_or(Some(0), |s| setups.iter().position(|(n, _)| n == s));
+        let Some(cut) = at.and_then(|i| cut.get_mut(i)).filter(|cut| !**cut && !op.suppressed) else { return };
+        let kind = idle.iter().find(|(n, _)| *n == op.tool).map(|(_, kind)| *kind);
+        *cut = super::cut_by(op, kind) == super::Cut::Counted;
+    });
+    cut
+}
+
+#[cfg(test)]
+#[path = "stock_sim_block_tests.rs"]
+mod block_tests;

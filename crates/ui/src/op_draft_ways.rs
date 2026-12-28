@@ -95,6 +95,9 @@ impl State {
     /// At the end of a frame's commands: what was applied is said, also when a
     /// later command had a line of its own.
     pub(crate) fn say_applied_edits(&mut self) {
+        if let Some(lowered) = self.history.take_lowered().filter(|_| self.feedback.is_none()) {
+            *self.status = format!("{} - {lowered}", self.status.as_str());
+        }
         let Some(note) = self.op_page.note.take() else { return };
         if self.feedback.is_none() && !self.status.contains(&note) {
             *self.status = format!("{note} - {}", self.status.as_str());

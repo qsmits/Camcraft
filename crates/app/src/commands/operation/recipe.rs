@@ -10,10 +10,12 @@
 
 use flecs_ecs::prelude::World;
 
+use crate::commands::block_material::{Stood, edges, lower};
 use crate::commands::{Command, CommandError};
 use crate::cut_recipe::CutRecipe;
 use crate::model;
 use crate::operation::{OpParams, SrcRef};
+use crate::tools::WorkMaterial;
 
 use super::CreateOperation;
 
@@ -57,9 +59,18 @@ impl ApplyCutRecipe {
             super::edit::validate_spindle_rpm(world, &recipe.tool, &recipe.params, rpm)
                 .map_err(|e| CommandError::Needs(format!("cut recipe '{r}': its spindle speed override is refused: {e}")))?;
         }
-        CreateOperation::with_spindle_rpm(world, name, &recipe.tool, src, recipe.params.clone(), recipe.spindle_rpm, true)
+        CreateOperation::with_spindle_rpm(world, name, &recipe.tool, src, params_here(world, recipe, wanted, crate::stock_material::in_force(world, setup.as_deref())), recipe.spindle_rpm, true)
             .map(Self)
     }
+}
+
+/// #9632: a recipe that was saved with no material goes on each stock. It brings the speed of its
+/// tool with no material, so its feeds are held to the speed that runs here.
+fn params_here(world: &World, recipe: &CutRecipe, wanted: Option<WorkMaterial>, here: Option<WorkMaterial>) -> OpParams {
+    let params = recipe.params.clone();
+    let Some(tool) = model::find_by_name(world, &recipe.tool).and_then(|e| model::tool_of(world, &e)) else { return params };
+    let at = |material| Stood { material, rpm: recipe.spindle_rpm.unwrap_or_else(|| crate::cutting_rows::rpm_for(&tool, material)), edges: edges(&params, &tool), own: recipe.spindle_rpm };
+    lower(&params, &params, &tool, (at(wanted), at(here)), crate::cutting::material_of(world)).unwrap_or(params)
 }
 
 impl Command for ApplyCutRecipe {

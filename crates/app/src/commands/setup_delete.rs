@@ -115,7 +115,7 @@ pub fn only_setup_holds(world: &World, name: &str) -> Vec<&'static str> {
         post: None,
         post_source: Default::default(),
         relative_to: None,
-        stock_source: None,
+        stock_source: None, own_material: false,
         post_options: None,
         post_properties: None,
         nose_to_axis: None,

@@ -249,6 +249,20 @@ pub fn retargeted_params(
     (rows || rated).then_some(next)
 }
 
+/// The number that [`reseeded_params`] takes for a start value of `tool` in `material`, by the name
+/// of the number; the start value of the kind is one too. `None`: it never moves that number.
+pub(crate) fn start_value(params: &OpParams, tool: &Tool, material: Option<WorkMaterial>, what: &str) -> Option<Option<f64>> {
+    let rated = matches!(params, OpParams::Drill { .. } | OpParams::Thread { .. });
+    let (down, over) = rows::steps_in_tool(tool, material);
+    match what {
+        "feed" => Some(row_in(tool, material).map(|r| r.feed)),
+        "plunge feed" if rated => Some(row_in(tool, material).map(|r| r.feed)),
+        "stepdown" => Some(down),
+        "stepover" => Some(over),
+        _ => None,
+    }
+}
+
 /// `params` seeded from `tool`'s rows for `material` after a material
 /// change from `prev` (see [`seed_feed_for_tool`]), or `None` when nothing
 /// would move. #8143: a number the user typed stays. A feed or a step moves

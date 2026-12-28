@@ -593,7 +593,7 @@ pub struct SetupDef {
     /// #6542: who chose `post` (`Default` for every earlier file with a built-in post).
     pub post_source: crate::post_source::PostSource,
     pub relative_to: Option<String>,
-    pub stock_source: Option<crate::setup_stock::StockSource>,
+    pub stock_source: Option<crate::setup_stock::StockSource>, pub own_material: bool, // a project of before: `stock_material::settle`
     pub post_options: Option<PostOptions>,
     pub post_properties: Option<PostScriptOptions>,
     pub nose_to_axis: Option<f64>,
