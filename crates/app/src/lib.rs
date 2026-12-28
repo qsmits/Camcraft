@@ -29,6 +29,7 @@ pub mod cutting_hole;
 pub mod tool_change; // Vc and feed per tooth stay (owner, 23 Dec)
 pub mod plunge_feed;
 pub mod cutting_turn;
+pub mod turn_feed; // #9631: the feed per turn that an insert states
 pub mod smoothing;
 pub use camcraft_motion::drilling;
 // #6896: the export writers that the UI and MCP share.

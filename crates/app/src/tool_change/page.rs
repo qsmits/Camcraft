@@ -136,6 +136,12 @@ pub fn on_page(world: &World, stored: &Operation, typed: &Typed, page: &Operatio
     }
     out.speed = moved;
     hold_to_share(&mut out.params, |n| op.origins.of(n) == Origin::Given);
+    // #9631: the start value of a turning feed goes down to that of the other insert.
+    if other_tool && let Some(mut params) = crate::turn_feed::on_change(&out.params, spindle, (on(&stored.tool), to.material), (&new, to.material)) {
+        let his: Vec<String> = typed.0.keys().cloned().collect();
+        origins::copy(&mut params, &out.params, Some(&his));
+        out.params = params;
+    }
     let kept = if other_tool { line(&said(world, stored, &out, &to, gave_way)) } else { None };
     Changed { params: out.params, spindle_rpm: out.spindle_rpm, origins: out.origins, kept }
 }

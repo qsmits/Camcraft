@@ -63,6 +63,11 @@ impl CreateOperation {
         // The feeds of the tool, at the speed that the patch states.
         let its = rpm.flatten().zip(model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)));
         let seed = its.map_or_else(|| seed.clone(), |(rpm, t)| numbers::own(&seed, Some(rpm), &numbers::Cut::of(world, crate::setup::active(world).as_deref(), tool, &t)));
+        // #9631: a turning seed feeds per turn, at that speed too.
+        let seed = match rpm.flatten() {
+            Some(own) => crate::turn_feed::at_own_speed(world, seed, tool, own),
+            None => seed,
+        };
         let given = origins::named(&rest);
         let mut params = if states_nothing(&rest) { seed } else { read_patch(&seed, &rest, tool_diameter(world, tool))? };
         origins::hold_new(&mut params, &given);

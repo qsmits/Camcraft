@@ -184,7 +184,23 @@ fn a_ribbon_facing_on_a_lathe_takes_the_one_part_and_generates_clean() {
     mcp_add(&mut h, json!({ "kind": "Facing", "tool": "TN-1600-0R8", "name": "ByMcp" }));
     assert_eq!(src_of(&h, "ByMcp"), src_of(&h, &name), "the two doors give the same source");
 
+    // #9631: both doors start at the feed per turn of the insert (150 mm/min at 2500 rpm), and plunge at half of it.
+    let feeds = |mut p: OpParams| camcraft_app::cutting_turn::turn_feeds_mut(&mut p).map(|(f, d)| (*f, *d));
+    assert_eq!((feeds(op_of(&h, &name)), feeds(op_of(&h, "ByMcp"))), (Some((150.0, 75.0)), Some((150.0, 75.0))));
+
     let generated = mcp_allowed(&mut h, "generate", json!({ "name": name }));
     assert_eq!(generated["generated"][0]["status"], json!("ok"), "the seeded Facing is clean: {generated}");
+    // Another insert on the open page: the page shows the feeds that Apply gives the document.
+    mcp_allowed(&mut h, "add_tool", json!({ "catalog": "TN-1600-0R8", "name": "SLOW" }));
+    mcp_allowed(&mut h, "edit_tool", json!({ "name": "SLOW", "patch": { "rpm": 1000.0, "feed": 50.0 } }));
+    h.run_steps(2);
+    let state = &mut h.state_mut().state;
+    assert_eq!(state.op_ui.name, name, "its page is open");
+    state.put_tool_in_draft("SLOW");
+    let shown = state.op_ui.params.clone();
+    assert_eq!(feeds(shown.clone()), Some((50.0, 25.0)));
+    state.apply_operation_params(&name);
+    h.run_steps(2);
+    assert_eq!(op_of(&h, &name), shown);
     let _ = std::fs::remove_dir_all(&dir);
 }

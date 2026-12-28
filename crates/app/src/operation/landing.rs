@@ -300,6 +300,11 @@ fn moved(was: &Operation, now: &Operation, sure: &NumberOrigins, (from, to, same
     if let Some(m) = &out.speed {
         m.keep(&mut out.origins, to.tool.diameter);
     }
+    // #9631: the start value of a turning feed goes down to that of another insert or material.
+    let turned = crate::turn_feed::on_change(&out.params, spindle, (from.tool, from.material), (to.tool, to.material));
+    if let Some(params) = turned.filter(|_| from.name != to.name || from.material != to.material) {
+        out.params = params;
+    }
     origins::copy(&mut out.params, &now.params, Some(&given));
     given.iter().for_each(|what| { out.origins.chips.remove(what); });
     // What is made from the cutting feed goes with the one that the change states.

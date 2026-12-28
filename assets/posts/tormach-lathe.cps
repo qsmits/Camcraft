@@ -227,7 +227,9 @@ function zWord(z) { return has(z) ? "Z" + fu(z - orgZ) : ""; }
 function feedWord(f) {
   if (!has(f) || f <= 0) return "";                                  // modal feed stands
   if (!(sRpm > 0)) { refuse("feed per revolution needs a spindle speed - none stated"); return ""; }
-  return "F" + fr(f / sRpm);
+  var w = fr(f / sRpm);
+  if (Number(w) === 0) { refuse("feed per revolution under the program's least increment (F0) - refused, never posted as no feed"); return ""; }
+  return "F" + w;
 }
 function posed(p) {
   if (has(p.A) || has(p.B) || has(p.C)) {
