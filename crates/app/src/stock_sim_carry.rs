@@ -43,7 +43,7 @@
 //!   it does not refuse.) The machine kind gate reads the two setups'
 //!   machine, never the active setup's.
 
-pub(crate) use super::held::{Held, first_carried, first_held};
+pub(crate) use super::held::{Held, first_carried, first_held, first_held_for_carry};
 use super::route::route;
 use super::{bores, carry_credits};
 use crate::stock_sim::{Body, CarryTurn, Planned, SimOp, stock_grid};
@@ -231,11 +231,12 @@ pub(crate) struct Walked {
 /// cut), returning the stock it starts from. `lead`: the setups that the stock
 /// passes up to the first cut of `planned`, for a part of the program that
 /// starts on a block with no cut in it (#8911); empty for the program.
+/// `finest`: a radius that the cell resolves beside the cutters (#9266), or infinity.
 pub(crate) fn walk(
     world: &flecs_ecs::prelude::World, planned: &[Planned], lead: Vec<Option<String>>,
-    until: Option<&str>, measure: bool,
+    until: Option<&str>, measure: bool, finest: f64,
 ) -> Result<Walked, String> {
-    let min_r = planned.iter().map(|p| p.radius).fold(f64::INFINITY, f64::min);
+    let min_r = planned.iter().map(|p| p.radius).fold(finest, f64::min);
     let no_cut = planned.is_empty() && !lead.is_empty();
     let mut steps = if no_cut { vec![until.map(str::to_owned)] } else { step_setups(world, planned)? };
     let planned = match until {
@@ -253,7 +254,9 @@ pub(crate) fn walk(
     let mut lead = lead.into_iter();
     let start = lead.next().unwrap_or_else(|| route(world, None, first_eff.as_deref()).into_iter().next().flatten());
     let first = if start == first_eff { planned.first().map_or(first_eff.as_deref(), |p| p.setup.as_deref()) } else { start.as_deref() };
-    let mut held = first_held(world, first, min_r)?;
+    // A program that stays in its first setup keeps the plain grid: the wall refinement (#2846) reads it.
+    let stays = until.is_none() && steps.iter().all(|s| *s == start);
+    let mut held = if stays { first_held(world, first, min_r)? } else { first_held_for_carry(world, first, min_r)? };
     let mut frame = start.clone();
     let mut origin = start;
     let mut block_start = 0usize;
@@ -302,7 +305,7 @@ pub(crate) fn walk(
                     if let Some(left) = &mut left && left.cell.ops.start == block_start {
                         left.cell.ops.end = end;
                     }
-                    held = first_held(world, eff.as_deref(), min_r)?;
+                    held = first_held_for_carry(world, eff.as_deref(), min_r)?;
                     origin = eff.clone();
                     block_start = end;
                 }
@@ -371,7 +374,7 @@ fn judge(
 pub fn incoming_body(world: &flecs_ecs::prelude::World, setup: &str) -> Result<Body, String> {
     let planned = crate::stock_sim::plan_left_standing(world)?;
     crate::stock_sim::refuse_unjudged(&planned)?;
-    let w = walk(world, &planned, Vec::new(), Some(setup), false)?;
+    let w = walk(world, &planned, Vec::new(), Some(setup), false, f64::INFINITY)?;
     w.held.into_carried(world, w.origin.as_deref())?.into_body()
 }
 

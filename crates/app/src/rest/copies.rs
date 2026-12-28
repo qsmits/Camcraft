@@ -30,7 +30,7 @@ use super::ahead::Ahead;
 use super::stock_state::load_moves;
 use super::across::{Chain, Segment, carried_block, chain_of};
 use super::one_part::OnePart;
-use super::others::{cut_ahead, shown_later, shows};
+use super::{BehindClip, others::{cut_ahead, shown_outside, shows}};
 use super::plate::{Plate, in_one_block};
 use crate::cl::{Toolpath, transform::translate};
 use crate::geometry::Point3;
@@ -237,7 +237,7 @@ pub(super) fn credited(world: &World, name: &str, setup: Option<&str>, with_move
             load_moves(world, std::slice::from_mut(a));
         }
     }
-    let seen = seen_by_each(world, &p, &chain, &shown_later(world, &p, name, &chain))?;
+    let seen = seen_by_each(world, &p, &chain, (&shown_outside(world, &p, name, &chain), &BehindClip::of(world, name, setup)))?;
     let turns = turns_after(&chain);
     for (s, t) in chain.segments.iter_mut().zip(&turns) {
         // A tilted one stays: a grid that cannot be read is refused, as for an operation in no folder.
@@ -259,14 +259,14 @@ pub(super) fn turns_after(chain: &Chain) -> Vec<Vec<CarryTurn>> {
     (0..chain.segments.len()).map(|i| chain.segments[i + 1..].iter().filter_map(|s| s.turn).collect()).collect()
 }
 
-/// The places of the program so far, of this folder and of the others, and the ones that only a `later` operation shows
-/// (#9299, #9356), that do not surely stand on the part of the first place: each one shows a block (#9270). In the first setup no part is
+/// The places of the program so far, of this folder and of the others, and the ones that only an operation
+/// `outside` of the chain shows (#9299, #9356, #9431), that do not surely stand on the part of the first place: each one shows a block (#9270). In the first setup no part is
 /// narrower than the uncut block.
-fn blocks_of_others(world: &World, p: &Placing, (chain, later): (&Chain, &[V]), turns: &[Vec<CarryTurn>], block: [f64; 4], part: &OnePart) -> Vec<V> {
+fn blocks_of_others(world: &World, p: &Placing, (chain, outside): (&Chain, &[V]), turns: &[Vec<CarryTurn>], one_block: impl Fn(V) -> bool, part: &OnePart) -> Vec<V> {
     let ahead = cut_ahead(p, chain, turns, |a| shows(world, a));
     let mut out: Vec<V> = Vec::new();
-    for (v, uncut) in p.own.iter().map(|(_, c)| (*c, false)).chain(ahead).chain(later.iter().map(|v| (*v, !chain.crosses()))) {
-        let on_the_first = near(v, [0.0; 3]) || in_one_block(v, block) && (uncut || part.holds(v, || true));
+    for (v, uncut) in p.own.iter().map(|(_, c)| (*c, false)).chain(ahead).chain(outside.iter().map(|v| (*v, !chain.crosses()))) {
+        let on_the_first = near(v, [0.0; 3]) || one_block(v) && (uncut || part.holds(v, || true));
         if !on_the_first && !out.iter().any(|o| near(*o, v)) {
             out.push(v);
         }
@@ -275,7 +275,7 @@ fn blocks_of_others(world: &World, p: &Placing, (chain, later): (&Chain, &[V]), 
 }
 
 /// What each copy sees beside the operations that cut them all; none where a copy meets nothing but what cuts them all, or where it is too much.
-fn seen_by_each(world: &World, p: &Placing, chain: &Chain, later: &[V]) -> Result<Option<Vec<Seen>>, String> {
+fn seen_by_each(world: &World, p: &Placing, chain: &Chain, (outside, behind): (&[V], &BehindClip)) -> Result<Option<Vec<Seen>>, String> {
     let origin = crate::setup::effective(world, chain.origin());
     let block = if chain.crosses() {
         carried_block(world, chain)?
@@ -294,13 +294,15 @@ fn seen_by_each(world: &World, p: &Placing, chain: &Chain, later: &[V]) -> Resul
         return Ok(None);
     }
     let part = OnePart::of_chain(world, chain);
-    let others = blocks_of_others(world, p, (chain, later), &turns, block, &part);
+    // The own block can be larger than the one that stands (#9445).
+    let one_block = |v: V| in_one_block(v, block) && behind.one_block(v);
+    let others = blocks_of_others(world, p, (chain, outside), &turns, one_block, &part);
     // One of them can stand where an earlier setup cut the first part. So no copy surely has that cut from the first part only.
-    let in_the_first = others.iter().any(|v| in_one_block(*v, block));
+    let in_the_first = others.iter().any(|v| one_block(*v));
     let (mut out, mut work) = (Vec::with_capacity(p.own.len()), 0usize);
     for (_, c) in &p.own {
         let first = near(*c, [0.0; 3]);
-        let one = first || !in_the_first && part.holds(*c, || true);
+        let one = first || !in_the_first && behind.one_block(*c) && part.holds(*c, || true);
         let plate = (square && one).then(|| Plate::of(*c, &others, block, lo.z)).flatten();
         // In an earlier setup two uncut blocks could not stand as near as this: what it cut beside this copy was the first part (#9319).
         let first_part_only = !one && in_one_block(*c, block);
@@ -375,10 +377,12 @@ pub(super) fn term(world: &World, name: &str, chain: &Chain) -> Option<u64> {
     if !shown.is_empty() {
         put(&mut shown.into_iter().map(|(v, _)| v), &mut h);
     }
-    let later = shown_later(world, &p, name, chain);
-    if !later.is_empty() {
+    let outside = shown_outside(world, &p, name, chain);
+    let ahead = cut_ahead(&p, chain, &turns, |a| shows(world, a)).into_iter().map(|(v, _)| v);
+    BehindClip::of(world, name, chain.segments.last().and_then(|s| s.setup.as_deref())).write(world, p.own.iter().map(|(_, c)| *c).chain(outside.iter().copied()).chain(ahead), &mut h);
+    if !outside.is_empty() {
         h.write(b"blocks-of-later-folders-9299");
-        put(&mut later.into_iter(), &mut h);
+        put(&mut outside.into_iter(), &mut h);
     }
     for (s, t) in chain.segments.iter().zip(turns) {
         for a in s.ops.iter().filter(|a| a.cut) {

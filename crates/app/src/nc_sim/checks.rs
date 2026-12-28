@@ -86,6 +86,7 @@ fn kind_at(w: &Warning) -> (NcFindingKind, usize) {
         | Warning::PlungeIntoStock { at }
         | Warning::StandInDive { at, .. }
         | Warning::EngagementExceeded { at, .. }
+        | Warning::CarvesRoundRecess { at }
         | Warning::GrooveThreadPattern { at } => (K::Path, *at),
         | Warning::RestMaterialLeft { at, .. } => (K::Path, *at),
     }

@@ -68,9 +68,9 @@ pub(crate) const NOT_USED: &str = "Boundary not used - see Issues";
 pub(super) fn boundary_group(ui: &mut Ui, state: &mut State) {
     if area_unsupported(state.op_ui.params.kind()).is_some() {
         // #6300: the state word only; the reason is an Issues row (page_reasons).
-        // A hole kind has no area at all: its Holes rows say what it cuts.
-        // Settings that nobody made need no word (`page_reasons` has the reason).
-        if !crate::hole_pick::takes(state.op_ui.params()) && !state.op_ui.area.is_default() {
+        // Settings that nobody made need no word; the ones that Generate refuses do,
+        // on each kind (a boundary that a Face had before it became a Drill).
+        if state.op_ui.area.has_boundary_edits() {
             list_row(ui, RichText::new(NOT_USED).weak());
         }
         protected_only(ui, state);
@@ -146,9 +146,6 @@ fn body(ui: &mut Ui, state: &mut State, u: camcraft_app::units::Unit) {
         a.corner = if corner == 1 { CornerStyle::Sharp } else { CornerStyle::Round };
         auto_value(ui, "Extend past open edges", "Off", &mut a.extension, "off", 2.0, |ui, v| num(ui, u, v));
         hint(ui, EXTEND_HINT);
-        if a.extension < 0.0 {
-            a.extension = 0.0;
-        }
     });
 
     let mut acts: Vec<Act> = Vec::new();
@@ -395,3 +392,7 @@ fn do_not_touch_ui(ui: &mut Ui, state: &mut State, u: units::Unit, acts: &mut Ve
 #[cfg(test)]
 #[path = "boundary_frame_tests.rs"]
 mod frame;
+
+#[cfg(test)]
+#[path = "boundary_extension_tests.rs"]
+mod extension_tests;

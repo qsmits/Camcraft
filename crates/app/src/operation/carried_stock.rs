@@ -223,6 +223,7 @@ impl Overhang {
     fn engaged_by(&self, path: &crate::cl::Toolpath, r: f64) -> Option<usize> {
         let ((d0, d1), (b0, b1)) = (self.declared, self.body);
         let above = b1.z > d1.z + TOL;
+        let ends = self.grid.as_ref().and_then(|g| crate::rest::bounds_in(g, self.body)).unwrap_or(self.body);
         path.moves.iter().enumerate().filter(|(_, m)| m.kind != crate::cl::MoveKind::Rapid).find_map(|(i, m)| {
             if m.from.z.min(m.to.z) >= b1.z - TOL {
                 return None; // the tip rides at or above the carried top
@@ -236,7 +237,7 @@ impl Overhang {
                     return false;
                 }
                 match &self.grid {
-                    Some(g) => self.columns_reach(&crate::stock_sim::Columns::of_grid(g), (x0, x1, y0, y1), tip),
+                    Some(g) => self.columns_reach(&crate::stock_sim::Columns::of_grid(g), (x0, x1, y0, y1), tip, ends),
                     None => x0 < d0.x - TOL || y0 < d0.y - TOL || x1 > d1.x + TOL || y1 > d1.y + TOL || above,
                 }
             });
@@ -248,8 +249,10 @@ impl Overhang {
     /// where the declared stock does not hold it - beside the declared box,
     /// or above its top? A column cut through still reads its top (more
     /// material, never less); a column that cannot be read reaches.
-    fn columns_reach(&self, g: &crate::stock_sim::Columns<'_>, (x0, x1, y0, y1): (f64, f64, f64, f64), tip: f64) -> bool {
-        let (d0, d1) = self.declared;
+    /// `ends`: where the columns end. The side of the body can stand up to half
+    /// a cell past them (#9365): the last columns stand for the metal there.
+    fn columns_reach(&self, g: &crate::stock_sim::Columns<'_>, (x0, x1, y0, y1): (f64, f64, f64, f64), tip: f64, (e0, e1): (Point3, Point3)) -> bool {
+        let ((d0, d1), (b0, b1)) = (self.declared, self.body);
         let (cell, o) = (g.cell(), g.origin());
         if !(cell > 0.0 && cell.is_finite()) {
             return true;
@@ -260,8 +263,14 @@ impl Overhang {
             let b = ((hi - o) / cell).ceil().max(0.0).min(n as f64) as usize;
             a..b
         };
-        for iy in span(y0, y1, o.y, g.ny()) {
-            for ix in span(x0, x1, o.x, g.nx()) {
+        // A footprint past the last columns reads those columns too.
+        let onto = |lo: f64, hi: f64, e0: f64, e1: f64| (if hi > e1 + TOL { lo.min(e1 - h) } else { lo }, if lo < e0 - TOL { hi.max(e0 + h) } else { hi });
+        let ((sx0, sx1), (sy0, sy1)) = (onto(x0, x1, e0.x, e1.x), onto(y0, y1, e0.y, e1.y));
+        // The sides of a column. The last one goes out to the side of the body, where the footprint is past the declared side.
+        let low = |c: f64, e: f64, b: f64, foot: f64, d: f64| if c - h <= e + TOL && foot < d - TOL { b.min(c - h) } else { c - h };
+        let high = |c: f64, e: f64, b: f64, foot: f64, d: f64| if c + h >= e - TOL && foot > d + TOL { b.max(c + h) } else { c + h };
+        for iy in span(sy0, sy1, o.y, g.ny()) {
+            for ix in span(sx0, sx1, o.x, g.nx()) {
                 let t = g.top_at(ix, iy);
                 if t.is_nan() {
                     return true;
@@ -270,7 +279,10 @@ impl Overhang {
                     continue;
                 }
                 let c = g.center(ix, iy);
-                let beside = c.x - h < d0.x - TOL || c.y - h < d0.y - TOL || c.x + h > d1.x + TOL || c.y + h > d1.y + TOL;
+                let beside = low(c.x, e0.x, b0.x, x0, d0.x) < d0.x - TOL
+                    || low(c.y, e0.y, b0.y, y0, d0.y) < d0.y - TOL
+                    || high(c.x, e1.x, b1.x, x1, d1.x) > d1.x + TOL
+                    || high(c.y, e1.y, b1.y, y1, d1.y) > d1.y + TOL;
                 if beside || t > d1.z + TOL {
                     return true;
                 }

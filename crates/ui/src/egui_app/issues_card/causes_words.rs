@@ -367,6 +367,10 @@ pub(super) fn said(w: &Warning, tool: &Named, depth: Option<f64>, u: Unit, more:
         Warning::PlungeNotJudged { .. } => say("plunge unjudged", "a feed down into stock was not judged", "", None),
         Warning::PlungeIntoStock { .. } => say("plunge stock", "the tool plunges into uncut stock where a pass starts", "", None),
         Warning::EngagementExceeded { .. } => say("engagement", "a clean-up pass takes a wider cut than the limit", "reduce the optimal load", None),
+        // #9123: advisory, the picked face is the user's choice.
+        Warning::CarvesRoundRecess { .. } => {
+            say("carve round", "the V-Carve goes round a shape that is lower than the picked face", "pick the edges of the shape to carve it", None)
+        }
         Warning::RestMaterialLeft { .. } => say("rest left", "some rest material is left for a finishing pass", "", None),
     }
 }

@@ -61,7 +61,9 @@ pub fn moves_named(w: &Warning) -> [Option<usize>; 2] {
         // #5566: Groove tool running a Threading pattern.
         | Warning::GrooveThreadPattern { at }
         // #3696: rest material held back where no pass holds the load.
-        | Warning::RestMaterialLeft { at, .. } => [Some(*at), None],
+        | Warning::RestMaterialLeft { at, .. }
+        // #9123: the first cut of a carve that goes round a lower shape.
+        | Warning::CarvesRoundRecess { at } => [Some(*at), None],
         // #3035: the fallback names areas in the notes, not one move;
         // #3884: so do the stand-in entries; #5730: and the stand-in dives.
         Warning::RestUnjudged { .. }
@@ -189,6 +191,9 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             // #5447: a feed down steeper than the tool's ramp limit -
             // a tool note, its own line (advisory), clear of 236.
             Warning::RampTooSteep { .. } => (237, false),
+            // #9123: a V-Carve round a shape lower than its picked face -
+            // advisory, its own line.
+            Warning::CarvesRoundRecess { .. } => (241, false),
             // A lathe holder's rub (#369) splits part from stock too.
             Warning::HolderHit { part, .. } => (212 + *part as u8, false),
         }
@@ -235,7 +240,8 @@ pub fn fold_warnings_located(warnings: &[Warning]) -> Vec<(String, Option<usize>
             | Warning::StandInDive { at, .. }
             | Warning::EngagementExceeded { at, .. }
             | Warning::GrooveThreadPattern { at }
-            | Warning::RestMaterialLeft { at, .. } => *at,
+            | Warning::RestMaterialLeft { at, .. }
+            | Warning::CarvesRoundRecess { at } => *at,
         }
     }
     let mut lines: Vec<(String, Option<usize>)> = Vec::new();

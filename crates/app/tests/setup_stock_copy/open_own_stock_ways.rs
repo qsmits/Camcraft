@@ -104,10 +104,13 @@ fn each_stock_of_the_program_is_named_one_time() {
     let lines = named(&j.world);
     assert_eq!(lines.len(), 2, "{lines:?}");
 
-    // Setup3 takes what Setup2 leaves: it stands on the stock of Setup2.
+    // Setup3 takes what Setup2 leaves: it stands on the stock of Setup2. It still
+    // declares the open model, and it is judged against that too (#9399).
     j.h.execute(&j.world, SetSetupStockSource::new(&j.world, "Setup3", StockSource::FromPrevious).expect("carry"));
     face_from(&j.world, &mut j.h, "Setup3", "Face3", 10.0, 32.0);
-    assert_eq!(named(&j.world), lines);
+    let more = named(&j.world);
+    assert_eq!(more.len(), 3, "{more:?}");
+    assert!(more[..2] == lines[..] && more[2].contains("setup 'Setup3' declares"), "{more:?}");
 }
 
 /// Setup2 has the open stock and no operation. The stock of Setup1 is clipped

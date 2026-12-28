@@ -39,7 +39,8 @@ pub(super) fn fixtures_section(ui: &mut Ui, state: &mut State, ctx: Option<&str>
     state.retire_mod_vise_drafts();
     state.retire_accessory_size_drafts();
     state.retire_profile_edit_drafts();
-    group(ui, "Workholding", None, |ui| holding(ui, state, fixtures, table));
+    // The header of the page's group is the title.
+    holding(ui, state, fixtures, table);
     group(ui, "Add workholding", None, |ui| adds(ui, state, ctx));
 }
 
@@ -83,9 +84,10 @@ fn holding(
 fn adds(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
     let setup = ctx.unwrap_or_default().to_owned();
     let size = Vec2::new(ui.available_width().max(24.0), BUTTON_H);
+    // Walk 4: the built-in vise first, the way most jobs are held.
     let labels = [
-        "Import fixture…",
         "Add built-in vise…",
+        "Import fixture…",
         "Add accessory…",
         "Add fixture plate…",
         "Add DXF / profile…",
@@ -95,7 +97,7 @@ fn adds(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
         // the browser build greys that one row with its reason; the
         // others queue dialogs that need no path.
         let clicked = match i {
-            0 => crate::browser_files::button_sized(
+            1 => crate::browser_files::button_sized(
                 ui,
                 state.browser_refusal_of(&CommandKind::ImportFixtureDialog),
                 label,
@@ -108,9 +110,9 @@ fn adds(ui: &mut Ui, state: &mut State, ctx: Option<&str>) {
             continue;
         }
         state.pending.push_back(match i {
-            0 => CommandKind::ImportFixtureDialog,
+            1 => CommandKind::ImportFixtureDialog,
             // #788: a generic parametric vise, placed in one undoable step.
-            1 => CommandKind::BuiltinViseDialog(setup.clone()),
+            0 => CommandKind::BuiltinViseDialog(setup.clone()),
             // #789: parallels, blocks, strap clamps, soft jaws.
             2 => CommandKind::AccessoryDialog(setup.clone()),
             // #819: a parametric grid plate, fixtures placed on its holes.

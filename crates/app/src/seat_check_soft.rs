@@ -10,10 +10,11 @@
 //! Provenance: our own geometry over `accessory::nest` and the vise frame;
 //! soft jaws bored to the part are plain shop practice.
 
-use super::shims::{self, Shim};
+use super::shims::{self, Kind, Shim};
 use super::{Finding, Scene, Steel, Step, carriers};
 use crate::accessory::Accessory;
 use crate::accessory::nest::{Nest, NestShape};
+use crate::geometry::{Point3, quat_rotate_point};
 use crate::held_stock::{Plan, Range, TOL};
 use crate::vise::ViseParams;
 use crate::vise_grip::{self, around};
@@ -54,18 +55,22 @@ pub(super) fn in_the_jaws<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &Pl
 }
 
 /// The finding on vise `v`, whose part is between the soft jaws `soft`.
-pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[Shim], soft: &[Soft]) -> Option<Finding> {
+pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: Vec<Shim>, soft: &[Soft]) -> Option<Finding> {
     let mut f = s.hold(&v.name);
     let mut jaws = vise_grip::jaws(p);
     for j in soft {
         if j.fixed_side { jaws.1 -= j.thickness } else { jaws.0 += j.thickness }
     }
+    // A pair beyond the vise, with no stock over it, carries nothing: its height
+    // and its floor say nothing about the seat. Steel in a jaw is read for each.
+    let (shims, spare): (Vec<Shim>, Vec<Shim>) =
+        shims.into_iter().partition(|t| !beyond(t, p, plan) || shims::lowest(&s.held, &[t], plan, jaws).is_some());
     // What carries: the highest nest floor, else the parallels or the floor.
     let nests: Vec<(f64, f64)> = soft.iter().filter_map(|j| carriers::gap_over_top(s, j.steel)).collect();
     let up = if let Some((_, gap)) = nests.iter().copied().max_by(|a, b| a.0.total_cmp(&b.0)) {
         gap
     } else {
-        let on_top = shims::highest(shims);
+        let on_top = shims::highest(&shims);
         let low = if on_top.is_empty() {
             s.held.heights(plan, (around(0.0, p.width), jaws)).map(|r| r.0)
         } else {
@@ -86,6 +91,12 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[
     for t in shims.iter().filter(|t| t.over.abs() > TOL) {
         what.push(t.off_the_floor());
         f.refusal = Some(format!("set the {} on its floor", t.word()));
+    }
+    // It reads the jaws of the vise too, so it covers `Shim::jaw` (#9461): a pair
+    // whose bar stands in the jaw steel is held and named, one time.
+    for (why, advice) in shims.iter().chain(&spare).filter_map(|t| out_of_place(t, p, plan, soft)) {
+        what.push(why);
+        f.refusal = Some(advice);
     }
     let mut touch = true;
     // Each side of the grip, with the vise `up` higher than it stands.
@@ -155,6 +166,114 @@ pub(super) fn judge(s: &Scene, v: &Steel, p: &ViseParams, plan: &Plan, shims: &[
     s.unless_said(f, v)
 }
 
+/// The parallels and blocks between the jaws, as [`shims::between`] has them,
+/// and those along a soft jaw that is wider than the vise.
+pub(super) fn shims_between<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &Plan, soft: &[Soft]) -> Vec<Shim<'a>> {
+    let jaws: Vec<Range> = std::iter::once(around(0.0, p.width)).chain(soft.iter().map(|j| j.steel_box(plan)[0])).collect();
+    let far = jaws.iter().fold(0.0_f64, |far, r| far.max(-r.0).max(r.1));
+    let mut all = shims::between(s, v, &ViseParams { width: 2.0 * far, ..p.clone() }, plan);
+    all.retain(|t| {
+        let [.., length] = t.sizes();
+        let own = around(plan.local(t.steel.at.pos.x, t.steel.at.pos.y).0, length);
+        jaws.iter().any(|r| own.0 < r.1 && r.0 < own.1)
+    });
+    all
+}
+
+/// Does it stand past the end of the vise's own jaws, along a wider soft jaw?
+fn beyond(t: &Shim, p: &ViseParams, plan: &Plan) -> bool {
+    let [.., length] = t.sizes();
+    plan.local(t.steel.at.pos.x, t.steel.at.pos.y).0.abs() >= 0.5 * (p.width + length)
+}
+
+/// Do two ranges share more than a touch?
+fn meet(a: Range, b: Range) -> bool {
+    a.1.min(b.1) - a.0.max(b.0) > TOL
+}
+
+impl Soft<'_> {
+    /// Its steel (along, across, Z) with no nest in it, from the corners of the
+    /// box: a plain jaw that faces the other way is the same steel.
+    fn steel_box(&self, plan: &Plan) -> [Range; 3] {
+        let (at, half) = (&self.steel.at, 0.5 * self.width);
+        let mut out = [(f64::INFINITY, f64::NEG_INFINITY); 3];
+        for k in 0..8 {
+            let pick = |bit: i32, a: f64, b: f64| if k & bit == 0 { a } else { b };
+            let corner = Point3::new(pick(1, -half, half), pick(2, 0.0, self.thickness), pick(4, 0.0, self.height));
+            let d = quat_rotate_point(at.rot, corner);
+            let (along, across) = plan.local(at.pos.x + d.x, at.pos.y + d.y);
+            for (r, v) in out.iter_mut().zip([along, across, at.pos.z + d.z]) {
+                *r = (r.0.min(v), r.1.max(v));
+            }
+        }
+        out
+    }
+
+    /// How far into this jaw it is open for a pair `t` that stands in it: to the
+    /// wall of a nest that has no floor at the height of the pair (cut through),
+    /// as it is cut, with its clearance.
+    /// 0 where steel can meet a bar: the jaw then counts as a full block.
+    fn open(&self, t: &Shim, length: f64, plan: &Plan) -> f64 {
+        let (at, foot) = (t.steel.at.pos, self.steel.at.pos.z);
+        let Some(n) = self.nest else { return 0.0 };
+        let Some(own) = Plan::of(&self.steel.at).filter(|q| q.parallel_to(plan)) else { return 0.0 };
+        let floor = (foot, foot + self.height - n.depth);
+        // The nest opens at y = 0 of the jaw, which must be the side of the part.
+        let (a, b) = (own.world(0.0, 0.0), own.world(0.0, 1.0));
+        let faces_part = (plan.local(b.0, b.1).1 > plan.local(a.0, a.1).1) == self.fixed_side;
+        if !faces_part || meet((at.z, at.z + t.height), floor) {
+            return 0.0;
+        }
+        let (bar, jaw) = (around(own.local(at.x, at.y).0, length), around(0.0, self.width));
+        n.cut().map_or(0.0, |cut| open_depth(&cut, (bar.0.max(jaw.0) + TOL, bar.1.min(jaw.1) - TOL)))
+    }
+}
+
+/// Why a pair of parallels cannot stand where it is drawn (#9470), and what to
+/// do: it runs across the jaws, or it reaches past the clamping face of a soft
+/// jaw that it meets in height and along the jaws, or past the vise's own jaw.
+/// A cut that clears the drawn bar can go into the real one.
+///
+/// A soft jaw stands against the vise's jaw, so its face is where its thickness
+/// ends, also when it is drawn deeper. A bar on the vise floor meets the steel
+/// under a nest; only one that is cut through has room for it ([`Soft::open`]).
+fn out_of_place(t: &Shim, p: &ViseParams, plan: &Plan, soft: &[Soft]) -> Option<(String, String)> {
+    let Kind::Bars { rails, spacing, .. } = &t.kind else { return None };
+    let (name, at) = (&t.steel.name, t.steel.at.pos);
+    let advice = "stand the parallels between the jaws, along them";
+    if t.across() {
+        return Some((format!("the parallels '{name}' do not run along its jaws"), advice.into()));
+    }
+    let own = vise_grip::jaws(p);
+    let wide = spacing + 2.0 * rails.thickness;
+    let pair = around(plan.local(at.x, at.y).1, wide);
+    // The faces that it must stand between, and the soft jaw that has them.
+    let (mut lo, mut hi) = ((own.0, None::<&Soft>), (own.1, None::<&Soft>));
+    for j in soft {
+        let [along, across, z] = j.steel_box(plan);
+        if !meet(around(rails.along, rails.length), along) || !meet((at.z, at.z + t.height), z) {
+            continue;
+        }
+        let open = j.open(t, rails.length, plan);
+        if j.fixed_side {
+            let face = across.0.min(own.1 - j.thickness) + open;
+            if face < hi.0 {
+                hi = (face, Some(j));
+            }
+        } else {
+            let face = across.1.max(own.0 + j.thickness) - open;
+            if face > lo.0 {
+                lo = (face, Some(j));
+            }
+        }
+    }
+    let (deep, whose) = if pair.1 - hi.0 > lo.0 - pair.0 { (pair.1 - hi.0, hi.1) } else { (lo.0 - pair.0, lo.1) };
+    let whose = whose.map_or("a jaw".to_owned(), |j| format!("the soft jaw '{}'", j.steel.name));
+    let gap = (hi.0 - lo.0).max(0.0);
+    let narrower = if wide > gap + TOL { format!(": a narrower pair, at most {gap:.3} mm over both bars") } else { String::new() };
+    (deep > TOL).then(|| (format!("the parallels '{name}' stand {deep:.3} mm in {whose}"), format!("{advice}{narrower}")))
+}
+
 /// How far the jaw on one side stands off the faces `on`.
 fn side_gap(jaws: Range, on: Option<Range>, fixed: bool) -> f64 {
     on.map_or(f64::INFINITY, |on| if fixed { jaws.1 - on.1 } else { on.0 - jaws.0 })
@@ -190,3 +309,43 @@ fn wall_at(shape: &NestShape, x: f64) -> Option<f64> {
         }
     }
 }
+
+/// How deep a nest is open from the face of its jaw (y = 0) over all of `x`:
+/// the highest box on the face that no wall of the nest goes into. 0 when a wall
+/// stands at the face there.
+fn open_depth(shape: &NestShape, x: Range) -> f64 {
+    if x.1 <= x.0 {
+        return 0.0;
+    }
+    match shape {
+        // Its walls come nearest at the ends of `x`.
+        NestShape::Circle { diameter, centre } => {
+            let half = |x: f64| (0.25 * diameter * diameter - (x - centre[0]).powi(2)).max(0.0).sqrt();
+            let half = half(x.0).min(half(x.1));
+            if half > 0.0 && centre[1] - half <= TOL { (centre[1] + half).max(0.0) } else { 0.0 }
+        }
+        NestShape::Outline { loops } => {
+            let (mut depth, mut inside, middle) = (f64::INFINITY, false, 0.5 * (x.0 + x.1));
+            for (a, b) in loops.iter().flat_map(|l| l.iter().zip(l.iter().cycle().skip(1))) {
+                let y = |x: f64| a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+                let (from, to) = (a[0].min(b[0]).max(x.0), a[0].max(b[0]).min(x.1));
+                if from > to {
+                    continue;
+                }
+                // This wall over `x`: a level or slanted one, or one straight in.
+                let (y0, y1) = if a[0] == b[0] { (a[1], b[1]) } else { (y(from), y(to)) };
+                if y0.max(y1) > TOL {
+                    depth = depth.min(y0.min(y1));
+                }
+                if (a[0] > middle) != (b[0] > middle) && y(middle) > TOL {
+                    inside = !inside;
+                }
+            }
+            if inside && depth > TOL && depth.is_finite() { depth } else { 0.0 }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "seat_check_soft_tests.rs"]
+mod tests;

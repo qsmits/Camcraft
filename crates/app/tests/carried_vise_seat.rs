@@ -14,9 +14,9 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
-    AccessoryPlacement, ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams,
-    GenerateOperation, History, ImportModel, InsertAccessory, InsertPlate, InsertVise, PlaceModVisePair, PlatePlacement,
-    SeatFixture, SetStock, SetVise, TagFixture, VisePlacement,
+    AccessoryPlacement, ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation,
+    History, ImportModel, InsertAccessory, InsertPlate, InsertVise, PlaceModVisePair, PlatePlacement, SeatFixture, SetStock, SetVise,
+    TagFixture, VisePlacement,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::links::Links;

@@ -20,6 +20,11 @@ pub fn plunge_named(w: &Warning, op: &Operation, path: &Toolpath) -> String {
         Some(m) => format!(" - tool {}, plunge at X{:.3} Y{:.3} Z{:.3}", op.tool, m.to.x, m.to.y, m.to.z),
         None => format!(" - tool {}", op.tool),
     };
+    // #9347: the place above is the one of the first copy; the note has the copy where the stock stands.
+    if let Some(copy) = super::plunge_copies::copy_said(&path.notes) {
+        let place = if copy.starts_with(super::rapid_copies::SHOWN) { "" } else { " at the first place" };
+        return format!("{named}{place}; {copy}");
+    }
     // #7469 review: the law convicts only a straight axial feed descent.
     // A Helix orbits and a Ramp leans, so a convicted move is never the
     // entry move of an operation that selects one (a Ramp's first level

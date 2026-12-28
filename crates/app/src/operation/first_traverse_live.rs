@@ -84,6 +84,8 @@ fn live_over(
         }
         None => material.top.max(stock_aabb.map(|(_, b)| b.z).unwrap_or(f64::NEG_INFINITY)),
     }.max(standing.iter().map(|&p| frame.as_ref().map_or(p.z, |f| f.z_local(p))).fold(f64::NEG_INFINITY, f64::max));
+    let round = super::round_top::declared(world, setup, stock_facets.as_deref(), &op.src, &material.facets); // #9400
+    let stock_top = super::round_top::over_in(stock_top, round, frame.as_ref());
     let (names, fixtures): (Vec<String>, Vec<FixtureBox>) =
         crate::fixture::named_boxes_for(world, setup).into_iter().unzip();
     let workholding = crate::fixture::workholding_for(world, setup);
@@ -112,7 +114,7 @@ fn live_over(
         super::first_traverse_posed::turn_of_chain(world, setup, &op.params, mill_order, rots, wcs_origin).ok()?
     };
     let rides = if turned_axis.is_some() || posed_turn.is_some() {
-        rides_of(stock_facets.as_deref(), stock_aabb, &material.facets).into_iter().chain(standing.iter().copied()).collect()
+        super::round_top::ride(rides_of(stock_facets.as_deref(), stock_aabb, &material.facets), round).into_iter().chain(standing.iter().copied()).collect()
     } else {
         Vec::new()
     };

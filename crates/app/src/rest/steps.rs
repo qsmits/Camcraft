@@ -35,6 +35,11 @@ pub(super) fn all_segments(world: &World, name: &str, setup: Option<&str>, with_
     passed(world, all_ahead(world, name, with_moves), crate::setup::effective(world, setup))
 }
 
+/// [`all_segments`], keeping active pattern-folder members whose copy 1 is off (#9266).
+pub(super) fn all_segments_placed(world: &World, name: &str, setup: Option<&str>, with_moves: bool) -> Vec<Segment> {
+    passed(world, crate::rest::ahead::all_ahead_placed(world, name, with_moves), crate::setup::effective(world, setup))
+}
+
 /// The operations of `segments` that are a step of the sim or have a cut on record.
 pub(super) fn steps_of(segments: Vec<Segment>) -> Vec<Ahead> {
     segments.into_iter().flat_map(|s| s.ops).filter(|a| a.step || a.cut).collect()

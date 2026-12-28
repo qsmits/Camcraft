@@ -18,7 +18,7 @@ use crate::operation::top_stock::LevelStock;
 use crate::stock_sim::{Columns, region_top};
 use crate::tools::{Tool, ToolKind};
 
-/// What `generate` hands the V2 Circular arm: its own locals, borrowed or copied.
+/// What `generate` hands the V2 arms of Circular and Bore: its own locals, borrowed or copied.
 pub(in crate::operation::generate) struct Gen<'a> {
     pub d: f64,
     pub hl: ResolvedHeights,
@@ -93,8 +93,8 @@ pub(in crate::operation) fn settings_planned(params: &OpParams) -> bool {
     setting_refusal(params).is_none() && of_params(params, (Point2::new(0.0, 0.0), 1.0), 1.0, links, &hl).is_ok_and(|p| machining2d::circular_v2_settings(&p))
 }
 
-/// Each setting, tool or job value that V2 does not plan, refused by name before any region is made.
-fn check(params: &OpParams, g: &Gen<'_>) -> Result<(), GenError> {
+/// The first value of the job that V2 does not plan, on a Circular and on a Bore.
+pub(super) fn job_refusal(g: &Gen<'_>) -> Option<&'static str> {
     let swept = g.tool.indexable.as_ref().map_or(g.tool.diameter, |f| f.max_diameter);
     let refusals = [
         (g.framed, "does not plan a tilted 3+2 setup yet"),
@@ -108,7 +108,12 @@ fn check(params: &OpParams, g: &Gen<'_>) -> Result<(), GenError> {
         (g.aabb.is_none(), "cannot read the bottom of the stock"),
         (g.links.approach.stock_top.is_none(), "needs the top of the stock, and none is known"),
     ];
-    match setting_refusal(params).or_else(|| refusals.into_iter().find(|(yes, _)| *yes).map(|(_, what)| what)) {
+    refusals.into_iter().find(|(yes, _)| *yes).map(|(_, what)| what)
+}
+
+/// Each setting, tool or job value that V2 does not plan, refused by name before any region is made.
+fn check(params: &OpParams, g: &Gen<'_>) -> Result<(), GenError> {
+    match setting_refusal(params).or_else(|| job_refusal(g)) {
         Some(what) => Err(refuse(what)),
         None => Ok(()),
     }
@@ -116,7 +121,7 @@ fn check(params: &OpParams, g: &Gen<'_>) -> Result<(), GenError> {
 
 /// The flute as far as its edge cuts, and all that stands above it. An indexable body cuts only as far as the maximum
 /// depth of its inserts: the rest of its flute is a band of its own.
-fn bands_of(g: &Gen<'_>) -> (Option<Band>, Vec<Band>) {
+pub(super) fn bands_of(g: &Gen<'_>) -> (Option<Band>, Vec<Band>) {
     let (mut flute, mut bands, _) = super::face::steel_of(&g.stack, &[], &[], [&[], &[]], 0.0);
     if let (Some(f), Some(facts)) = (&mut flute, &g.tool.indexable)
         && facts.apmx < f.hi
@@ -127,11 +132,22 @@ fn bands_of(g: &Gen<'_>) -> (Option<Band>, Vec<Band>) {
     (flute, bands)
 }
 
+/// The steepest descent (degrees) that the maker of the tool allows: the smaller one of the catalog and of the inserts.
+pub(super) fn max_ramp(tool: &Tool) -> Option<f64> {
+    let body = tool.indexable.as_ref().and_then(|f| f.max_ramp_angle_deg);
+    tool.catalog.max_ramp_deg.into_iter().chain(body).filter(|m| !m.is_nan()).reduce(f64::min)
+}
+
+/// The grid of the program ahead tells the stock in the box of `reach` round `c`, at each place where the path is cut (#4889).
+pub(super) fn told(g: &Gen<'_>, c: Point2, reach: f64) -> bool {
+    g.planner.opened.told(g.aabb, [c.x, c.y], reach)
+}
+
 /// The highest that the stock can stand in the box of `reach` round `c` at the start of the operation. An operation ahead
 /// lowers it only by its SURE cut: a grid that bounds each cell from above, the one that the laws of the verifier read
 /// before they let a rapid or a shank pass. Where that grid gives no answer (a doubt about the program ahead, a stock with
 /// no exact shape, a cell with no verdict) the top of the whole stock stands. A part that stands in the box is never cut.
-fn standing(ls: &LevelStock<'_>, prior: &mut PriorCell, raw: f64, c: Point2, reach: f64) -> f64 {
+pub(super) fn standing(ls: &LevelStock<'_>, prior: &mut PriorCell, raw: f64, c: Point2, reach: f64) -> f64 {
     if !(ls.upright && ls.boxed && ls.analytic && ls.doubt.is_none() && prior.has_ahead()) {
         return raw;
     }
@@ -177,14 +193,16 @@ pub(in crate::operation::generate) fn plan(
     let (_, _, obstacles) = super::face::steel_of(&[], g.fixtures, g.names, [&[], &[]], f64::NEG_INFINITY);
     let raw_top = raw.unwrap_or(f64::INFINITY);
     let rc = p.radius - p.stock_to_leave - 0.5 * g.d;
-    let mut stands = |r: f64| if rc + r > 0.0 { standing(ls, prior, raw_top, p.center, rc + r) } else { raw_top };
+    // The grid has the highest stock of all copies of a pattern folder (#9212), in the plate of the first place.
+    let mut stands = |r: f64| if rc + r > 0.0 && told(&g, p.center, rc + r) { standing(ls, prior, raw_top, p.center, rc + r) } else { raw_top };
     let hole_top = stands(0.5 * g.d);
     let beside: Vec<f64> = bands.iter().map(|b| stands(b.r)).collect();
-    let job = CircularV2Job { raw_top, hole_top, beside: &beside, stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z), flute, bands: &bands, obstacles: &obstacles };
+    let job = CircularV2Job { raw_top, hole_top, beside: &beside, stock_bottom: g.aabb.map_or(f64::INFINITY, |(lo, _)| lo.z), below: 0.0, way: Default::default(), max_ramp: max_ramp(g.tool), flute, bands: &bands, obstacles: &obstacles };
     let first = machining2d::circular_v2(&p, &job)?;
     let mut notes = Vec::new();
+    // The read of the levels asks for no copy past the plate and for no probe: there the ladder starts at the raw stock.
     // #7370: V2 keeps the read over the box that its job and its judge are made for; the read along the plan is not proven here.
-    let again = ls.reread_box(
+    let again = if !told(&g, p.center, rc + 0.5 * g.d) { None } else { ls.reread_box(
         prior,
         &mut notes,
         raw,
@@ -194,7 +212,7 @@ pub(in crate::operation::generate) fn plan(
             machining2d::circular_v2(&p, &job)
         },
         |path| path,
-    )?;
+    )? };
     let mut path = match again {
         Some(path) => {
             *stock_top = p.links.approach.stock_top;

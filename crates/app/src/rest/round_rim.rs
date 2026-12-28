@@ -15,15 +15,23 @@
 //! cuts took back of a model is measured from them. A side that the cuts took back
 //! by more keeps its place. A smaller skim reads as not cut, which is the safe
 //! side. The top is read in the same way where the stock ends there in an edge or
-//! a point; a level top is exact in each column. A box at quarter turns reads as
-//! before: its grid is fitted to it.
+//! a point; a column whose centre is under a level top has it exact. A box at quarter
+//! turns reads as before: its grid is fitted to it. The metal of a model that stands
+//! between the centres is in no column at all: `unseen` reads it (#9373).
 //!
 //! Provenance: our own design notes (a cell-centre sample is no proof of air,
 //! #6260); the extent of a tilted disc is plain geometry; no vendor material
 //! consulted.
 
+#[path = "unseen.rs"]
+mod unseen;
+
 use flecs_ecs::prelude::World;
 
+#[path = "cut_side.rs"]
+pub(in crate::rest) mod cut_side;
+
+use super::super::copies::Seen;
 use super::{Bounds, Chain, Segment, bounds_in, carried_body};
 use crate::geometry::{Point3, transform_point};
 use crate::stock::StockShape;
@@ -95,16 +103,23 @@ fn seen(world: &World, chain: &Chain, min_r: f64, block: Bounds) -> Bounds {
 }
 
 /// [`bounds_in`], out to the rim of the stock that the chain starts on. `min_r`:
-/// the radius that sets the lattice of `dex`.
-pub(super) fn bounds(world: &World, chain: &Chain, dex: &Dexel, min_r: f64, block: Bounds) -> Option<Bounds> {
+/// the radius that sets the lattice of `dex`. `copies`: what each copy of a pattern
+/// folder has of the stock, where `chain` is what they all have. `held`: the box that
+/// holds the metal, where a side can be a face that an earlier setup cut (#9365).
+pub(super) fn bounds(world: &World, chain: &Chain, copies: &[Seen], dex: &Dexel, held: Option<Bounds>, min_r: f64, block: Bounds) -> Option<Bounds> {
     let body = bounds_in(dex, block)?;
-    let Some(shape) = rimmed(world, chain) else { return Some(body) };
+    let cell = Columns::of_grid(dex).cell();
+    let cut = |rim: Bounds| held.map(|h| cut_side::out(body, h, cell * 0.5, rim));
+    let Some(shape) = rimmed(world, chain) else { return Some(cut(block).unwrap_or(body)) };
     let Some(facets) = facets(world, chain) else { return Some(block) };
     let rim = rim(world, chain, block);
     let level = facets.iter().any(|t| t.iter().all(|p| (p.z - rim.1.z).abs() < LEVEL));
     // No corner of a round or a box is sharp: there the columns end less than a cell inside the rim.
-    let seen = if matches!(shape, StockShape::FromModel { .. }) { seen(world, chain, min_r, block) } else { rim };
-    Some(to_rim(body, rim, seen, !level, Columns::of_grid(dex).cell()))
+    let model = matches!(shape, StockShape::FromModel { .. });
+    let seen = if model { seen(world, chain, min_r, block) } else { rim };
+    let whole = to_rim(body, rim, seen, !level, cell);
+    let whole = cut(rim).map_or(whole, |c| cut_side::both(whole, c));
+    Some(if model { unseen::reach(world, chain, copies, min_r, &facets, whole, block) } else { whole })
 }
 
 /// Each side of `body` at `rim`, where it ends less than `cell` inside what the
@@ -120,8 +135,20 @@ fn to_rim((lo, hi): Bounds, (r0, r1): Bounds, (s0, s1): Bounds, edge: bool, cell
 /// against the short box reads Stale one time (the #3704 law). No other chain
 /// has it, and no operation whose stock comes from its own setup.
 pub(super) fn write_salt(world: &World, chain: &Chain, h: &mut impl std::hash::Hasher) {
-    if !skip_salt() && chain.crosses() && rimmed(world, chain).is_some() {
-        h.write(b"carried-round-rim-9336");
+    cut_side::write_salt(chain, h); // First: a plain box at quarter turns has a cut side too.
+    if skip_salt() || !chain.crosses() {
+        return;
+    }
+    let Some(shape) = rimmed(world, chain) else { return };
+    h.write(b"carried-round-rim-9336");
+    if matches!(shape, StockShape::FromModel { .. }) && !skip_unseen_salt() {
+        h.write(b"carried-model-unseen-9373");
+        if !skip_strip_salt() {
+            h.write(b"carried-model-strip-9406");
+            if !skip_round_cut_salt() {
+                h.write(b"carried-model-round-cut-9460");
+            }
+        }
     }
 }
 
@@ -129,6 +156,12 @@ pub(super) fn write_salt(world: &World, chain: &Chain, h: &mut impl std::hash::H
 thread_local! {
     /// Test seam: digest as a document saved before the salt did.
     static SKIP_RIM_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the salt of #9373 alone.
+    static SKIP_UNSEEN_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the salt of #9406 and #9415 alone.
+    static SKIP_STRIP_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The same for the salt of #9460 alone.
+    static SKIP_ROUND_CUT_SALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -138,6 +171,36 @@ fn skip_salt() -> bool {
 
 #[cfg(not(test))]
 const fn skip_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_unseen_salt() -> bool {
+    SKIP_UNSEEN_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_unseen_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_strip_salt() -> bool {
+    SKIP_STRIP_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_strip_salt() -> bool {
+    false
+}
+
+#[cfg(test)]
+fn skip_round_cut_salt() -> bool {
+    SKIP_ROUND_CUT_SALT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn skip_round_cut_salt() -> bool {
     false
 }
 

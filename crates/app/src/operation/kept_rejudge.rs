@@ -225,7 +225,7 @@ fn thread_grant(job: &super::GenJob) -> Vec<crate::verify::ThreadBore> {
 /// move as its 3-D chords at the arc-fit tolerance (a tilted path is
 /// already chords; an upright one's arcs give way to chords within the
 /// same tolerance the verifier measures arcs by).
-fn local_path(f: &crate::cl::TiltedFrame, path: &Toolpath) -> Toolpath {
+pub(super) fn local_path(f: &crate::cl::TiltedFrame, path: &Toolpath) -> Toolpath {
     let moves = path
         .moves
         .iter()

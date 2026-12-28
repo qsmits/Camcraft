@@ -35,6 +35,8 @@ mod window;
 #[cfg(feature = "window")]
 mod window_contrast;
 #[cfg(feature = "window")]
+mod window_look;
+#[cfg(feature = "window")]
 mod window_playback;
 #[cfg(feature = "window")]
 mod window_machine;

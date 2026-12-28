@@ -44,11 +44,17 @@ mod round_side;
 // #9350: a stock that does not stand square to the tool.
 #[path = "low_hop_leaning_9350.rs"]
 mod leaning;
+// #9360: the cutter along a stock that does not stand square to the tool.
+#[path = "cutter_leaning_9360.rs"]
+mod cutter_leaning;
 #[path = "trim_edited_9281.rs"]
 mod trim_edited;
 // #9281: each rapid of the whole tool at each copy.
 #[path = "plunge_copies_9281.rs"]
 mod plunges;
+// #9347: a plunge of a tool that does not cut at its centre, at each copy.
+#[path = "plunge_center_9347.rs"]
+mod plunge_center;
 
 /// In front of the round: the holder is `deep` mm in it at the middle of the hop.
 fn front(deep: f64) -> [Hole; 2] {

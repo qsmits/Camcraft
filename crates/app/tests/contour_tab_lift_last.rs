@@ -27,6 +27,8 @@ use camcraft_app::tools::catalog;
 use camcraft_app::world::new_world;
 use flecs_ecs::prelude::World;
 
+#[path = "contour_tab_lift_last/items.rs"]
+mod items_rows;
 #[path = "contour_tab_lift_last/machine.rs"]
 mod machine_rows;
 

@@ -4,6 +4,10 @@
 
 use super::*;
 use crate::quality::{QualitySpec, measure};
+use angle::true_angle;
+
+#[path = "trochoid_v2_angle_tests.rs"]
+mod angle;
 
 fn params(width: f64, step: f64) -> TrochoidParams {
     TrochoidParams {
@@ -291,53 +295,6 @@ fn the_slots_that_read_low_hold_their_limit_or_are_refused() {
     });
 }
 
-/// The largest contact angle (deg) of the flat cuts after the helix, the arcs
-/// too, for a tool of 6 mm: a reader that shares no code with `v2_contact`
-/// (from the review of #8936 by gh-6771450). The cut area is the set of the
-/// points nearer than the radius to a chord of an earlier feed. It reads each
-/// 0.1 mm, each chord (about a degree) of an arc tighter than the tool, and the
-/// end of each move, 360 rays a half rim.
-fn true_angle(path: &Toolpath, w: f64) -> f64 {
-    use std::f64::consts::{FRAC_PI_2, PI};
-    let r = 3.0;
-    let mut cut: Vec<(Point2, Point2)> = Vec::new();
-    let (mut worst, mut after_helix, mut since) = (0.0_f64, false, 0.0_f64);
-    for m in path.moves.iter().filter(|m| m.kind != MoveKind::Rapid) {
-        let low = m.from.z.min(m.to.z);
-        let flat = m.from.z == m.to.z;
-        after_helix |= flat && m.arc.is_none();
-        let tight = m.arc.is_some_and(|a| (m.from.x - a.center.x).hypot(m.from.y - a.center.y) < r);
-        let chords = m.segments3(if tight { 0.00002 } else { 0.0002 });
-        for (i, (a, b)) in chords.iter().enumerate().filter(|(_, (a, b))| a.z.max(b.z) <= low + 1e-6) {
-            let last = i + 1 == chords.len();
-            let (a, b) = (Point2::new(a.x, a.y), Point2::new(b.x, b.y));
-            let (len, ahead) = ((b.x - a.x).hypot(b.y - a.y), (b.y - a.y).atan2(b.x - a.x));
-            since += len;
-            let n = if flat && after_helix && (last || tight || since >= 0.1) { (len / 0.1).ceil().max(1.0) as usize } else { 0 };
-            since = if n > 0 { 0.0 } else { since };
-            // The cuts that can be near a point of this chord, the newest first.
-            let by: Vec<_> = if n == 0 { Vec::new() } else { cut.iter().rev().filter(|s| check::seg_dist(a, s.0, s.1) < 2.1 * r + len).collect() };
-            for i in 1..=n {
-                let t = i as f64 / n as f64;
-                let c = Point2::new(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
-                let own = (a, c);
-                let near: Vec<_> = [&own].into_iter().chain(by.iter().copied()).filter(|s| check::seg_dist(c, s.0, s.1) < 2.1 * r).collect();
-                let (mut run, mut most) = (0, 0);
-                for k in 0..360 {
-                    let q = ahead - FRAC_PI_2 + PI * (f64::from(k) + 0.5) / 360.0;
-                    let q = Point2::new(c.x + (r + 0.003) * q.cos(), c.y + (r + 0.003) * q.sin());
-                    let stands = check::seg_dist(q, A, B) <= 0.5 * w && near.iter().all(|s| check::seg_dist(q, s.0, s.1) > r + 0.0015);
-                    run = if stands { run + 1 } else { 0 };
-                    most = most.max(run);
-                }
-                worst = worst.max(0.5 * f64::from(most));
-            }
-            cut.push((a, b));
-        }
-    }
-    worst
-}
-
 /// Review of #8936: the result does not turn on the step that the user types.
 /// The seed value of the operation (1.0 mm) was refused, 1.2 and 0.8 planned.
 #[test]
@@ -384,11 +341,12 @@ fn step_of(path: &Toolpath) -> f64 {
 
 /// #8837: the angle can rise at one step and fall again at a smaller one (slot
 /// 9.5 mm: 72 degrees at 0.256 mm, 73 at 0.205, 62 at 0.164). The search goes
-/// on past the rise: a slot that a smaller step holds is not refused.
+/// on past the rise: a slot that a smaller step holds is not refused. The
+/// typed step is the last one before the rise (#9506).
 #[test]
 fn the_search_goes_on_where_the_angle_rises_at_one_step() {
     std::thread::scope(|s| {
-        for (w, step, max_engagement) in [(9.5, 0.5, 70.0), (10.0, 0.5, 65.0)] {
+        for (w, step, max_engagement) in [(9.5, 0.256, 70.0), (10.0, 0.256, 65.0)] {
             s.spawn(move || {
                 let p = TrochoidParams { max_engagement, ret: TrochoidReturn::Retract, ..params(w, step) };
                 let path = trochoid_v2(A, B, &p).unwrap_or_else(|e| panic!("slot {w}: {e}"));

@@ -268,3 +268,58 @@ fn a_path_stored_before_the_repair_does_not_post() {
     h.execute(&w, GenerateOperation::new(&w, "Reader").expect("new path"));
     assert!(status() == OpStatus::Ok && crate::posting::post_setup_unwritten(&w).is_ok());
 }
+
+/// A path that was judged after #9336 and before #9373 is out of date where the stock
+/// comes from a model, and only there.
+#[test]
+fn a_path_on_a_carried_model_reads_stale_for_the_unseen_metal() {
+    let salted = |shape: StockShape, name: &str, setup: &str| {
+        let w = two_setups(shape, FLAT);
+        let stamp = |before: bool| {
+            SKIP_UNSEEN_SALT.with(|c| c.set(before));
+            let s = current_stamp(&w, "M6", &SrcRef::Stock, &slot(), name, Some(setup)).expect("digest");
+            SKIP_UNSEEN_SALT.with(|c| c.set(false));
+            s
+        };
+        stamp(true) != stamp(false)
+    };
+    assert!(salted(blank(), "Reader", "Setup2"), "the model of Setup1");
+    assert!(!salted(blank(), "Slot1", "Setup1"), "its own model, no carry");
+    assert!(!salted(round(80.0), "Reader", "Setup2"), "a round");
+}
+
+/// The same for a path that was judged after #9373 and before #9406 and #9415.
+#[test]
+fn a_path_on_a_carried_model_reads_stale_for_the_strips() {
+    let salted = |shape: StockShape, name: &str, setup: &str| {
+        let w = two_setups(shape, FLAT);
+        let stamp = |before: bool| {
+            SKIP_STRIP_SALT.with(|c| c.set(before));
+            let s = current_stamp(&w, "M6", &SrcRef::Stock, &slot(), name, Some(setup)).expect("digest");
+            SKIP_STRIP_SALT.with(|c| c.set(false));
+            s
+        };
+        stamp(true) != stamp(false)
+    };
+    assert!(salted(blank(), "Reader", "Setup2"), "the model of Setup1");
+    assert!(!salted(blank(), "Slot1", "Setup1"), "its own model, no carry");
+    assert!(!salted(round(80.0), "Reader", "Setup2"), "a round");
+}
+
+/// The same for a path that was judged after #9406 and before #9460.
+#[test]
+fn a_path_on_a_carried_model_reads_stale_for_the_round_cuts() {
+    let salted = |shape: StockShape, name: &str, setup: &str| {
+        let w = two_setups(shape, FLAT);
+        let stamp = |before: bool| {
+            SKIP_ROUND_CUT_SALT.with(|c| c.set(before));
+            let s = current_stamp(&w, "M6", &SrcRef::Stock, &slot(), name, Some(setup)).expect("digest");
+            SKIP_ROUND_CUT_SALT.with(|c| c.set(false));
+            s
+        };
+        stamp(true) != stamp(false)
+    };
+    assert!(salted(blank(), "Reader", "Setup2"), "the model of Setup1");
+    assert!(!salted(blank(), "Slot1", "Setup1"), "its own model, no carry");
+    assert!(!salted(round(80.0), "Reader", "Setup2"), "a round");
+}

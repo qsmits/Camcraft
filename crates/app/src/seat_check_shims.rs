@@ -15,6 +15,9 @@ pub(super) struct Shim<'a> {
     pub(super) height: f64,
     /// How far it stands over the vise floor.
     pub(super) over: f64,
+    /// How far one of its bars stands in a jaw of the vise, mm; 0.0 when no
+    /// bar does (#9447).
+    pub(super) jaw: f64,
     pub(super) kind: Kind,
 }
 
@@ -59,30 +62,40 @@ impl Shim<'_> {
 
 /// The parallels between the jaws of the vise `v` that stands on `plan`, and
 /// the blocks there with the part over them.
+///
+/// A pair counts while any of its span stands between the jaws (#9447): its
+/// middle can be on a jaw face or past it, and a bar still stands in the vise
+/// then. `jaw` tells how far one of its bars stands in a jaw of the vise.
 pub(super) fn between<'a>(s: &'a Scene, v: &Steel, p: &ViseParams, plan: &Plan) -> Vec<Shim<'a>> {
     let jaws = vise_grip::jaws(p);
     s.tagged
         .iter()
         .filter_map(|o| {
             let own = Plan::of(&o.at);
-            let (height, length, kind) = match *o.def.accessory.as_ref()? {
+            let (along, across) = plan.local(o.at.pos.x, o.at.pos.y);
+            let (height, length, kind, jaw, stands) = match *o.def.accessory.as_ref()? {
                 Accessory::Parallels { height, thickness, length, spacing } => {
-                    let rails = Rails { thickness, length, along: plan.local(o.at.pos.x, o.at.pos.y).0 };
-                    (height, length, Kind::Bars { rails, spacing, along: own.is_some_and(|q| q.parallel_to(plan)) })
+                    let rails = Rails { thickness, length, along };
+                    // The outer faces of its bars, and how far they reach past
+                    // a jaw face: the steel of a jaw is where a bar cannot stand.
+                    let half = 0.5 * (spacing + 2.0 * thickness);
+                    let (lo, hi) = (across - half, across + half);
+                    let deep = (jaws.0 - lo).max(hi - jaws.1);
+                    let jaw = if deep > TOL && lo < jaws.1 && hi > jaws.0 { deep } else { 0.0 };
+                    (height, length, Kind::Bars { rails, spacing, along: own.is_some_and(|q| q.parallel_to(plan)) }, jaw, lo < jaws.1 && hi > jaws.0)
                 }
                 Accessory::Block { length, width, height } => {
                     let (plan, foot) = (own?, (around(0.0, length), around(0.0, width)));
                     s.held.heights(&plan, foot)?;
-                    (height, length, Kind::Block { plan, foot })
+                    (height, length, Kind::Block { plan, foot }, 0.0, across > jaws.0 && across < jaws.1)
                 }
                 _ => return None,
             };
-            let (along, across) = plan.local(o.at.pos.x, o.at.pos.y);
-            let inside = across > jaws.0 && across < jaws.1 && along.abs() < 0.5 * (p.width + length);
+            let inside = stands && along.abs() < 0.5 * (p.width + length);
             let over = o.at.pos.z - v.at.pos.z;
             // Under the vise, or over the part, they are not in it.
             let level = over > -p.base_height && over < p.jaw_height + (s.all.max.z - s.all.min.z);
-            (inside && level).then_some(Shim { steel: o, height, over, kind })
+            (inside && level).then_some(Shim { steel: o, height, over, jaw, kind })
         })
         .collect()
 }

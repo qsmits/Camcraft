@@ -217,7 +217,12 @@ impl State {
             if let Some(d) = self.tool_library.as_mut().and_then(|v| v.stack.as_mut()).filter(|d| d.tool == name && d.synced != self.doc_version) {
                 if was.stack == now.stack {
                     d.synced = self.doc_version;
-                } else if d.links != links_of(was) && d.links != links_of(now) {
+                } else if d.links == links_of(was) {
+                    // #9230: nobody edited it: read it again, also when the
+                    // stack group is folded and does not draw.
+                    d.links = links_of(now).to_vec();
+                    d.synced = self.doc_version;
+                } else if d.links != links_of(now) {
                     lost.push("the component stack");
                 }
             }

@@ -96,7 +96,9 @@ impl Carried<'_> {
                 if self.is_on_its_side() {
                     (bounds.0.z, bounds.1.z) = (block.0.z, block.1.z);
                 }
-                corners_of(with_sides(bounds, dex.cell * 0.5, *block))
+                // The box can end at the cut face already (#9365): the half cell counts from the cells.
+                let cells = crate::rest::bounds_in(&dex, *block).unwrap_or(bounds);
+                corners_of(with_sides(bounds, cells, dex.cell * 0.5, *block))
             }),
             Err(e) => {
                 tracing::warn!(op = %self.op_name, "the carried body is unreadable, its uncut block is judged: {e}");
@@ -117,15 +119,15 @@ fn is_upright_round(world: &World, setup: &str) -> bool {
     up.z.abs() >= 1.0 - 1e-12
 }
 
-/// `bounds` with its four sides moved out `by` half a cell, inside `block`. A
-/// wall that a cut left can stand anywhere between the last cell centre that
-/// holds stock and the next one, so up to half a cell past the box of the cells.
-/// A rotary kind reads the sides, and after a quarter turn a side can be a face
-/// that a cut left. The top is not moved.
-fn with_sides((lo, hi): Bounds, by: f64, (b0, b1): Bounds) -> Bounds {
+/// `bounds` with its four sides moved out to `by` half a cell past `cells`, the box
+/// of the cells, inside `block`. A wall that a cut left can stand anywhere between
+/// the last cell centre that holds stock and the next one, so up to half a cell past
+/// that box. A rotary kind reads the sides, and after a quarter turn a side can be a
+/// face that a cut left. No side moves in, and the top is not moved.
+fn with_sides((lo, hi): Bounds, (c0, c1): Bounds, by: f64, (b0, b1): Bounds) -> Bounds {
     (
-        Point3::new((lo.x - by).max(b0.x), (lo.y - by).max(b0.y), lo.z),
-        Point3::new((hi.x + by).min(b1.x), (hi.y + by).min(b1.y), hi.z),
+        Point3::new(lo.x.min(c0.x - by).max(b0.x), lo.y.min(c0.y - by).max(b0.y), lo.z),
+        Point3::new(hi.x.max(c1.x + by).min(b1.x), hi.y.max(c1.y + by).min(b1.y), hi.z),
     )
 }
 

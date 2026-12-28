@@ -48,7 +48,7 @@ impl State {
         let default = self.session_prefs.library.default_machine.clone().map(|id| {
             let dir = crate::egui_app::machines_pane::user_dir(self);
             command.try_default_machine(&self.world, || {
-                library::enumerate_with(&self.world, dir.as_deref())
+                crate::egui_app::machines_pane::catalogue(self, dir.as_deref())
                     .into_iter()
                     .find(|entry| entry.source.mount_path() == id)
                     .map(|entry| entry.source)
@@ -155,11 +155,12 @@ impl State {
         let _ = self.route_machine(MachineVerb::Builtin(name), &format!("machine: {name} (built-in)"), "machine not loaded");
     }
 
-    /// Mount a `.mch` file.
+    /// Mount a `.mch` file, and keep it in the user's machine library (#9427).
     pub(super) fn mount_file(&mut self, path: &Path) {
         if self.route_machine(MachineVerb::File(path), "machine loaded", "machine not loaded") {
             let summary = machine::of(&self.world).1.map(|m| m.summary()).unwrap_or_default();
             *self.status = format!("machine: {summary}{}", self.moved_tail());
+            crate::egui_app::machines_pane::remember_file(self, path);
         }
     }
 

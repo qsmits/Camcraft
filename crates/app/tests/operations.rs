@@ -87,6 +87,9 @@ mod thread_bore_mouth;
 mod rotary_flow_exit;
 #[path = "operations/contour_dive_stock.rs"]
 mod contour_dive_stock;
+// #9441: no declared stock - the part's own metal above Top of Part is read by law (d4).
+#[path = "operations/no_stock_plunge_9441.rs"]
+mod no_stock_plunge_9441;
 #[path = "operations/contour_helix_floor.rs"]
 mod contour_helix_floor;
 #[path = "operations/circular_vault_helix.rs"]
@@ -96,6 +99,10 @@ mod circular_vault_helix;
 mod circular_core_rapid;
 #[path = "operations/circular_vault_neighbor_helix.rs"]
 mod circular_vault_neighbor_helix;
+#[path = "operations/pocket3d_keep_down_hop.rs"]
+mod pocket3d_keep_down_hop;
+#[path = "operations/circular_vault_over_stock.rs"]
+mod circular_vault_over_stock;
 #[path = "operations/contour_dive_carried.rs"]
 mod contour_dive_carried;
 #[path = "operations/carried_stock_depths.rs"]

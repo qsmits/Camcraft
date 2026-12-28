@@ -30,8 +30,10 @@ use super::ENTRY_CLEARANCE;
 ///
 /// #9289: beside a `round` stock a dive is read wider where its contact is
 /// thinner than a cell ([`verify::RoundStock::acquit_by_prior`]), and so beside
-/// a `bar` that lies on its side (#9335).
-pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, (round, bar): (Option<verify::RoundStock<'_>>, Option<verify::RoundBar>), zone: Option<verify::MissedZone<'_>>, warns: &mut Vec<Warning>) {
+/// a `bar` that lies on its side (#9335). #9360: beside each other stock whose
+/// slices can miss metal, the raw stock says what the grid can see of a contact
+/// ([`verify::SlicedStock::acquit_by_prior`]).
+pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, (round, bar, sliced): (Option<verify::RoundStock<'_>>, Option<verify::RoundBar>, Option<verify::SlicedStock<'_>>), zone: Option<verify::MissedZone<'_>>, warns: &mut Vec<Warning>) {
     if !warns
         .iter()
         .any(|w| matches!(w, Warning::RapidInStock { .. } | Warning::PlungeTooDeep { .. } | Warning::CenterCutPlunge { .. }))
@@ -40,10 +42,11 @@ pub(super) fn acquit_dives(path: &Toolpath, prior: &mut PriorCell, tool_r: f64, 
     }
     if let Some(dex) = prior.sure() {
         let prior = Columns::of_grid(dex);
-        match (round, bar) {
-            (Some(round), _) => round.acquit_by_prior(path, &prior, tool_r, Z_TOL, warns),
-            (None, Some(bar)) => bar.acquit_by_prior(path, &prior, tool_r, Z_TOL, warns),
-            (None, None) => verify::acquit_by_prior(path, &prior, tool_r, Z_TOL, warns),
+        match (round, bar, sliced) {
+            (Some(round), ..) => round.acquit_by_prior(path, &prior, tool_r, Z_TOL, warns),
+            (None, Some(bar), _) => bar.acquit_by_prior(path, &prior, tool_r, Z_TOL, warns),
+            (None, None, Some(sliced)) => sliced.acquit_by_prior(path, &prior, tool_r, Z_TOL, warns),
+            (None, None, None) => verify::acquit_by_prior(path, &prior, tool_r, Z_TOL, warns),
         }
         verify::acquit_plunge_by_prior(path, &prior, tool_r, Z_TOL, warns);
         verify::acquit_center_cut_by_prior(path, &prior, tool_r, Z_TOL, zone, warns);

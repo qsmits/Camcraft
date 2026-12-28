@@ -250,7 +250,7 @@ impl EditOperationParams {
         }
         if !area.is_sane_for(&params) {
             return Err(CommandError::Invalid(match operation::area_unsupported(params.kind()) {
-                None => "the Boundary settings are not usable - distances must be finite, within 10 m, the extension not negative, and every boundary must name its picks".to_string(),
+                None => super::field_refusal::unusable_area(&area),
                 Some(why) => format!("{why}; its Boundary settings stay at their defaults"),
             }));
         }

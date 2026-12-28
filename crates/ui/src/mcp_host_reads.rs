@@ -21,7 +21,7 @@ pub(super) const LEAVES_THE_DOCUMENT: [&str; 2] = ["activate_document", "close_d
 /// returns the document as it stands; the page's edits are not in it until
 /// they are applied.
 #[cfg(test)]
-const LEAVES_THE_PAGE: [&str; 198] = [
+const LEAVES_THE_PAGE: [&str; 199] = [
     "import_model", "get_job", "get_selection", "list_operation_types", "list_tool_catalog", "list_holder_library",
     "set_tool_holder", "add_tool", "edit_tool", "delete_tool", "export_tool_library", "import_tool_library",
     "set_stock", "add_operation", "edit_operation", "detect_holes", "detect_pockets", "delete_operation", "set_tool",
@@ -54,7 +54,7 @@ const LEAVES_THE_PAGE: [&str; 198] = [
     "list_sheet_tabs", "electrode_from_faces", "edit_machine", "set_tool_number", "duplicate_tool", "rename_tool",
     "create_agie_inspection", "import_probe_results", "get_post_options", "set_post_options", "list_posts",
     "select_post", "save_post_script", "import_dxf", "move_dxf_profile", "move_profile_chains", "split_profile",
-    "insert_text", "add_sketch_recipe", "edit_sketch_recipe", "add_quick_op", "import_svg", "insert_outline_text",
+    "delete_profile", "insert_text", "add_sketch_recipe", "edit_sketch_recipe", "add_quick_op", "import_svg", "insert_outline_text",
     "import_tool_holder_dxf", "export_tool_holder_dxf", "convert_tool_step_to_profile", "list_cut_recipes",
     "apply_cut_recipe", "rename_cut_recipe", "delete_cut_recipe", "list_tool_components", "upsert_tool_component",
     "delete_tool_component", "sync_tool_component", "set_tool_component_mesh", "get_tool_assembly", "set_tool_assembly",

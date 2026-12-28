@@ -228,6 +228,11 @@ pub fn scan_dir(dir: &Path) -> Vec<MachineEntry> {
         .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("mch")))
         .collect();
     paths.sort();
+    read_files(paths)
+}
+
+/// The entries of `paths`, in order, read within the total limits of one scan.
+fn read_files(paths: Vec<PathBuf>) -> Vec<MachineEntry> {
     let mut total = 0u64;
     let mut out = Vec::with_capacity(paths.len());
     for (i, p) in paths.into_iter().enumerate() {
@@ -270,13 +275,28 @@ pub fn text_of(source: &MachineSource) -> Result<String, String> {
 /// `.mch` in the user machines folder (#383; `store::user_dir`, or the
 /// folder the caller names), then the `.mch` the document has mounted
 /// from disk (Setup pane, "Load other") when it is not already listed,
-/// read fresh from that path.
+/// read fresh from that path. It does not know the files that the user
+/// loaded in an earlier session: [`enumerate_known`] lists those too.
 #[must_use]
 pub fn enumerate_with(world: &World, user_dir: Option<&Path>) -> Vec<MachineEntry> {
+    enumerate_known(world, user_dir, &[])
+}
+
+/// [`enumerate_with`], and after the user machines folder each file of
+/// `remembered` (`LibraryPrefs::machine_files`, #9427) that is there now and
+/// is not listed yet. A file that is gone has no row, as in a folder.
+#[must_use]
+pub fn enumerate_known(world: &World, user_dir: Option<&Path>, remembered: &[String]) -> Vec<MachineEntry> {
     let mut out = shipped_entries(&posting::machine_scan());
     if let Some(dir) = user_dir {
         out.extend(scan_dir(dir));
     }
+    let known: Vec<PathBuf> = remembered
+        .iter()
+        .map(PathBuf::from)
+        .filter(|p| p.is_file() && !out.iter().any(|e| matches!(&e.source, MachineSource::File(f) if f == p)))
+        .collect();
+    out.extend(read_files(known));
     // #2950: the session's own files (the browser's picks and drops).
     for name in crate::session_files::machine_names() {
         out.push(MachineEntry::from_file(Path::new(&name)));

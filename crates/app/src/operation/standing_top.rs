@@ -6,7 +6,8 @@
 //! The stock is the one of the program sim ([`crate::rest::standing_stock`]).
 //! Where the sim refuses the program ahead, and for a setup before the first
 //! cut that only a probe or an undercut runs in, it is the uncut blocks that
-//! the stock comes from: no cut makes a block higher.
+//! the stock comes from: no cut makes a block higher. A declared round counts to its
+//! true round there, not to its mesh, which is inside it (#9404).
 //!
 //! Provenance: our own design over our own program sim.
 
@@ -42,7 +43,7 @@ pub(super) fn corners(world: &World, op_name: &str, setup: Option<&str>) -> Vec<
         // A refusal is not kept: the digest does not say that a cut ahead was
         // generated since.
         None => {
-            let Ok(Some(grid)) = crate::rest::standing_stock(world, op_name, setup) else { return points(&|_| true) };
+            let Ok(Some(grid)) = crate::rest::standing_stock(world, op_name, setup, f64::INFINITY) else { return points(&|_| true) };
             let floor = blocks.iter().filter(|b| b.read).flat_map(|b| b.corners).map(|p| p.z).fold(f64::INFINITY, f64::min);
             let cut = Arc::new(hull(&grid, floor));
             let mut kept = cache.lock().unwrap_or_else(PoisonError::into_inner);
@@ -166,7 +167,7 @@ pub(super) fn blocks(world: &World, op_name: &str, into: &str) -> Vec<Block> {
         // own is a copy.
         if (read || is_set(world, &before))
             && setup_stock::effective(world, &before) != Some(StockSource::FromPrevious)
-            && let Some(b) = crate::model::stock_world_aabb_for(world, Some(&before))
+            && let Some(b) = super::round_top::block_box(world, &before)
             && let Some(corners) = left_of(world, &before, into, corners_of(&b), &clips)
         {
             out.push(Block { corners, clipped, rank: rank(&before), read });
@@ -174,6 +175,11 @@ pub(super) fn blocks(world: &World, op_name: &str, into: &str) -> Vec<Block> {
         at = before;
     }
     out
+}
+
+/// [`entered`] in the setup order of the document.
+pub(crate) fn first_entered(world: &World, op_name: &str) -> Option<usize> {
+    entered(world, op_name, &crate::setup::names(world))
 }
 
 /// Whether `setup` has a block of its own when the program runs no operation in it
@@ -186,7 +192,7 @@ fn is_set(world: &World, setup: &str) -> bool {
         && (setup_stock::previous(world, setup).is_none() || setup_stock::has_declared_stock(world, Some(setup)))
 }
 
-fn corners_of(b: &Aabb) -> [Point3; 8] {
+pub(crate) fn corners_of(b: &Aabb) -> [Point3; 8] {
     std::array::from_fn(|i| Point3::new([b.min.x, b.max.x][i & 1], [b.min.y, b.max.y][(i >> 1) & 1], [b.min.z, b.max.z][i >> 2]))
 }
 
@@ -214,7 +220,7 @@ fn left_of(world: &World, from: &str, into: &str, corners: [Point3; 8], clips: &
 
 /// The own block of `setup` when it fills the box round it: a box with its sides
 /// along the axes, or a model of one.
-pub(super) fn upright_box(world: &World, setup: &str) -> Option<Aabb> {
+pub(crate) fn upright_box(world: &World, setup: &str) -> Option<Aabb> {
     let e = crate::setup::stock_entity(world, Some(setup))?;
     let volume = match crate::model::stock_def_of(world, &e)? {
         StockShape::Box { dx, dy, dz } => dx * dy * dz,

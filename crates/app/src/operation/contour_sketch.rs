@@ -218,8 +218,8 @@ pub(super) fn is_avoid_empty_room(err: &GenError, avoid: Option<&crate::verify::
         )
 }
 
-/// The `2D Contour` toolpath of a validated `SketchContourPlan`, its verification region, its carried top, and whether
-/// how many cuts its closed chains have where they cut a tab (0: none), read from the path before the open chains join it (`tab_stock::cuts_tabs`).
+/// The `2D Contour` toolpath of a validated `SketchContourPlan`, its verification region, its carried top, and
+/// how many cuts its closed chains have where they cut a tab (`None`: no tab), read from the path before the open chains join it (`tab_stock::cuts_tabs`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn generate_plan(
     plan: SketchContourPlan,
@@ -231,7 +231,7 @@ pub(super) fn generate_plan(
     comp_name: &str,
     avoid: Option<&crate::verify::AvoidSpec>,
     carried_top: &mut dyn FnMut(&Region, &Toolpath) -> Option<f64>,
-) -> Result<(Region, Toolpath, Option<f64>, usize), GenError> {
+) -> Result<(Region, Toolpath, Option<f64>, Option<usize>), GenError> {
     let control_comp = cp.links.approach.compensation.in_control();
     validate_plan(&plan, control_comp, comp_name)?;
     machining2d::tab_positions_not_here(cp, "on a DXF sketch source")?; // #7882: slice 2

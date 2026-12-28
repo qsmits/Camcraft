@@ -66,9 +66,9 @@ fn end_point(items: &[(usize, Piece)], end: usize) -> Option<Point2> {
 }
 
 /// Which cluster each piece end joined, and the ends of every cluster in ascending order.
-struct Joints {
+pub(super) struct Joints {
     of_end: Vec<usize>,
-    members: Vec<Vec<usize>>,
+    pub(super) members: Vec<Vec<usize>>,
 }
 
 impl Joints {
@@ -102,7 +102,11 @@ fn group(keys: impl Iterator<Item = usize>) -> (Vec<usize>, Vec<Vec<usize>>) {
 }
 
 /// Cluster the ends of `items` (no circles) that lie within `tol` of each other.
-fn clusters(items: &[(usize, Piece)], tol: f64, budget: &mut Budget) -> Result<Joints, ChainError> {
+pub(super) fn clusters(
+    items: &[(usize, Piece)],
+    tol: f64,
+    budget: &mut Budget,
+) -> Result<Joints, ChainError> {
     let ends = items.len() * 2;
     // Cells of twice the tolerance: two ends within the tolerance are at most one cell apart
     // even after the rounding of the division (coordinates are below SKETCH_LIMIT).

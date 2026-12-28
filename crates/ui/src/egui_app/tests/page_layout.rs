@@ -104,7 +104,7 @@ pub(super) fn assert_shell_layout(h: &H) {
     let in_browser = |q: egui::Pos2| q.y > b.y && q.x < v.x;
     // #7697: no "Project tools" row - the Browser lists no tool; the tool
     // library window does.
-    for row in ["Setups", "SETUP", "Stock", "Fixtures", "MODELS", "Block"] {
+    for row in ["Setup", "MODELS", "Block"] {
         at_where(&texts, row, in_browser);
     }
     assert!(
@@ -193,7 +193,7 @@ fn layout_page_wcs() {
     for label in ["Pick origin", "Pick X axis", "Pick Y axis", "Pick Z axis", "Clear"] {
         assert!(h.query_by_label(label).is_some(), "WCS feature table has {label}");
     }
-    assert_page_layout(&h, "WCS", &["Turn X+", "Turn X-", "Level", "Bottom", "Pick markers in viewport", "NW", "SW", "Work offset", "Probe work offset"]);
+    assert_page_layout(&h, "WCS", &["Work offset", "Probe work offset", "Bottom", "Pick markers in viewport", "NW", "SW", "Turn X+", "Turn X-", "Level"]);
     assert_page_reachable(&mut h, "WCS", &["X origin", "Pick origin", "SW", "Probe work offset"]);
 }
 
@@ -201,9 +201,11 @@ fn layout_page_wcs() {
 fn layout_page_model() {
     let _g = snapshot_guard();
     let mut h = page(UiTarget::Model("Block".into()));
-    // #1992: Set under its label. #6191: at 720 (was 724), the body scrolls to Apply.
-    assert_page_layout(&h, "Model", &["Model: Block", "STEP facet budget (next import)", "Set", "Turn X+", "Turn Y-", "Apply"]);
-    assert_page_reachable(&mut h, "Model", &["Set", "Apply"]);
+    assert_page_layout(&h, "Model", &["Model: Block", "Size", "Turn X+", "Turn Y-", "Turn Z+", "Apply", "Import detail", "Mesh repair"]);
+    assert_page_reachable(&mut h, "Model", &["Apply", "Mesh repair"]);
+    h.get_by_label("Import detail").click();
+    h.run_steps(3);
+    assert_page_reachable(&mut h, "Model", &["Set"]);
 }
 
 #[test]

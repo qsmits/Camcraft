@@ -74,7 +74,7 @@ pub(super) fn row(ui: &mut Ui, state: &mut State, name: &str, loc: &Location, fi
             state.pending.push_back(CommandKind::UntagFixture(name.to_owned()));
         }
         if ui.small_button("Delete").clicked() {
-            state.pending.push_back(CommandKind::DeleteFixture(name.to_owned()));
+            state.queue(CommandKind::DeleteFixture(name.to_owned()));
         }
     });
     if is_draft {

@@ -68,6 +68,12 @@ impl PriorCell {
         self.0.left()
     }
 
+    /// #8954: the unturned grid ([`StockAtStart::left_setup`]). A turned
+    /// copy thickens walls; the thread laws read this one in Setup S.
+    pub(super) fn left_setup(&mut self) -> Option<&Dexel> {
+        self.0.left_setup()
+    }
+
     /// #6224: the grid the program ahead SURELY cut, each column an upper
     /// bound of its whole cell ([`PriorPlan::simulate_sure`]); `None`
     /// when nothing ahead has cut, or no sure grid can be read.

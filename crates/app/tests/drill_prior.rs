@@ -30,6 +30,9 @@ mod r_plane_after_face;
 // #9001: a hole-to-hole rapid beside the block, the tip outside the stock.
 #[path = "drill_prior/low_hop_beside_9001.rs"]
 mod low_hop_beside_9001;
+// #9059: the same rapid with a boring bar that has a nose radius.
+#[path = "drill_prior/low_hop_bar_9059.rs"]
+mod low_hop_bar_9059;
 // #8959: the holder and the shank on a hole-to-hole rapid below the stock top.
 #[path = "drill_prior/low_hop_stack_8959.rs"]
 mod low_hop_stack_8959;
@@ -51,6 +54,9 @@ mod declared_step_9214;
 #[path = "drill_prior/declared_shells_9245.rs"]
 mod declared_shells_9245;
 // #9140: a block that a setup in the middle of the carry declares.
+#[path = "drill_prior/declared_open_9399.rs"]
+mod declared_open_9399;
+
 #[path = "drill_prior/declared_between_9140.rs"]
 mod declared_between_9140;
 // #9226: that block, where the simulation carries the stock past an old copy.
@@ -62,6 +68,18 @@ mod low_hop_carried_9001;
 // #9336: a low rapid into a round that an earlier setup cut, at its rim.
 #[path = "drill_prior/carried_round_9336.rs"]
 mod carried_round_9336;
+// #9365: a side of the carried stock that an earlier setup faced.
+#[path = "drill_prior/faced_side_9365.rs"]
+mod faced_side_9365;
+// #9392: the same, where cusps or a slope stand at that side.
+#[path = "drill_prior/cusped_side_9392.rs"]
+mod cusped_side_9392;
+// #9373: a low rapid through a rib of a carried model that no grid column shows.
+#[path = "drill_prior/carried_rib_9373.rs"]
+mod carried_rib_9373;
+// #9406, #9415: a strip that a cut leaves of a post, and a post with a sloped top.
+#[path = "drill_prior/carried_strip_9406.rs"]
+mod carried_strip_9406;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;
@@ -96,6 +114,11 @@ mod round_cutter_9289;
 // #9335: the same beside a round that lies on its side.
 #[path = "drill_prior/lying_round_cutter_9335.rs"]
 mod lying_round_cutter_9335;
+// #9400: the first traverse over a round.
+#[path = "drill_prior/first_traverse_round_9400.rs"]
+mod first_traverse_round_9400;
+#[path = "drill_prior/standing_round_9404.rs"]
+mod standing_round_9404;
 mod thread_support;
 
 use flecs_ecs::prelude::World;

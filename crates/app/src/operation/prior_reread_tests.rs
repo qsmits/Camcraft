@@ -53,11 +53,11 @@ fn descent(x: f64, kind: MoveKind) -> Toolpath {
 fn a_dive_into_a_sub_cell_ridge_is_not_acquitted() {
     let dive = vec![Warning::RapidInStock { at: 1 }];
     let mut w = dive.clone();
-    acquit_dives(&descent(0.0, MoveKind::Rapid), &mut ridge(), 1.0, (None, None), None, &mut w);
+    acquit_dives(&descent(0.0, MoveKind::Rapid), &mut ridge(), 1.0, (None, None, None), None, &mut w);
     assert_eq!(w, dive, "the dive ends 4 mm inside the ridge");
     // The control: the same dive beside the ridge, over the faced floor.
     let mut w = dive;
-    acquit_dives(&descent(-2.0, MoveKind::Rapid), &mut ridge(), 1.0, (None, None), None, &mut w);
+    acquit_dives(&descent(-2.0, MoveKind::Rapid), &mut ridge(), 1.0, (None, None, None), None, &mut w);
     assert!(w.is_empty(), "{w:?}");
 }
 
@@ -65,10 +65,10 @@ fn a_dive_into_a_sub_cell_ridge_is_not_acquitted() {
 fn a_feed_plunge_into_a_sub_cell_ridge_is_not_acquitted() {
     let plunge = vec![Warning::PlungeTooDeep { at: 1, mm: 9.0, limit_mm: 2.0 }];
     let mut w = plunge.clone();
-    acquit_dives(&descent(0.0, MoveKind::Plunge), &mut ridge(), 1.0, (None, None), None, &mut w);
+    acquit_dives(&descent(0.0, MoveKind::Plunge), &mut ridge(), 1.0, (None, None, None), None, &mut w);
     assert_eq!(w, plunge, "the plunge bites 4 mm into the ridge, over its 2 mm limit");
     let mut w = plunge;
-    acquit_dives(&descent(-2.0, MoveKind::Plunge), &mut ridge(), 1.0, (None, None), None, &mut w);
+    acquit_dives(&descent(-2.0, MoveKind::Plunge), &mut ridge(), 1.0, (None, None, None), None, &mut w);
     assert!(w.is_empty(), "{w:?}");
 }
 

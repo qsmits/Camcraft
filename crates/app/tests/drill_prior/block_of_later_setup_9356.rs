@@ -7,6 +7,9 @@ use camcraft_app::setup_stock::{StockSource, effective, effective_stock_aabb, st
 
 use super::*;
 
+#[path = "own_stock_same_hold_9431.rs"]
+mod own_stock_same_hold;
+
 /// "Drill1" in Setup1, and "Slot2" in a folder of its own in the setup `last`, with 3 copies. The block is 100 x 40 x 30.
 #[derive(Clone, Copy)]
 struct Later {
@@ -179,10 +182,10 @@ fn a_setup_with_the_same_block_on_the_way_does_not_hide_the_block() {
     assert!(is_hit(&d));
 }
 
-/// In the same hold and in a different one.
+/// In a different hold, so it is a new block. In the same hold nothing moves (#9431, `own_stock_same_hold`).
 #[test]
 fn a_later_setup_with_a_stock_of_its_own_shows_no_block() {
-    for (what, turn, dir) in TURNS {
+    for (what, turn, dir) in TURNS.into_iter().filter(|(_, turn, _)| *turn != [0.0; 3]) {
         let mut d = Later { turn, dir, own: true, on: &[1, 2], ..JOB }.doc();
         assert!(!is_hit(&d), "{what}");
         switch_of(&mut d, "Slot2", 3, true);

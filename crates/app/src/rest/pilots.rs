@@ -21,6 +21,7 @@ use flecs_ecs::prelude::World;
 /// With explicit flat credit, `cone` is `None`. The full radius ends at
 /// the bottom of the credited moves: the tip for a 180-degree drill, the
 /// raised face for a piloted counterbore or a reamer with a lead.
+#[derive(Debug, Clone)]
 pub struct DrillAhead {
     pub radius: f64,
     pub cone: Option<f64>,
@@ -125,7 +126,7 @@ impl std::ops::Deref for DrillsAhead {
 
 impl DrillsAhead {
     pub(crate) fn of(world: &World, name: &str, setup: Option<&str>) -> Self {
-        Self { common: drills_ahead(world, name, setup), copies: at_places(world, name, setup).unwrap_or_default() }
+        Self { common: drills_ahead(world, name, setup), copies: Placing::of(world, name).map_or_else(Vec::new, |p| at_places(&p, &ahead_in(world, name, setup), true)) }
     }
 
     pub(crate) fn none() -> Self {
@@ -139,26 +140,38 @@ impl DrillsAhead {
     }
 }
 
+/// The drills of `ahead`, one list for each place of `placing`, the first place first (#4889). A moved one keeps the width of its
+/// tool: its reader has no slack.
+pub(super) fn drills_at_each_place(placing: Option<&Placing>, ahead: Vec<Ahead>) -> Vec<Vec<DrillAhead>> {
+    let drills = drills_of(ahead);
+    match placing {
+        Some(p) => at_places(p, &drills, false),
+        None => vec![drills.into_iter().map(credited).collect()],
+    }
+}
+
 /// The drills of the setup ahead of `name`.
 fn ahead_in(world: &World, name: &str, setup: Option<&str>) -> Vec<Ahead> {
-    ahead_of(world, name, setup, true).into_iter().filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0).collect()
+    drills_of(ahead_of(world, name, setup, true))
+}
+
+fn drills_of(ahead: Vec<Ahead>) -> Vec<Ahead> {
+    ahead.into_iter().filter(|a| a.cut && a.kind == crate::operation::OpType::Drill && a.radius > 0.0).collect()
 }
 
 /// The drills as the place at `c` sees them. The first place has them as an operation in no folder: what another copy of a drill makes
-/// there does not count.
-fn seen_from(p: &Placing, drills: &[Ahead], c: V) -> Vec<DrillAhead> {
+/// there does not count. `wider`: a moved one has the width that the rounding of its places needs.
+fn seen_from(p: &Placing, drills: &[Ahead], c: V, wider: bool) -> Vec<DrillAhead> {
     let first = c == [0.0; 3];
     let places = |a: &Ahead| if first || p.with(a) { vec![c] } else { p.places(a) };
-    drills.iter().flat_map(|a| places(a).into_iter().filter_map(|s| moved(a, sub(s, c))).collect::<Vec<_>>()).map(credited).collect()
+    drills.iter().flat_map(|a| places(a).into_iter().filter_map(|s| moved(a, sub(s, c))).map(|m| Ahead { radius: if wider { m.radius } else { a.radius }, ..m }).collect::<Vec<_>>()).map(credited).collect()
 }
 
-/// One list for each place; none for an operation in no folder. With too much to read, the copies have no hole.
-fn at_places(world: &World, name: &str, setup: Option<&str>) -> Option<Vec<Vec<DrillAhead>>> {
-    let p = Placing::of(world, name)?;
-    let drills = ahead_in(world, name, setup);
+/// One list for each place. With too much to read, the copies have no hole.
+fn at_places(p: &Placing, drills: &[Ahead], wider: bool) -> Vec<Vec<DrillAhead>> {
     let work: usize = drills.iter().map(|a| a.moves.len() * p.places(a).len()).sum();
     let read = work.saturating_mul(p.own.len()) <= MOST_MOVES;
-    Some(p.own.iter().map(|(_, c)| if read || *c == [0.0; 3] { seen_from(&p, &drills, *c) } else { Vec::new() }).collect())
+    p.own.iter().map(|(_, c)| if read || *c == [0.0; 3] { seen_from(p, drills, *c, wider) } else { Vec::new() }).collect()
 }
 
 /// The holes that each copy of `name` has (#9212): each drill whole that cuts each copy in the same way, and of the others each way
@@ -177,7 +190,7 @@ fn at_each_copy(world: &World, name: &str, ahead: Vec<Ahead>) -> Vec<DrillAhead>
     }
     let cell = |v: f64| (v / 0.01).floor() as i64;
     let cot = |d: &DrillAhead| d.cone.unwrap_or(0.0);
-    let seen: Vec<Vec<DrillAhead>> = p.own.iter().map(|(_, c)| seen_from(&p, &others, *c)).collect();
+    let seen: Vec<Vec<DrillAhead>> = p.own.iter().map(|(_, c)| seen_from(&p, &others, *c, true)).collect();
     let maps: Vec<Holes> = seen.iter()
         .map(|drills| {
             let mut map = Holes::new();

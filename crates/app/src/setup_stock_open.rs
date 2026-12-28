@@ -1,4 +1,4 @@
-//! A stock from a model whose mesh is not closed (#9328).
+//! A stock from a model whose mesh is not closed (#9328, #9399).
 //!
 //! The simulation makes its columns from the facets of the stock. Where a part
 //! of the top is missing, a column has no material, or it ends at a lower
@@ -15,6 +15,11 @@
 //!   without setups has one stock, and it is read too.
 //! - **A block that is only probed is read too.** The probe takes nothing from it,
 //!   and `standing_way` reads what stands of it beside the stock of a later setup.
+//! - **A model that a continued setup declares is read too** (#9399). The setup is
+//!   judged against that block beside the carried stock, and a setup after it is
+//!   compared with it (`setup_stock_between`). The two read its surfaces, and an
+//!   open sheet with two sides shows none under its gap. An unedited copy
+//!   declares nothing.
 //! - **What a wire, a torch or a jet cuts is not read.** The simulation leaves it out.
 //! - **Closed bodies are right in each place.** They can touch, share a face or
 //!   overlap: the highest facet of a column is still the top of the stock.
@@ -30,7 +35,8 @@ use crate::model;
 use crate::pick::winding::open_at;
 use crate::setup;
 use crate::setup_stock::{self, StockSource};
-use crate::setup_stock_copy::stands_on;
+use crate::setup_stock_between::passed;
+use crate::setup_stock_copy::{program_setups, stands_on};
 use crate::stock::StockShape;
 use crate::stock_sim::{Cut, cut_of, route};
 
@@ -43,13 +49,17 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
     let mut at: Option<String> = None;
     let mut read: Vec<Option<String>> = Vec::new();
     let mut out = Vec::new();
+    let cuts = program_setups(world);
     for (_, e) in setup::operation_order(world) {
         let Some(op) = model::operation_of(world, &e).filter(|op| !op.suppressed) else { continue };
         if cut_of(world, &op) == Cut::NotCounted {
             continue;
         }
         let user = setup::effective(world, op.setup.as_deref());
-        for name in stocks_into(world, at.as_deref(), user.as_deref()) {
+        // The next operation of the same setup enters nothing new.
+        let enters = cuts.iter().find(|(name, _)| at != user && Some(name) == user.as_ref());
+        let declared = enters.map(|(name, cuts)| declared_into(world, name, cuts)).unwrap_or_default();
+        for name in stocks_into(world, at.as_deref(), user.as_deref()).into_iter().chain(declared) {
             if !read.contains(&name) {
                 out.extend(problem(world, name.as_deref()));
                 read.push(name);
@@ -72,6 +82,16 @@ fn stocks_into(world: &World, at: Option<&str>, user: Option<&str>) -> Vec<Optio
     std::iter::once(stands_on(world, name)).chain(own).map(Some).collect()
 }
 
+/// The setups that declare a stock beside the one that `user` takes from the
+/// setup before it: `user`, and each setup that this stock passes.
+fn declared_into(world: &World, user: &str, cuts: &[Vec<String>; 2]) -> Vec<Option<String>> {
+    if setup_stock::effective(world, user) != Some(StockSource::FromPrevious) {
+        return Vec::new();
+    }
+    let of = std::iter::once(user.to_owned()).chain(passed(world, user, cuts));
+    of.filter(|name| setup_stock::has_declared_stock(world, Some(name))).map(Some).collect()
+}
+
 fn problem(world: &World, setup: Option<&str>) -> Option<String> {
     let e = setup::stock_entity(world, setup)?;
     let StockShape::FromModel { source } = model::stock_def_of(world, &e)? else { return None };
@@ -79,10 +99,16 @@ fn problem(world: &World, setup: Option<&str>) -> Option<String> {
     let gap = open_at(&facets, TOL)?;
     let place = model::transform_of(world, &e).unwrap_or_default();
     let Point3 { x, y, z } = transform_point(gap, place.pos, place.rot);
-    let whose = setup.map_or_else(|| "the stock".to_owned(), |name| format!("the stock of setup '{name}'"));
+    let whose = setup.map_or_else(
+        || "the stock".to_owned(),
+        |name| match setup_stock::effective(world, name) {
+            Some(StockSource::FromPrevious) => format!("the stock that setup '{name}' declares"),
+            _ => format!("the stock of setup '{name}'"),
+        },
+    );
     Some(format!(
         "{whose} is a model whose mesh is not closed ('{source}', at X{x:.3} Y{y:.3} Z{z:.3}): a \
-         facet is missing there, so the simulation can miss material and a rapid can go into the block: \
+         facet is missing there, so the simulation can miss material and a move can go into the block: \
          repair the mesh and set the stock again, or set a box or a cylinder as the stock"
     ))
 }

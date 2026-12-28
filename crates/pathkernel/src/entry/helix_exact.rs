@@ -131,6 +131,13 @@ impl EntryArc {
     }
 }
 
+/// The half-turns of an [`ExactHelix`] that starts at least `height` over its floor and goes down `half` in each: a whole
+/// number, one or more. A caller that must know the start before the helix is made asks this one count.
+#[must_use]
+pub fn half_turns(height: f64, half: f64) -> f64 {
+    (height / half).ceil().max(1.0)
+}
+
 /// The exact helix about one centre and its flat circle on the floor.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExactHelix {
@@ -162,7 +169,7 @@ impl ExactHelix {
         let end_angle = end_angle.rem_euclid(TAU);
         let pitch = PI * 2.0 * radius * angle_deg.to_radians().tan();
         let half = 0.5 * pitch;
-        let raw = ((start_at_least - floor) / half).ceil().max(1.0);
+        let raw = half_turns(start_at_least - floor, half);
         if !(raw.is_finite() && half > 0.0) {
             return Err(bad());
         }

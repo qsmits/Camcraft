@@ -52,13 +52,9 @@ pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
     if joins {
         idx = names.len();
     }
-    ui.horizontal(|ui| {
-        // #1119: the label names the combo.
-        let lab = ui.label("Workpiece material");
-        super::layout::named_by(ui, lab.id, |ui| combo_with_missing(ui, "stock.material", &mut idx, &names, shown));
-    })
-    .response
-    .on_hover_text("The operations on this stock take the values of their tools for this material");
+    super::layout::prop_row_hint(ui, "Workpiece material", "The operations on this stock take the values of their tools for this material", |ui| {
+        combo_with_missing(ui, "stock.material", &mut idx, &names, shown)
+    });
     let picked = idx.checked_sub(first).and_then(|i| WorkMaterial::ALL.get(i).copied());
     if idx < names.len() && (joins || picked != now) {
         state.pending.push_back(CommandKind::SetStockMaterial(picked));

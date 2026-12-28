@@ -36,6 +36,8 @@ mod f0_opframe_seam;
 mod f0_orient_dropdowns;
 #[path = "../own_suggestion.rs"]
 mod f0_own_suggestion;
+#[path = "../parallels_in_soft_jaw.rs"]
+mod f0_parallels_in_soft_jaw;
 #[path = "../parallels_in_vise.rs"]
 mod f0_parallels_in_vise;
 #[path = "../part_off_saved_before_3452.rs"]

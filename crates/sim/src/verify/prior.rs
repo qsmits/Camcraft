@@ -25,7 +25,7 @@ use crate::stock_sim::Columns;
 /// an unknown prior is the raw stock. Lateral rapids keep every
 /// conviction: only the vertical dive's verdict is re-read here.
 /// Beside a round stock the read is wider: [`super::RoundStock::acquit_by_prior`],
-/// [`super::RoundBar::acquit_by_prior`].
+/// [`super::RoundBar::acquit_by_prior`], [`super::SlicedStock::acquit_by_prior`].
 pub fn acquit_by_prior(path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
     acquit_dives_under(path, z_tol, warns, |q, _| prior_surface(prior, q, tool_r));
 }

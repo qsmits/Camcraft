@@ -164,7 +164,7 @@ fn dist2_seg_tri(a: Point2, b: Point2, t: &Triangle) -> f64 {
 
 /// The squared plan distance from `p` to triangle `t` (0 inside it). A
 /// triangle whose plan is degenerate is read as its three edges.
-fn dist2_tri(p: Point2, t: &Triangle) -> f64 {
+pub(super) fn dist2_tri(p: Point2, t: &Triangle) -> f64 {
     let (a, b, c) = (Point2::new(t.a.x, t.a.y), Point2::new(t.b.x, t.b.y), Point2::new(t.c.x, t.c.y));
     let cross = |u: Point2, v: Point2| (v.x - u.x) * (p.y - u.y) - (v.y - u.y) * (p.x - u.x);
     let (d0, d1, d2) = (cross(a, b), cross(b, c), cross(c, a));

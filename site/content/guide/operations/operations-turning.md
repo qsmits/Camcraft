@@ -101,7 +101,7 @@ swing diameter; applied, it sets the mm/min feeds that post as the
 table's feed per rev.
 
 **The rpm ceiling.** A setup can state its chuck's or collet's rated
-maximum rpm (the workholding row on the Setups page). Constant surface
+maximum rpm (the Workholding group of the setup). Constant surface
 speed is clamped to the lowest of the machine's, the tool's and that
 limit. A constant-rpm section over it is refused at the post, never
 quietly capped: "<op>: turns the work at ... rpm (G97), over setup

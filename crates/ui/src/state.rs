@@ -67,6 +67,8 @@ mod operation_create;
 mod op_edits;
 #[path = "state_paste.rs"]
 mod paste;
+#[path = "state_selection.rs"] mod selection;
+#[path = "state_subject.rs"] mod subject; #[path = "state_thing.rs"] pub(crate) mod thing;
 pub use model_group_ui::{ModelGroupAction, ModelGroupPicker, ModelGroupViewState};
 pub use documents_ui::{DocumentId, DocumentSummary, Documents};
 #[path = "state_stock_pose.rs"]
@@ -484,6 +486,7 @@ pub enum CommandKind {
     /// edge (`SetWcsAtCircleCentre`), at the pane's angles.
     SetWcsCircle { pick: GeoSel, roll_deg: f64, pitch_deg: f64, yaw_deg: f64 },
     PickedZero { on: crate::wcs_circle_pick::ZeroOf, place: Box<CommandKind> }, // a click of the Origin page
+    For { aim: thing::Aim, act: Box<CommandKind> }, // an action that holds its thing
     /// #1720: the active setup's WCS axis flips (X, Y, Z) as one undoable
     /// `SetWcsFlip`; the origin and rotation do not change.
     SetWcsFlip { flip: [bool; 3] },
@@ -702,6 +705,8 @@ pub enum CommandKind {
     /// The batch fix (M3.1 C): regenerate every Stale operation in one
     /// undo unit. What it finds stale at dispatch is what it fixes.
     RegenerateAll,
+    /// The Stale operations of one setup, in one undo unit.
+    RegenerateSetup(Option<String>),
     /// #6827: rebuild every path, fresh or not, in one undo unit.
     RegenerateProgram,
     /// Setups (M3.2 A): the context a clamping creates. `datum_from`
@@ -1144,8 +1149,9 @@ pub struct State {
     /// Bumped whenever selection changed; re-sends the vertex stream (the
     /// selection tint is baked per vertex) without re-uploading geometry.
     pub selection_version: u64,
-    /// The picked entities: view state, never saved, never a step (#6894).
-    pub selection: camcraft_app::selection::Selection,
+    /// The picked entities: view state, never saved, never a step (#6894). Private (`subject`).
+    #[cfg(not(test))] selection: camcraft_app::selection::Selection,
+    #[cfg(test)] pub selection: camcraft_app::selection::Selection,
     /// Viewport image rect in logical screen coords; the shell publishes it
     /// each frame, `interact` hit-tests pointer events against it.
     pub viewport_rect: ([f32; 2], [f32; 2]),
@@ -1665,6 +1671,7 @@ pub struct State {
     pub op_tab: usize,
     /// The open fold groups of a plan-B operation page (#5502); view state.
     pub op_groups: crate::op_groups::OpGroups,
+    pub setup_groups: crate::setup_groups::SetupGroups,
     /// Whether Properties is the visible dock tab this frame.
     pub properties_shown: bool,
     pub tool_ui: ToolUi,
@@ -1725,14 +1732,11 @@ pub struct State {
     pub(crate) follow: follow::Follow,
     pub(crate) op_page: crate::op_draft::PageState,
     tool_synced: (String, u64),
-    /// Which entity the docked context panes edit right now. Ephemeral view
-    /// state like the camera - not a command, not undoable (AGENTS.md); the
-    /// selection its clicks mirror is the command. [`State::pane_target`]
-    /// validates it against the world every frame, so a target that
-    /// disappears under it (delete, undo) falls back to the selection on
-    /// its own. Replaces the old per-pane show-flags and the `.opened()`
-    /// dance: the panes are persistent, what changes is their subject.
-    pub ui_target: UiTarget,
+    /// What the context panes edit: view state (AGENTS.md); [`State::pane_target`]
+    /// validates it. Private: `subject` sets it with the picks.
+    #[cfg(not(test))] ui_target: UiTarget,
+    #[cfg(test)] pub ui_target: UiTarget,
+    subject_seen: subject::Seen,
     /// The last command's refusal, tagged with the pane it belongs to, so
     /// the failing pane can show the reason inline. The bottom status strip
     /// alone was invisible enough that "Add does nothing" read as a dead
@@ -2179,6 +2183,7 @@ impl State {
             }
             CommandKind::SetWcsStockCell { cell, roll_deg, pitch_deg, yaw_deg } => self.dispatch_set_wcs_stock_cell(cell, [roll_deg, pitch_deg, yaw_deg]),
             CommandKind::PickedZero { on, place } => self.place_picked_zero(&on, *place),
+            CommandKind::For { aim, act } => self.run_for(&aim, *act),
             CommandKind::SetWcsCircle { pick, roll_deg, pitch_deg, yaw_deg } => {
                 self.dispatch_set_wcs_circle(&pick, [roll_deg, pitch_deg, yaw_deg]);
             }
@@ -2256,12 +2261,7 @@ impl State {
                     self.doc_version += 1;
                     *self.status = format!("operation {name} created");
                 }
-                Err(err) => {
-                    self.refuse(
-                        ErrorScope::Operation,
-                        format!("operation not created: {err}"),
-                    );
-                }
+                Err(err) => self.refuse(ErrorScope::Operation, format!("operation not created: {err}")),
             },
             CommandKind::CreateHoleOperations { doc_version, plans } => {
                 self.run_create_hole_operations(doc_version, plans)
@@ -2271,8 +2271,7 @@ impl State {
                 match PasteOperation::new(&self.world, &name, operation, needs_review) {
                     Ok(command) => {
                         self.history.execute(&self.world, command);
-                        self.select(Some(name.as_str()));
-                        self.ui_target = UiTarget::Operation(name.clone());
+                        self.land_on(UiTarget::Operation(name.clone()));
                         self.doc_version += 1;
                         *self.status = format!("pasted operation {name}; generate its toolpath when ready");
                     }
@@ -2445,6 +2444,7 @@ impl State {
                 // no history; the rounds run on a worker (`crate::gen_batch`).
                 self.regenerate_all();
             }
+            CommandKind::RegenerateSetup(name) => self.regenerate_sparing(crate::regenerate_actions::stale_elsewhere(self, name.as_deref())),
             CommandKind::RegenerateProgram => self.regenerate_program(),
             CommandKind::CreateSetup { name, datum_from } => {
                 self.create_setup(name.as_deref(), datum_from.as_deref());

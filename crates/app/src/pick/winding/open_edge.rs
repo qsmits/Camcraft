@@ -17,7 +17,8 @@
 //!   The two sides can have different diagonals. A needle (a facet with a height
 //!   up to the tolerance) shows no fold.
 //!
-//! - **A facet with the outside on its two sides is a sheet** (#9414, `sheet`).
+//! - **A facet with the outside on its two sides is a sheet** (#9414, `sheet`),
+//!   and so is a place with more facets than closed bodies can have (#9433).
 //!   Where closed bodies stand against the gap of a sheet with two sides, no
 //!   edge is a fold. Only an edge with more than two facets can hide such a gap.
 //!
@@ -34,7 +35,7 @@ use super::{CACHE_CAP, content_key, healed, sheet};
 use crate::geometry::{Point3, Triangle};
 
 /// The bits of a corner. `healed` puts the corners of one place on one point.
-type Key = [u64; 3];
+pub(super) type Key = [u64; 3];
 
 thread_local! {
     static CACHE: RefCell<Vec<(u64, u64, Option<Point3>)>> = const { RefCell::new(Vec::new()) };
@@ -109,7 +110,7 @@ fn read(tris: &[Triangle], tol: f64) -> Option<Point3> {
     if let Some(bad) = tris.iter().find(|t| ![t.a, t.b, t.c].iter().all(|p| p.is_finite())) {
         return Some(bad.a);
     }
-    let facets = healed(tris, tol).facets;
+    let mut facets = healed(tris, tol).facets;
     if facets.is_empty() {
         return Some(tris.first().map_or(Point3::ZERO, |t| t.a));
     }
@@ -141,11 +142,20 @@ fn read(tris: &[Triangle], tol: f64) -> Option<Point3> {
     if gap.is_some() || edges.values().all(|e| e.facets <= 2) {
         return gap;
     }
+    if !each_counts {
+        // The mesh is closed with equal facets counted one time: read it so.
+        seen.clear();
+        facets.retain(|t| {
+            let mut corners = [t.a, t.b, t.c].map(key);
+            corners.sort_unstable();
+            seen.insert(corners)
+        });
+    }
     sheet::free_on_both_sides(facets, tol)
 }
 
 /// A zero has one key: -0.0 and 0.0 are one place.
-fn key(p: Point3) -> Key {
+pub(super) fn key(p: Point3) -> Key {
     [p.x, p.y, p.z].map(|v| (v + 0.0).to_bits())
 }
 
