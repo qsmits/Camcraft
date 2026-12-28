@@ -156,7 +156,7 @@ pub(super) fn recipe_rows(ui: &mut Ui, state: &mut State, name: &str, op: &camcr
         && super::layout::quiet_link(ui, line).on_hover_text("show the stock, which states the material").clicked()
     {
         match camcraft_app::stock_material::source_setup(&state.world, op.setup.as_deref()) {
-            Some(s) => super::browser_pane::click(state, super::browser_tree::Leaf::Stock(s)),
+            Some(s) => state.show_in(&s, crate::state::UiTarget::Stock),
             None => crate::actions::target(state, crate::state::UiTarget::Stock),
         }
     }

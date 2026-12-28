@@ -1,12 +1,10 @@
 //! #9632: random commands over three setups, two tools (also with other edges) and three materials.
 //!
-//! The oracle, after each command, for the feed and the plunge feed of each operation:
-//! - no number is above the one that was typed, or above the one of `main`;
-//! - a command that types nothing makes no number and no feed per tooth greater; a pick of the
-//!   material for the operation's own stock or document does as on `main`;
-//! - the feed per tooth is at most the one of `main` for the same commands, the one that the tool
-//!   states for the material of the block, or the one that the user typed. `main` reads the word
-//!   of the setup's own stock, else the document's, and moves a feed at a pick only.
+//! The oracle, after each command, for the feed of each operation:
+//! - a typed one is never above the number that was typed, and gives a tooth at most what it gave
+//!   when it was typed;
+//! - one that nobody typed gives a tooth at most what the tool states for the material of the
+//!   block, and the plunge feed is at most a quarter of it.
 //!
 //! At the end undo gives the first document back and redo the last one.
 //! Provenance: our own tests.
@@ -29,37 +27,6 @@ impl Dice {
     fn roll(&mut self, of: usize) -> usize {
         self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         usize::try_from(self.0 >> 33).expect("a small number") % of
-    }
-}
-
-/// What `main` has for the same commands.
-#[derive(Clone, Default)]
-struct Main {
-    document: Option<WorkMaterial>,
-    /// The word of the own stock of each setup.
-    own: BTreeMap<String, Option<WorkMaterial>>,
-    params: BTreeMap<String, OpParams>,
-}
-
-impl Main {
-    fn reads(&self, setup: &str) -> Option<WorkMaterial> {
-        self.own.get(setup).copied().flatten().or(self.document)
-    }
-
-    /// A pick moves the feeds of the operations whose material `then` changes.
-    fn pick(&mut self, d: &Doc, then: impl FnOnce(&mut Self), of: Option<&str>) {
-        let before = self.clone();
-        then(self);
-        for (name, op) in ops(d) {
-            let setup = op.setup.clone().unwrap_or_else(|| "Setup1".to_owned());
-            if of.is_some_and(|of| of != setup) {
-                continue;
-            }
-            let (from, to) = (before.reads(&setup), self.reads(&setup));
-            if let Some(p) = cutting_rows::reseeded_params(&self.params[&name], &tool(d, &op.tool), from, to, self.document) {
-                self.params.insert(name, p);
-            }
-        }
     }
 }
 

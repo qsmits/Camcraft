@@ -20,12 +20,9 @@ use serde_json::{Value, json};
 const STEEL: Option<WorkMaterial> = Some(WorkMaterial::MildSteel);
 const BRASS: Option<WorkMaterial> = Some(WorkMaterial::Brass);
 /// The words of the program in steel (the row of the tool), and in another material (its
-/// general speed, with the start feed of a Face).
-const IN_STEEL: [&str; 3] = ["S1500", "F300.", "F120."];
-const GENERAL: [&str; 3] = ["S4000", "F300.", "F1200."];
-/// [`GENERAL`] after a command that gives it steel: F120 of the row, and the plunge feed that
-/// keeps its feed per tooth.
-const LOWERED: [&str; 3] = ["S1500", "F112.", "F120."];
+/// general values). Each has a quarter of the feed to plunge.
+const IN_STEEL: [&str; 3] = ["S1500", "F30.", "F120."];
+const GENERAL: [&str; 3] = ["S4000", "F200.", "F800."];
 
 struct Doc {
     w: World,
@@ -159,7 +156,7 @@ fn a_block_that_is_made_again_gives_its_material_to_each_setup_on_it() {
     d.stock();
     d.material(1, STEEL);
     for setup in 1..=3 {
-        assert_eq!((d.reads(setup), d.words(setup)), (STEEL, LOWERED.map(str::to_owned).to_vec()), "Setup{setup}");
+        assert_eq!((d.reads(setup), d.words(setup)), (STEEL, IN_STEEL.map(str::to_owned).to_vec()), "Setup{setup}");
     }
 }
 
@@ -185,7 +182,7 @@ fn a_setup_without_a_block_reads_the_stock_that_it_takes_over() {
 }
 
 /// Setup2 takes over the brass of Setup1 and goes back to its own steel. Its word was never
-/// touched. The feeds never go up on the way, and undo gives each of them back.
+/// touched. The feeds that nobody typed go with the material, and undo gives each of them back.
 #[test]
 fn a_setup_that_goes_back_to_its_own_stock_has_its_own_material() {
     let mut d = Doc::new(2);
@@ -193,9 +190,8 @@ fn a_setup_that_goes_back_to_its_own_stock_has_its_own_material() {
     d.material(2, STEEL);
     let way = [
         (StockSource::Own, STEEL, IN_STEEL),
-        (StockSource::FromPrevious, BRASS, ["S4000", "F300.", "F120."]),
-        // The feed per tooth that ran in brass: under the F120 of the row.
-        (StockSource::Own, STEEL, ["S1500", "F112.", "F45."]),
+        (StockSource::FromPrevious, BRASS, GENERAL),
+        (StockSource::Own, STEEL, IN_STEEL),
     ];
     for (i, (source, material, words)) in way.into_iter().enumerate() {
         if i > 0 {
@@ -216,7 +212,7 @@ fn a_block_goes_through_delete_make_again_undo_save_and_open() {
     let mut d = Doc::with(2, STEEL, BRASS);
     d.source(2, StockSource::FromPrevious);
     let both = |d: &Doc| (d.words(1), d.words(2));
-    let (steel, brass) = (LOWERED.map(str::to_owned).to_vec(), GENERAL.map(str::to_owned).to_vec());
+    let (steel, brass) = (IN_STEEL.map(str::to_owned).to_vec(), GENERAL.map(str::to_owned).to_vec());
     let before = both(&d);
     assert_eq!((d.reads(1), d.reads(2)), (BRASS, BRASS));
     assert_eq!(before, (brass.clone(), brass));

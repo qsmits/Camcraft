@@ -61,6 +61,7 @@ fn op_with(tool: &str, src: SrcRef, params: OpParams) -> Operation {
         after: Default::default(),
         suppressed: false,
         spindle_rpm: None,
+        origins: Default::default(),
     }
 }
 

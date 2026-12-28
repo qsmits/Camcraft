@@ -59,7 +59,7 @@ impl ApplyCutRecipe {
                 .map_err(|e| CommandError::Needs(format!("cut recipe '{r}': its spindle speed override is refused: {e}")))?;
         }
         CreateOperation::with_spindle_rpm(world, name, &recipe.tool, src, recipe.params.clone(), recipe.spindle_rpm, true)
-            .map(|made| Self(made.all_stated()))
+            .map(|made| Self(made.from_a_recipe(world, wanted)))
     }
 }
 

@@ -275,6 +275,7 @@ fn generate(world: &World, tool: &str, params: OpParams) -> Result<(Toolpath, Ve
         after: Default::default(),
         suppressed: false,
         spindle_rpm: None,
+        origins: Default::default(),
     };
     match operation::generate(world, &op, "p9441") {
         Ok((t, w)) => Ok((t, w)),

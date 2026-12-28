@@ -1,5 +1,5 @@
-//! #9632: a lowered number is no start value, a pick leaves the others alone, the page and the
-//! simulation both name the block, and the edges of the tool count.
+//! #9632: a typed number is no start value of a tool, a pick leaves the others alone, the page and
+//! the simulation both name the block, and the edges of the tool count.
 //! Provenance: our own tests.
 
 use camcraft_app::commands::turn_places::Places;
@@ -20,7 +20,7 @@ fn steps(d: &Doc, name: &str) -> (Option<f64>, f64) {
 }
 
 /// F200 is typed in brass. In the steel of the document its feed per tooth gives F100, and that
-/// is the feed of the row: one less, so no pick takes it for a start value.
+/// is the feed of the row. Back in brass it is the F200 that was typed, not the F600 of the row.
 #[test]
 fn a_typed_feed_that_comes_down_to_a_row_does_not_go_up_at_a_pick() {
     let mut d = Doc::empty((3000.0, 900.0), &[(STEEL, 2000.0, 100.0), (BRASS, 4000.0, 600.0)]);
@@ -32,16 +32,16 @@ fn a_typed_feed_that_comes_down_to_a_row_does_not_go_up_at_a_pick() {
     d.face(1);
     typed(&mut d, "Op1", json!({ "feed": 200.0 }));
     d.delete_stock(1);
-    assert_eq!(runs(&d, "Op1"), (2000.0, 99.0));
+    assert_eq!(runs(&d, "Op1"), (2000.0, 100.0));
     d.on(1);
     d.stock();
     d.material(1, BRASS);
-    assert_eq!(runs(&d, "Op1"), (4000.0, 99.0));
+    assert_eq!(runs(&d, "Op1"), (4000.0, 200.0));
 }
 
 /// The same for steps, and for a feed that already is the one of the new row.
 #[test]
-fn a_typed_step_that_equals_the_new_row_is_no_start_value() {
+fn a_typed_step_that_equals_a_row_stays() {
     let mut d = Doc::empty((4000.0, 800.0), &[]);
     let t = model::find_by_name(&d.w, "T").and_then(|e| model::tool_of(&d.w, &e)).expect("tool");
     let row = |m, s, f, down, over| CuttingRow { stepdown: Some(down), stepover: Some(over), ..CuttingRow::plain(m, s, f) };
@@ -55,11 +55,11 @@ fn a_typed_step_that_equals_the_new_row_is_no_start_value() {
     d.face(1);
     typed(&mut d, "Op1", json!({ "feed": 200.0, "stepdown": 0.7, "stepover": 2.0 }));
     d.delete_stock(1);
-    assert_eq!((runs(&d, "Op1").1, steps(&d, "Op1")), (199.0, (Some(0.6), 1.9)));
+    assert_eq!((runs(&d, "Op1").1, steps(&d, "Op1")), (200.0, (Some(0.7), 2.0)));
     d.on(1);
     d.stock();
     d.material(1, BRASS);
-    assert_eq!((runs(&d, "Op1").1, steps(&d, "Op1")), (199.0, (Some(0.6), 1.9)));
+    assert_eq!((runs(&d, "Op1").1, steps(&d, "Op1")), (200.0, (Some(0.7), 2.0)));
 }
 
 /// Setup2 takes over the brass of Setup1, and its own stock states nothing. The document gets
@@ -116,6 +116,7 @@ fn a_paste_brings_the_edges_of_the_copy() {
         d.material(i, m);
     }
     d.face(2);
+    typed(&mut d, "Op2", json!({ "feed": 240.0 }));
     let mut copy = op(&d, "Op2");
     let places = Places::copy(&d.w, &copy);
     let t = model::find_by_name(&d.w, "T").and_then(|e| model::tool_of(&d.w, &e)).expect("tool");

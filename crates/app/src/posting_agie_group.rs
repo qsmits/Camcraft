@@ -127,6 +127,7 @@ mod tests {
             after: AfterOperation::default(),
             suppressed: false,
             spindle_rpm: None,
+            origins: Default::default(),
         };
         let err = jobs(&world, &[("Punch1", make()), ("Punch2", make())])
             .err()
