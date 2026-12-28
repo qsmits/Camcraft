@@ -186,7 +186,7 @@ fn no_feed_reaches_the_program_as_zero() {
             (json!({ "links": { "approach": { "ramp_feed": 3.0 } } }), "ramp entry feed"),
             (json!({ "links": { "approach": { "plunge_feed": 3.0 } } }), "entry plunge feed"),
         ] {
-            for rpm in [2000.0, 1300.0, 400.0] {
+            for rpm in [2000.0, 400.0, 1300.0] {
                 let mut d = Doc::new(&[("T", mill(10.0, 4, 4000.0, 1200.0))], "2D Contour");
                 camcraft_app::units::set(&d.w, unit);
                 d.h.execute(&d.w, SelectPost::new(&d.w, PostRef::Named("Fanuc".into())).expect("post"));
