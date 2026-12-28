@@ -28,7 +28,7 @@ use egui::{Pos2, RichText, Ui, Vec2};
 
 use camcraft_app::operation::stage_trace::{NoStages, StageProvider, StageTrace, stage_trace};
 
-use crate::state::{CommandKind, State};
+use crate::state::State;
 
 /// The pane's first line: what an edit does and what stays read-only.
 pub(crate) const NOTE: &str = "Edit a value to change the operation, as in Properties. Results and wires are read-only.";

@@ -16,6 +16,9 @@
 //!
 //! Provenance: our own rule over this repo's cutting-data rows.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use flecs_ecs::core::EntityViewGet; // not re-exported in prelude (0.2.2)
 use flecs_ecs::prelude::{Component, Entity, World};
 use serde::{Deserialize, Serialize};
@@ -155,9 +158,57 @@ pub fn with_tool(world: &World, op: &Operation, open: OpenFeeds, tool: &Tool) ->
 /// Lower the open feeds of `p` to what they run with the tool `tool` on the setup `setup`.
 pub fn lower(world: &World, p: &mut OpParams, open: OpenFeeds, tool: &str, setup: Option<&str>) {
     let Some((feed, plunge)) = feeds_mut(p).filter(|_| open.any()) else { return };
-    let tool = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e));
-    let cap = tool.and_then(|t| cap(&t, crate::stock_material::in_force(world, setup)));
-    (*feed, *plunge) = capped((*feed, *plunge), open, cap);
+    (*feed, *plunge) = capped((*feed, *plunge), open, cap_of(world, tool, setup));
+}
+
+type Caps = HashMap<(usize, String, Option<String>), Option<f64>>;
+
+thread_local! {
+    static CAPS: RefCell<Option<Caps>> = const { RefCell::new(None) };
+}
+
+/// While it lives, the cap of a tool on a setup is worked out one time on this thread. For
+/// code that reads many operations and changes nothing of the document (a list that is
+/// drawn).
+pub struct OneLook(bool);
+
+impl OneLook {
+    #[must_use]
+    pub fn new() -> Self {
+        Self(CAPS.with_borrow_mut(|caps| caps.is_none() && caps.insert(Caps::new()).is_empty()))
+    }
+}
+
+impl Default for OneLook {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for OneLook {
+    fn drop(&mut self) {
+        if self.0 {
+            CAPS.take();
+        }
+    }
+}
+
+fn cap_of(world: &World, tool: &str, setup: Option<&str>) -> Option<f64> {
+    let look = || {
+        let tool = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e))?;
+        cap(&tool, crate::stock_material::in_force(world, setup))
+    };
+    let key = (std::ptr::from_ref(world).addr(), tool.to_owned(), setup.map(str::to_owned));
+    if let Some(known) = CAPS.with_borrow(|caps| caps.as_ref().and_then(|c| c.get(&key).copied())) {
+        return known;
+    }
+    let cap = look();
+    CAPS.with_borrow_mut(|caps| {
+        if let Some(caps) = caps {
+            caps.insert(key, cap);
+        }
+    });
+    cap
 }
 
 /// The stored operation `op` with the feeds that it runs.

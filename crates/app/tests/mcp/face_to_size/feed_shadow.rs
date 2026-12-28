@@ -259,6 +259,23 @@ fn the_parameter_door_gives_the_feeds_that_it_gets() {
     }
 }
 
+/// A page edit of the boundary or the coolant alone gives no feed.
+#[test]
+fn a_page_edit_beside_the_parameters_keeps_the_marks() {
+    use camcraft_app::commands::{EditOperationPage, PageEdit};
+    use camcraft_app::operation::{AreaControls, CoolantMode};
+    let world = new_world();
+    let mut h = History::default();
+    h.execute(&world, AddTool::new(&world, "T", Tool { feed: 400.0, cutting: Vec::new(), ..stock_tool() }).expect("tool"));
+    let spec = FaceToSizeSpec::new(Some("F".into()), "T".into(), Some([80.0, 60.0, 20.0]), 0.0, -1.0, 0.5, 6.0, true, None, None);
+    h.execute(&world, FaceToSize::new(&world, &spec).expect("face"));
+    let area = AreaControls { offset: 1.0, ..Default::default() };
+    for edit in [PageEdit { area: Some(area), ..Default::default() }, PageEdit { coolant: Some(CoolantMode::Off), ..Default::default() }] {
+        h.execute(&world, EditOperationPage::new(&world, "F", &edit).expect("page"));
+        assert_eq!((stored(&world), op(&world, "F").1), ((1200.0, 300.0), OpenFeeds { feed: true, plunge_feed: true }), "{edit:?}");
+    }
+}
+
 /// A delete from the tree (`DeleteEntity`) gives all of it back.
 #[test]
 fn a_deleted_operation_comes_back_with_its_stored_feeds() {
@@ -306,6 +323,28 @@ fn an_operation_without_a_mark_costs_no_more_and_keeps_its_stamp() {
         time(&|| assert_eq!(read(&none, &a), 200)),
         time(&|| assert_eq!(read(&all, &b), 200)),
     );
+    println!("COST of 5 reads of each in one look: {:.3} ms", time(&|| {
+        let _look = open_feeds::OneLook::new();
+        (0..5).for_each(|_| assert_eq!(read(&all, &b), 200));
+    }));
+    // The look ends with its list: the next edit of the tool is seen, and each world has its own.
+    let was = feeds_of(&all, "F0");
+    {
+        let _look = open_feeds::OneLook::new();
+        assert_eq!((feeds_of(&all, "F0"), feeds_of(&none, "F0")), (was, (50.0, 50.0)));
+    }
+    let mut edit = History::default();
+    edit.execute(&all, ChangeTool::new(&all, "A", Tool { feed: 90.0, cutting: Vec::new(), ..stock_tool() }).expect("edit"));
+    {
+        let _look = open_feeds::OneLook::new();
+        assert_eq!(feeds_of(&all, "F0"), (90.0, 22.0));
+    }
+    let other = world(None);
+    {
+        let _look = open_feeds::OneLook::new();
+        assert_eq!((feeds_of(&all, "F0"), feeds_of(&other, "F0")), ((90.0, 22.0), was), "each world has its own tool A");
+    }
+    assert!(edit.undo(&all) && feeds_of(&all, "F0") == was);
     // The same feeds, given in one world and capped in the other one: one stamp.
     let runs = feeds_of(&all, "F0");
     let same = new_world();

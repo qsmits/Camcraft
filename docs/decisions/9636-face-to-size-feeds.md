@@ -10,7 +10,7 @@ runs is worked out where the operation is read (`open_feeds.rs`), as the speed i
 - the plunge feed: the lower one of the stored number and a quarter of the feed, or of the
   feed of the tool where the user gave a higher one. It is rounded down to a whole mm/min.
 - Neither is below 1 mm/min for a tool that states less, because a post can write less as
-  F0. A tool that states no usable feed: the command asks for the feed.
+  F0. Under a given feed of less than 1 the plunge feed is that feed. A tool that states no usable feed: the command asks for the feed.
 
 `model::operation_of` gives the operation as it runs, so each reader is right by default:
 the path and its stamp, the checks, the page, the lists, MCP. A command that writes an
@@ -19,12 +19,18 @@ operation back starts from `model::stored_operation_of`.
 - **Nothing moves the mark or the stored number for this rule.** The stored numbers go the
   way of each other operation, by the code that was there. So what runs is never faster
   than before, in any sequence, also where a mark is lost, wrong or old.
-- A feed is given, and its mark goes, when a patch names it (also with the number that
-  runs), when the user types it on the page (also the number that is shown), when an edit
-  writes another number, or when the user takes a suggestion. The tool never raises or
-  lowers a given feed.
+- **A door that hands over a feed gives it, whatever the number is.** The mark goes, also
+  when the number is the one that runs or the stored one: a patch that names the feed, a
+  number typed on a page, a feed per tooth, a port of the operation graph, a suggestion
+  that the user takes. A door that edits another field says so
+  (`EditOperationParams::beside_the_feeds`); one that forgets it gives the feed, as before
+  this rule. The tool never raises or lowers a given feed.
+- An edit of a tool that the machine holds to its maximum speed is judged with the feed that
+  will run with the new numbers.
 - A copy, a duplicate and a cut recipe have the stored numbers and the marks.
-- On the open page the draft has the stored numbers; the page shows those that run.
+- On the open page the draft has the stored numbers; the page shows those that run. In a
+  merge with a changed document a mark belongs to its number: it stays only while the
+  document has it too.
 - The project file has the optional key `open_feeds`, with no version step, as `failure`.
   An older build ignores it: there the operation runs its stored 1200 and 300.
 - An operation without a mark has the stamp that it had. With a mark the stamp has the feeds

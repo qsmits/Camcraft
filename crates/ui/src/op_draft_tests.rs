@@ -332,7 +332,7 @@ mod reads;
 pub(super) mod new_source;
 #[path = "op_draft_new_source_doors.rs"]
 mod new_source_doors;
-#[path = "op_draft_new_version.rs"] mod new_version;
+#[path = "op_draft_new_version.rs"] mod new_version; #[path = "op_draft_open_tests.rs"] mod feeds_on_the_page;
 #[path = "op_draft_other_source.rs"] mod other_source;
 #[path = "op_draft_subject.rs"] mod subject;
 #[path = "op_draft_gone_source.rs"] mod gone_source;
