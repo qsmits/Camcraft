@@ -602,12 +602,12 @@ pub enum CommandKind {
     },
     ApplyCutRecipe { recipe: Box<CutRecipe>, src: SrcRef },
     PasteOperation { name: String, operation: OperationDef, needs_review: Vec<String>, open: camcraft_app::open_feeds::OpenFeeds },
-    /// The edits of an operation page, in one undo unit (`op_draft`), and how
-    /// many controls they are.
+    /// The edits of an operation page, in one undo unit (`op_draft`): `count` controls, and the page itself.
     EditOperationPage {
         name: String,
         edit: Box<camcraft_app::commands::PageEdit>,
         count: usize,
+        draft: Box<OpUi>,
     },
     /// The properties page's parameter draft.
     EditOperationParams {
@@ -621,6 +621,8 @@ pub enum CommandKind {
         params: OpParams,
         /// The skipped and the undersize holes' sentences (#1556, #2496).
         notes: Vec<String>,
+        /// The page as the list was read: an Undo can be in the queue before it.
+        page: Box<OpUi>,
     },
     /// #6098: one picked hole in or out of the list; #5319: one picked tab.
     PickedHole(crate::hole_pick::Picked),
@@ -2307,7 +2309,7 @@ impl State {
                     Err(err) => self.refuse(ErrorScope::Operation, format!("paste failed: {err}")),
                 }
             }
-            CommandKind::EditOperationPage { name, edit, count } => self.run_page_edit(&name, &edit, count),
+            CommandKind::EditOperationPage { edit, count, draft, .. } => self.run_page_edit(*draft, &edit, count),
             CommandKind::EditOperationParams { name, params } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
@@ -2323,21 +2325,7 @@ impl State {
                 }
             }
             CommandKind::PickedHole(picked) => crate::hole_pick::apply(self, picked),
-            CommandKind::DetectedHoles { name, params, notes } => {
-                match EditOperationParams::new(&self.world, &name, params) {
-                    Ok(command) => {
-                        self.execute_edit(command.beside_the_feeds());
-                        *self.status = if notes.is_empty() {
-                            format!("parameters updated for {name}")
-                        } else {
-                            format!("holes detected for {name}; {}", notes.join("; "))
-                        };
-                    }
-                    Err(err) => {
-                        self.refuse(ErrorScope::Operation, format!("parameters not updated: {err}"));
-                    }
-                }
-            }
+            CommandKind::DetectedHoles { name, params, notes, page } => self.land_detected_holes(&name, params, &notes, &page),
             CommandKind::EditOperationBoundary { name, params, area } => {
                 match EditOperationParams::with_area(&self.world, &name, params, area) {
                     Ok(command) => {

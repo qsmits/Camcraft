@@ -24,6 +24,7 @@ pub struct SetOperationGeometry {
     name: String,
     prev: Operation,
     next: Operation,
+    review: crate::commands::turn_places::Review,
 }
 
 impl SetOperationGeometry {
@@ -154,7 +155,8 @@ impl SetOperationGeometry {
             return Err(CommandError::Invalid(why));
         }
         let next = Operation { src, params, ..prev.clone() };
-        Ok(SetOperationGeometry { name: name.to_string(), prev, next })
+        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next, Default::default());
+        Ok(SetOperationGeometry { name: name.to_string(), prev, next, review })
     }
 }
 
@@ -279,12 +281,14 @@ impl Command for SetOperationGeometry {
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
+            self.review.write(world, &entity, true);
         }
     }
 
     fn invert(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.prev.clone());
+            self.review.write(world, &entity, false);
         }
     }
 }

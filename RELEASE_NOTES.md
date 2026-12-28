@@ -871,6 +871,8 @@ All open `P2` issues:
   header of `docs/process/roles.md` names the new rules (PR #8090). No rule
   changed its meaning.
 
+---
+
 # CamCraft 0.32.0 (clean-room implementation)
 
 Released 2026-12-15.
@@ -1071,6 +1073,8 @@ All open `P2` issues:
   does not matter (#6439, PR #6603).
 - 200: the PR-reviewer agent file asks for the same evidence as
   `docs/process/review.md`. No rule is loosened (#6776, PR #6781).
+
+---
 
 # CamCraft 0.31.0 (clean-room implementation)
 

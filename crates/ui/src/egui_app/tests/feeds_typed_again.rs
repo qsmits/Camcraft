@@ -141,7 +141,7 @@ fn the_operation_graph_gives_the_feed_of_its_port() {
         let e = model::find_by_name(&st.world, "F").expect("F");
         let mut params = model::operation_of(&st.world, &e).expect("F").params;
         put(&mut params, number);
-        let command = st.graph_edit("F".into(), params, open_feeds::of(&st.world, &e), given);
+        let command = st.graph_edit("F".into(), params, given);
         st.pending.push_back(command);
         st.drain_actions();
         let stored = model::stored_operation_of(&st.world, &e).expect("F").params;

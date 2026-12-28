@@ -51,7 +51,7 @@ fn the_page_a_copy_and_the_library_window_know_which_feed_nobody_gave() {
     // The page goes in as one edit: the feed is still one that nobody gave.
     let (params, open) = state.op_ui.to_store();
     let edit = camcraft_app::commands::PageEdit { tool: Some("MILL 2".into()), params: Some(params), open: Some(open), ..Default::default() };
-    state.pending.push_back(CommandKind::EditOperationPage { name: "FACE".into(), edit: Box::new(edit), count: 1 });
+    state.pending.push_back(CommandKind::EditOperationPage { name: "FACE".into(), edit: Box::new(edit), count: 1, draft: Box::new(state.op_ui.clone()) });
     h.run_steps(3);
     assert_eq!(of(&op_of(&h, "FACE")), (60.0, 15.0));
     mcp_allowed(&mut h, "set_stock_material", json!({ "material": "mild_steel" }));

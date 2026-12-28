@@ -98,6 +98,9 @@ impl State {
         if let Some(lowered) = self.history.take_lowered().filter(|_| self.feedback.is_none()) {
             *self.status = format!("{} - {lowered}", self.status.as_str());
         }
+        if let Some(line) = self.op_page.dropped_places.take().filter(|line| !self.status.contains(line)) {
+            *self.status = format!("{line} - {}", self.status.as_str());
+        }
         let Some(note) = self.op_page.note.take() else { return };
         if self.feedback.is_none() && !self.status.contains(&note) {
             *self.status = format!("{note} - {}", self.status.as_str());

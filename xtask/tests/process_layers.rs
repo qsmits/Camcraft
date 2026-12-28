@@ -257,6 +257,7 @@ fn the_rules_of_5369_keep_their_safeguards() {
         ("docs/process/review.md", "Audit marker", &["`<!-- review-audit: <full head sha> -->`", "does not count as an audit"]),
         ("docs/process/merge.md", "Post-merge cancel", &["No agent cancels a post-merge gate run", "Only the maintainer cancels a post-merge run", "only with a `Maintainer:` line", "A cancelled run is not green"]),
         ("docs/process/issues.md", "Two lanes, two issues each.", &["At most four issues are in work on one host", "does not change the limit on local builds"]),
+        ("docs/process/issues.md", "Each issue names its tests.", &["has a section `## Tests` in its body", "never refused for this", "No code starts on an issue without the section"]),
         ("docs/process/merge.md", "Quick gate takeover", &["never the agent of a counted review of that head", "takeover record", "It pushes nothing"]),
         ("docs/process/release.md", "Runner fault re-run", &["does not lift the **Red main hold**", "passed the runner check"]),
         ("docs/process/roles.md", "Waiting is idle", &["read-only part", "direct message"]),

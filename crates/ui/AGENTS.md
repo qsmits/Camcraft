@@ -27,10 +27,11 @@ OK of a UI owner before it merges (`docs/process/merge.md`, **UI owners see the 
 
 ## Where a setup's controls live
 
-- Controls that act on one setup live on that setup's own page (`Setup<n>`,
-  `crates/ui/src/egui_app/setup_pages.rs`). The Setups list page keeps the
-  setup list, New setup and the export button only. (#1104, maintainer
-  decision on the question dialog, 2026-11-12.)
+- Controls that act on one setup live on that setup's own page, the Setup
+  home (`crates/ui/src/egui_app/setup_home.rs` and `setup_home/`). (#1104,
+  maintainer decision on the question dialog, 2026-11-12.) There is no
+  Setups list page since #9495: the Browser has the setup list, and the
+  "Setup actions" menu has New setup and the export of the setup sheets.
 
 ## Form seam (in progress)
 

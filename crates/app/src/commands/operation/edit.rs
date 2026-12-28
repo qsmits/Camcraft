@@ -42,7 +42,7 @@ impl EditOperationParams {
         super::gates::valid_src(world, setup, &src, &cmd.next.params)?;
         heights_gate(world, setup, &src, &cmd.next.params)?;
         cmd.next.src = src;
-        cmd.review = crate::commands::turn_places::Review::edit(world, name, &cmd.prev, &cmd.next);
+        cmd.review = crate::commands::turn_places::Review::edit(world, name, &cmd.prev, &cmd.next, Default::default());
         Ok(cmd)
     }
 
@@ -281,7 +281,7 @@ impl EditOperationParams {
         };
         let was = open_feeds::of(world, &entity);
         let next = Operation { params, stamp: None, area, spindle_rpm, ..prev.clone() };
-        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next);
+        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next, Default::default());
         Ok(EditOperationParams { name: name.to_string(), prev, next, review, open: Some((was, open_feeds::OpenFeeds::default())) })
     }
 }

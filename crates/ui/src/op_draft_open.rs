@@ -90,12 +90,20 @@ impl State {
 
     /// The edit of one port of the operation graph, whose rows show the feeds that run: a feed
     /// that nobody gave keeps its stored number and its mark, but for the one of the port.
-    pub(crate) fn graph_edit(&self, name: String, mut params: OpParams, open: OpenFeeds, given: OpenFeeds) -> CommandKind {
-        let (Some(new), Some(stored), true) = (pair(&params), self.stored_fields(&name).and_then(|f| pair(&f.params)), open.any()) else {
+    pub(crate) fn graph_edit(&self, name: String, params: OpParams, given: OpenFeeds) -> CommandKind {
+        let stored = model::find_by_name(&self.world, &name).and_then(|e| Some((model::stored_operation_of(&self.world, &e)?, self.fields_of(&e)?, e)));
+        let Some((op, now, entity)) = stored.filter(|(_, now, _)| now.open.any()) else {
             return CommandKind::EditOperationParams { name, params };
         };
-        let open = open.without(given);
-        put(&mut params, (if open.feed { stored.0 } else { new.0 }, if open.plunge_feed { stored.1 } else { new.1 }));
-        CommandKind::EditOperationPage { name, edit: Box::new(PageEdit { params: Some(params), open: Some(open), ..PageEdit::default() }), count: 1 }
+        let mut page = OpUi::from_op(&name, &op);
+        page.read_places(&self.world, &op);
+        let open = now.open.without(given);
+        let mut to_store = params;
+        if let (Some(new), Some(was)) = (pair(&to_store), pair(&op.params)) {
+            put(&mut to_store, (if open.feed { was.0 } else { new.0 }, if open.plunge_feed { was.1 } else { new.1 }));
+        }
+        (page.base, page.params, page.open, page.entity) = (Some(Box::new(now)), to_store.clone(), open, Some(entity));
+        let edit = PageEdit { params: Some(to_store), open: Some(open), ..PageEdit::default() };
+        CommandKind::EditOperationPage { name, edit: Box::new(edit), count: 1, draft: Box::new(page) }
     }
 }

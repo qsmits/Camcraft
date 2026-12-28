@@ -125,7 +125,7 @@ pub(crate) fn body(ui: &mut Ui, state: &mut State, provider: &dyn StageProvider)
     let id = super::pages::page_id::named(state, &name);
     let layout = &mut state.op_graph_layout;
     if let Some((params, given)) = super::fields::owner::owned(ui, &id, &name, |ui| view::show(ui, &trace, layout, Some(cx))) {
-        state.pending.push_back(state.graph_edit(name, params, open, given));
+        state.pending.push_back(state.graph_edit(name, params, given));
     }
 }
 

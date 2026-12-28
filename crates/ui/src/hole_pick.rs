@@ -39,11 +39,18 @@ pub struct Picked {
     pub what: &'static str,
     /// #7642: new source model when a pick on a model switches off Stock.
     pub new_source: Option<camcraft_app::operation::SrcRef>,
+    /// The page as the pick found it: an Undo can be in the queue before it.
+    pub page: Box<crate::state::OpUi>,
 }
 
 /// Store one landed pick as one undoable edit (the `PickedHole` command).
 pub(crate) fn apply(state: &mut State, picked: Picked) {
-    let Picked { name, params, said, what, new_source } = picked;
+    let Picked { name, mut params, mut said, what, new_source, page } = picked;
+    match state.picked_here(*page) {
+        Ok(None) => {}
+        Ok(Some(here)) => (params, said) = (here, format!("{what} updated where the part lies now")),
+        Err(()) => return,
+    }
     let built = match new_source {
         Some(src) => EditOperationParams::with_source(&state.world, &name, params, src),
         None => EditOperationParams::new(&state.world, &name, params),
@@ -154,6 +161,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         said.push_str("; ");
         said.push_str(note);
     }
+    let page = state.picked_on(&name, &op, &done.params);
     state.op_ui.queued_params(done.params.clone());
     state.pending.push_back(CommandKind::PickedHole(Picked {
         name,
@@ -161,6 +169,7 @@ pub fn take(state: &mut State, found: &FeaturePick) {
         said,
         what: HOLE_LIST,
         new_source: done.new_source,
+        page,
     }));
 }
 
@@ -197,6 +206,7 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
             units::len(2.0 * h.radius, u, 3),
             u.as_str(),
         );
+        let page = state.picked_on(name, &op, &next);
         state.op_ui.queued_params(next.clone());
         state.pending.push_back(CommandKind::PickedHole(Picked {
             name: name.to_owned(),
@@ -204,6 +214,7 @@ pub(crate) fn remove_at(state: &mut State, name: &str, index: usize) {
             said,
             what: HOLE_LIST,
             new_source: None,
+            page,
         }));
     } else {
         let _ = remove_from(&mut state.op_ui.params);

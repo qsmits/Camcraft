@@ -36,6 +36,9 @@ mod low_hop_bar_9059;
 // #8959: the holder and the shank on a hole-to-hole rapid below the stock top.
 #[path = "drill_prior/low_hop_stack_8959.rs"]
 mod low_hop_stack_8959;
+// #9056: a leaning link whose tip rides over the stock and whose holder does not.
+#[path = "drill_prior/leaning_link_9056.rs"]
+mod leaning_link_9056;
 
 #[path = "drill_prior/slot_stack_9000.rs"]
 mod slot_stack_9000;
