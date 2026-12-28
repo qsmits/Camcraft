@@ -223,7 +223,7 @@ pub use setup_wcs_pivot::SetSetupWcsFromPivot;
 pub use setup_workholding::SetSetupWorkholdingRpm;
 pub use sheet_job::SetSheetJob;
 pub use part_in_spindle::{SetPartInSpindle, SetTableStation};
-pub use face_to_size::{FaceToSize, FaceToSizeSpec};
+pub use face_to_size::{FaceToSize, FaceToSizeSpec, face_to_size_feeds};
 pub use setup_relative::SetSetupRelative;
 pub use setup_stock::SetSetupStockSource;
 pub use set_units::SetUnits;
