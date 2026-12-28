@@ -109,6 +109,13 @@ build would post another speed or lose the word; each other file keeps its versi
 of the document (`set_work_material`, the key of the file) stays: it reads as that of a stock
 that states none, and the first pick writes it on the stock.
 
+This replaces two rules for the feeds that nobody typed. #9632 lets a feed only go down where
+another command changes the material, because the document did not say who gave it. The marks say
+that now, so such a feed goes with the tool, up and down, and a typed one keeps its feed per
+tooth. #9636 gives a face to size the feed of its tool; a feed that nobody gave has the mark of the
+tool there too. The feed per turn of a turning insert (#9631) stays as it is: its start value
+only goes down.
+
 **Taken unattended, inside those rules:**
 - The speed goes with the feed: a shipped tool gives its suggested speed only to an operation
   whose feed nobody typed. An operation that ran the suggestion and got a typed feed follows
