@@ -276,8 +276,10 @@ fn moved(was: &Operation, now: &Operation, sure: &NumberOrigins, (from, to, same
         }
     }
     // A suggestion that the user took is made again for his tool in the same material; with
-    // another one the operation takes what its tool gives.
-    let to = &Cut { suggests: from.suggests && sure.held_speed && from.name == to.name && from.material == to.material, ..*to };
+    // another one, or other values for it in the tool, the operation takes what its tool gives.
+    let values = |cut: &Cut<'_>| crate::cutting_rows::row_in(cut.tool, cut.material).filter(|r| r.material.is_some());
+    let stays = from.name == to.name && from.material == to.material && values(from) == values(to);
+    let to = &Cut { suggests: from.suggests && sure.held_speed && stays, ..*to };
     let ran = was.spindle_rpm.or_else(|| from.tool_speed());
     let speed_given = was.spindle_rpm != now.spindle_rpm || given.iter().any(|w| w == SPEED);
     let free = turns_freely(&op.params, to.tool) && !crate::cutting_turn::css_op(&op.params);

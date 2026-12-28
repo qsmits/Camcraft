@@ -60,7 +60,8 @@ pub(super) fn row_for(p: &OpParams, cut: &Cut<'_>) -> Option<CuttingRow> {
     if !(drills || mills) || matches!(p, OpParams::Thread { .. }) || posting::feed_depends_on_spindle(p, Some(tool.kind)) {
         return None;
     }
-    if cutting_rows::row_in(tool, Some(material)).is_some_and(|r| r.material.is_some()) || !(cut.suggests || is_shipped(tool, cut.hold.spindle)) {
+    let has_values = || cutting_rows::row_in(tool, Some(material)).is_some_and(|r| r.material.is_some());
+    if !cut.suggests && (has_values() || !is_shipped(tool, cut.hold.spindle)) {
         return None;
     }
     let spindle = crate::machine::Machine { spindle_max: cut.hold.spindle, spindle_min: cut.hold.least, ..Default::default() };

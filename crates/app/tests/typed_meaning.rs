@@ -231,6 +231,18 @@ fn a_suggestion_follows_the_material() {
         assert_eq!(d.runs("Op"), alu);
         assert_eq!(recipe::missing(&d.w, &d.named("Op"), &d.tool("T")).is_some(), general);
     }
+    // Taken in place of the values that the tool has: it stays until those are others.
+    let steel = CuttingRow::plain(STEEL, 1500.0, 120.0);
+    let mut d = Doc::new(&[("T", Tool { cutting: vec![steel], ..mill(10.0, 4, 5800.0, 2000.0) })], "2D Pocket");
+    d.material(STEEL);
+    assert_eq!(d.runs("Op"), (1500.0, 120.0, 30.0));
+    d.h.execute(&d.w, ApplyCuttingData::own(&d.w, "Op").expect("suggestion"));
+    d.edit("T", |t| t.feed = 1900.0);
+    assert_eq!(d.runs("Op"), (5889.0, 1413.0, 353.0));
+    d.edit("T", |t| t.cutting[0].feed = 160.0);
+    assert_eq!(d.runs("Op"), (1500.0, 160.0, 40.0));
+    d.material(ALU);
+    assert_eq!(d.runs("Op").0, 5800.0);
     // One that was changed by hand in the file is the user's.
     let mut d = Doc::new(&[("T", mill(10.0, 4, 5800.0, 2000.0))], "2D Pocket");
     d.material(STEEL);
