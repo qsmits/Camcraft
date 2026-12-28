@@ -102,9 +102,10 @@ earlier setup reads the material of that stock each time (`stock_material::of_se
 the checks of the post); its stock page shows it read-only. Nothing is copied: a stock of its own
 keeps its word for the day that the setup goes back to it, and a setup without a stock has the
 material too. A project of before in which such a setup ran another material keeps it there until
-the next pick, and the stock page says it. Where the two readings differ, the file says
-`block_material` for the setup and has version 116, because an older build would post another
-speed; each other file keeps its version. The material
+the next pick, and the stock page says it. Which stock it is, the simulation says: a copy of the
+datum that no operation uses is passed. Where the two readings differ, or a setup keeps its own
+material, the file says `block_material` for the setup and has version 116, because an older
+build would post another speed or lose the word; each other file keeps its version. The material
 of the document (`set_work_material`, the key of the file) stays: it reads as that of a stock
 that states none, and the first pick writes it on the stock.
 
