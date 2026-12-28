@@ -358,10 +358,7 @@ impl FaceToSize {
         if let Some(s) = &stock {
             s.invert(world);
         }
-        // A feed that nobody gave is that of the tool, and follows it.
-        let given = [("feed", spec.feed.is_some()), ("plunge_feed", spec.plunge_feed.is_some()), ("stepover", true), ("stepdown", true)];
-        let stated: Vec<String> = given.into_iter().filter(|(_, given)| *given).map(|(what, _)| what.to_owned()).collect();
-        let op = op?.stating(&stated);
+        let op = op?.stating(&feeds::stated(spec));
         let stock_set = stock.is_some();
         let fixed = stock.iter().flat_map(|s| s.origin_follow().fixed().map(|w| crate::wcs_stock_anchor::posted_word(world, w)));
         let origins_fixed = fixed.collect();

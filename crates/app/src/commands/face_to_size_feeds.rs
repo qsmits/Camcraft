@@ -44,3 +44,10 @@ pub(super) fn or_refuse(world: &World, spec: &FaceToSizeSpec) -> Result<(f64, f6
     face_to_size_feeds(world, spec)
         .ok_or_else(|| CommandError::Needs(format!("face to size needs a feed and a plunge feed: the tool '{}' states no feed", spec.tool())))
 }
+
+/// The numbers that somebody gave, by their names in the file. A feed that nobody gave is that of
+/// the tool, and follows it.
+pub(super) fn stated(spec: &FaceToSizeSpec) -> Vec<String> {
+    let given = [("feed", spec.feed.is_some()), ("plunge_feed", spec.plunge_feed.is_some()), ("stepover", true), ("stepdown", true)];
+    given.into_iter().filter(|(_, given)| *given).map(|(what, _)| what.to_owned()).collect()
+}
