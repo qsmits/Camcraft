@@ -74,7 +74,7 @@ pub fn previous(world: &World, name: &str) -> Option<String> {
 /// The source the user picked for `name` (`None`: never picked).
 #[must_use]
 pub fn stored(world: &World, name: &str) -> Option<StockSource> {
-    setup::def_of(world, name).and_then(|d| d.stock_source)
+    carry_inputs(world, name)?.0
 }
 
 /// #317's implicit rule for entering `to` from `from`: linked to it, or

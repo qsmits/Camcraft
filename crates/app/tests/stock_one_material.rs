@@ -289,11 +289,41 @@ fn a_project_of_before_keeps_two_materials_until_the_next_pick() {
         assert_eq!(words(&copy, &mut steps, "Setup2"), want);
         let text = project::save_text(&w).expect("save");
         let version = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("json")["version"].clone();
-        assert!(!text.contains("block_material") && version(&text) == file["version"], "it keeps its version");
+        // The next save says it, so an older build does not take the word away.
+        assert!(text.contains("\"block_material\": false") && version(&text) == project::BLOCK_MATERIAL_PROJECT_VERSION);
+        let again = new_world();
+        project::open(&again, &text).expect("open");
+        assert_eq!((materials(&again), carried(&again)), ([first, own], before));
         on(&w, &mut h, "Setup1");
         h.execute(&w, SetStockMaterial::new(&w, first).expect("the same material is a pick too"));
         assert_eq!(materials(&w), [first, first]);
         h.undo(&w);
         assert_eq!((materials(&w), carried(&w)), ([first, own], before));
     }
+}
+
+/// A copy of the datum that no operation uses stands between. The simulation goes past it, so
+/// its old word is not read.
+#[test]
+fn an_unused_copy_of_the_datum_does_not_give_its_old_material() {
+    let (w, mut h) = (new_world(), History::default());
+    let base = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("tool");
+    let t = Tool { feed: 3000.0, cutting: vec![CuttingRow::plain(STEEL, 1500.0, 120.0)], ..base };
+    h.execute(&w, AddTool::new(&w, "T", t.clone()).expect("tool"));
+    h.execute(&w, CreateSetup::new(&w, None, None).expect("Setup1"));
+    h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
+    h.execute(&w, SetStockMaterial::new(&w, BRASS).expect("brass"));
+    h.execute(&w, CreateSetup::new(&w, None, Some("Setup1")).expect("Setup2"));
+    on(&w, &mut h, "Setup1");
+    h.execute(&w, SetStockMaterial::new(&w, STEEL).expect("steel"));
+    h.execute(&w, CreateSetup::new(&w, None, Some("Setup1")).expect("Setup3"));
+    h.execute(&w, SetSetupStockSource::new(&w, "Setup3", StockSource::FromPrevious).expect("carry"));
+    for setup in ["Setup1", "Setup3"] {
+        on(&w, &mut h, setup);
+        let mut p = seed_params(KindInfo::ALL.iter().position(|k| k.label == "2D Pocket").expect("kind"));
+        seed_for_tool(&w, &mut p, &t);
+        h.execute(&w, CreateOperation::new(&w, &format!("In{setup}"), "T", SrcRef::Stock, p).expect("operation"));
+    }
+    assert_eq!((materials(&w)[1], stock_material::of_setup(&w, Some("Setup3"))), (BRASS, STEEL));
+    assert_eq!(runs(&w, "InSetup3"), (1500.0, 120.0));
 }

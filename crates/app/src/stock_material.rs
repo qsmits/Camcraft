@@ -37,7 +37,8 @@ pub fn of_setup(world: &World, setup: Option<&str>) -> Option<WorkMaterial> {
 /// Does `setup` run its own material on a block that it takes over (`SetupDef::own_material`)?
 #[must_use]
 pub fn keeps_its_own(world: &World, setup: Option<&str>) -> bool {
-    crate::setup::effective(world, setup).and_then(|s| crate::setup::def_of(world, &s)).is_some_and(|d| d.own_material)
+    let e = crate::setup::effective(world, setup).and_then(|s| model::find_by_name(world, &s));
+    e.is_some_and(|e| e.entity_view(world).try_get::<&crate::schema::SetupDef>(|d| d.own_material) == Some(true))
 }
 
 /// The name of the stock that `setup` works on: the one of [`source_setup`].
@@ -52,17 +53,24 @@ fn read_before(world: &World, setup: &str) -> Option<WorkMaterial> {
     crate::setup::stock_entity(world, Some(setup)).and_then(|e| of_entity(world, &e)).or_else(|| crate::cutting::material_of(world))
 }
 
-/// Must the project file say that `setup` reads the material of the stock that it takes over?
+/// What the project file says of `setup`: `true` where it reads the material of the stock that it
+/// takes over and an older build reads another one, `false` where it keeps its own.
 #[must_use]
-pub(crate) fn file_says(world: &World, setup: &str) -> bool {
-    in_force(world, Some(setup)) != read_before(world, setup)
+pub(crate) fn file_says(world: &World, setup: &str) -> Option<bool> {
+    if keeps_its_own(world, Some(setup)) {
+        return Some(false);
+    }
+    (in_force(world, Some(setup)) != read_before(world, setup)).then_some(true)
 }
 
 /// A project was opened. `said`: the setups of which the file says it ([`file_says`]). Another
 /// one that ran another material than its block keeps it.
-pub(crate) fn settle(world: &World, said: &[String]) {
-    for name in crate::setup::names(world).into_iter().filter(|name| !said.contains(name) && file_says(world, name)) {
-        set_own(world, &name, true);
+pub(crate) fn settle(world: &World, said: &[(String, bool)]) {
+    for name in crate::setup::names(world) {
+        let word = said.iter().find(|(n, _)| *n == name).map(|(_, reads_there)| *reads_there);
+        if word == Some(false) || word.is_none() && file_says(world, &name) == Some(true) {
+            set_own(world, &name, true);
+        }
     }
 }
 
@@ -80,6 +88,24 @@ pub fn in_force(world: &World, setup: Option<&str>) -> Option<WorkMaterial> {
     of_setup(world, setup).or_else(|| crate::cutting::material_of(world))
 }
 
+/// [`in_force`] for each setup, read in one pass.
+pub(crate) fn in_force_each(world: &World) -> Vec<(String, Option<WorkMaterial>)> {
+    use crate::stock_sim::route;
+    let (chain, document) = (route::picks(world), crate::cutting::material_of(world));
+    let (mut stocks, mut words) = (vec![(String::new(), false); chain.len()], Vec::new());
+    world.each_entity::<(&crate::schema::Name, &crate::schema::SetupDef)>(|_, (n, d)| {
+        if let Some(i) = chain.iter().position(|(name, _)| *name == n.0) {
+            stocks[i] = (d.stock.clone(), d.own_material);
+        }
+    });
+    world.each_entity::<(&crate::schema::Name, &StockMaterial)>(|_, (n, m)| words.push((n.0.clone(), m.0)));
+    let word = |stock: &str| words.iter().find(|(name, _)| name == stock).map(|(_, m)| *m);
+    let blocks = route::block_setups(world, &chain);
+    let of = |i: usize| word(&stocks[if stocks[i].1 { i } else { blocks[i] }].0).or(document);
+    let each: Vec<_> = (0..chain.len()).map(of).collect();
+    chain.into_iter().map(|(name, _)| name).zip(each).collect()
+}
+
 /// #8143: the material in force for a setup, in words for a read-only
 /// line: the material and where it comes from ("Mild steel (stock of
 /// Setup1)", "Brass (document)", or that none is stated).
@@ -93,18 +119,11 @@ pub fn in_force_line(world: &World, setup: Option<&str>) -> String {
         .map_or_else(|| "Not stated".to_owned(), |m| format!("{} (document)", m.label()))
 }
 
-/// The setup whose stock `setup` works on: the first one, where each takes over what the one
-/// before it leaves. One block has one material.
+/// The setup whose stock `setup` works on: the block that the simulation of the program has
+/// there (`stock_sim::route`). One block has one material.
 #[must_use]
 pub fn source_setup(world: &World, setup: Option<&str>) -> Option<String> {
-    let mut at = crate::setup::effective(world, setup)?;
-    for _ in 0..crate::setup::names(world).len() {
-        if crate::setup_stock::effective(world, &at) != Some(crate::setup_stock::StockSource::FromPrevious) {
-            break;
-        }
-        at = crate::setup_stock::previous(world, &at)?;
-    }
-    Some(at)
+    crate::setup::effective(world, setup).map(|name| crate::stock_sim::route::block_setup(world, &name))
 }
 
 /// Write (or, `None`, clear) the stock entity's material. A stock that

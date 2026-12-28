@@ -46,9 +46,9 @@ struct Beside {
 }
 
 impl Beside {
-    fn of(world: &World, setup: Option<&str>, document: Option<WorkMaterial>) -> Self {
+    fn of(world: &World, setup: Option<&str>, material: Option<WorkMaterial>, document: Option<WorkMaterial>) -> Self {
         Self {
-            material: crate::stock_material::in_force(world, setup),
+            material,
             document,
             hold: FeedHold::of(world, setup),
             machine: numbers::machine_kind(world, setup),
@@ -76,11 +76,16 @@ fn stands(world: &World) -> BTreeMap<String, Stand> {
         tools.extend(named.iter().filter_map(|(name, e)| Some((name.as_str(), Rc::new(model::tool_of(world, e)?)))));
     }
     let document = crate::cutting::material_of(world);
+    let blocks = if marked.is_empty() { Vec::new() } else { crate::stock_material::in_force_each(world) };
+    let material = |setup: Option<&str>| match setup.or_else(|| Some(blocks.first()?.0.as_str())) {
+        Some(setup) => blocks.iter().find(|(name, _)| name == setup).map_or(document, |(_, m)| *m),
+        None => crate::stock_material::in_force(world, None),
+    };
     marked
         .into_iter()
         .filter_map(|(name, op)| {
             let tool = Rc::clone(tools.get(op.tool.as_str())?);
-            let beside = *setups.entry(op.setup.clone()).or_insert_with(|| Beside::of(world, op.setup.as_deref(), document));
+            let beside = *setups.entry(op.setup.clone()).or_insert_with(|| Beside::of(world, op.setup.as_deref(), material(op.setup.as_deref()), document));
             Some((name.clone(), Stand { op, tool, beside }))
         })
         .collect()

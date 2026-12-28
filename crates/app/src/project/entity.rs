@@ -247,7 +247,7 @@ pub struct SetupDto {
     /// `"from_previous"`). Absent - every older file, and a setup never
     /// picked - is #317's implicit rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stock_source: Option<String>, #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub block_material: bool, // `block_material_version`
+    pub stock_source: Option<String>, #[serde(default, skip_serializing_if = "Option::is_none")] pub block_material: Option<bool>, // `block_material_version`
     /// #389: the setup's own post options, additive (no version step).
     /// Absent follows the document's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
