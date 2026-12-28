@@ -50,7 +50,7 @@ pub(crate) fn apply(state: &mut State, picked: Picked) {
     };
     match built {
         Ok(command) => {
-            state.history.execute(&state.world, command);
+            state.history.execute(&state.world, command.beside_the_feeds());
             state.doc_version += 1;
             *state.status = said;
         }

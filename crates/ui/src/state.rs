@@ -2326,7 +2326,7 @@ impl State {
             CommandKind::DetectedHoles { name, params, notes } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
-                        self.execute_edit(command);
+                        self.execute_edit(command.beside_the_feeds());
                         *self.status = if notes.is_empty() {
                             format!("parameters updated for {name}")
                         } else {

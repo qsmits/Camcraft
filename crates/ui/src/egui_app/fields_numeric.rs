@@ -109,6 +109,17 @@ pub(in crate::egui_app) fn typed_in(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> 
     typed
 }
 
+fn text_number_key() -> Id {
+    Id::unique("numeric_text_number")
+}
+
+/// [`typed_in`], with the number of the text as the field shows it. A text that is the one that
+/// stood there leaves the value as it is, so this is the only place that has its number.
+pub(in crate::egui_app) fn typed_number(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> Option<f64> {
+    let typed = typed_in(ui, draw);
+    ui.data(|d| d.get_temp::<Option<f64>>(text_number_key())).flatten().filter(|_| typed)
+}
+
 /// Where a field keeps that its last text was no number.
 pub(super) fn refusal_key(id: Id) -> Id {
     id.with("numeric_refusal")
@@ -213,12 +224,16 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
         } else if pending.is_some() || typed.is_some() {
             // The end of a text edit: its last text decides.
             let was_typed = typed.is_some();
-            let invalid = typed.is_some_and(|t| solidcraft_ui_kit::parse_number(&t).is_none());
+            let number = typed.and_then(|t| solidcraft_ui_kit::parse_number(&t));
+            let invalid = was_typed && number.is_none();
             commit &= !invalid;
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
             super::refused::ended(ui, id, invalid);
             if !invalid && was_typed {
-                ui.data_mut(|d| d.insert_temp(text_commit_key(), true));
+                ui.data_mut(|d| {
+                    d.insert_temp(text_commit_key(), true);
+                    d.insert_temp(text_number_key(), number);
+                });
             }
         } else if commit {
             // A drag or an AccessKit value also supplies a new number.

@@ -124,6 +124,7 @@ impl ApplyCuttingData {
         let tool = model::find_by_name(world, &op.tool)
             .and_then(|t| model::tool_of(world, &t))
             .ok_or_else(|| CommandError::NotFound(op.tool.clone()))?;
+        let open = model::find_by_name(world, name).map(|e| crate::open_feeds::of(world, &e)).unwrap_or_default();
         let mut params = op.params.clone();
         let mut next = tool.clone();
         let override_rpm = op.spindle_rpm.is_some();
@@ -165,7 +166,8 @@ impl ApplyCuttingData {
             let feed = cutting::feed_mut(&mut params).ok_or_else(|| {
                 CommandError::Invalid(format!("a {} operation has no milling feed to suggest", op.params.kind()))
             })?;
-            let moved = *feed != s.feed;
+            // #9636: the user takes the suggestion, so its feed is given.
+            let moved = *feed != s.feed || open.feed;
             *feed = s.feed;
             moved.then_some(params)
         };
@@ -174,9 +176,10 @@ impl ApplyCuttingData {
         } else {
             None
         };
+        let given = crate::open_feeds::OpenFeeds { feed: true, plunge_feed: s.turning.is_some() || s.hole.is_some() };
         let edit = match (edit_params, next_override) {
-            (Some(p), Some(r)) => Some(EditOperationParams::with_params_and_spindle_rpm(world, name, p, r, false)?),
-            (Some(p), None) => Some(EditOperationParams::new(world, name, p)?),
+            (Some(p), Some(r)) => Some(EditOperationParams::with_params_and_spindle_rpm(world, name, p, r, false)?.giving(given)),
+            (Some(p), None) => Some(EditOperationParams::new(world, name, p)?.giving(given)),
             (None, Some(r)) => Some(EditOperationParams::with_spindle_rpm(world, name, r)?),
             (None, None) => None,
         };

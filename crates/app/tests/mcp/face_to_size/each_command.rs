@@ -140,6 +140,77 @@ fn each_command_that_writes_an_operation_keeps_its_stored_feeds() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// A door that hands over a feed gives it, whatever the number is: the one that runs, the stored
+/// one, or another one. After it the feed is the one of the twin, also when the tool changes.
+#[test]
+fn a_door_that_hands_over_a_feed_gives_it_whatever_the_number_is() {
+    type Door = fn(&mut Client, f64, f64);
+    let patch: Door = |c, feed, plunge| {
+        c.ok("edit_operation", json!({ "name": "F", "params": { "feed": feed, "plunge_feed": plunge } }));
+    };
+    let feed_alone: Door = |c, feed, _| {
+        c.ok("edit_operation", json!({ "name": "F", "params": { "feed": feed } }));
+    };
+    let plunge_alone: Door = |c, _, plunge| {
+        c.ok("edit_operation", json!({ "name": "F", "params": { "plunge_feed": plunge } }));
+    };
+    for (what, door, given) in [("both", patch, (true, true)), ("the feed", feed_alone, (true, false)), ("the plunge feed", plunge_alone, (false, true))] {
+        for (feed, plunge) in [(150.0, 37.0), (1200.0, 300.0), (77.0, 11.0)] {
+            let mut both = [job(false), job(true)];
+            for c in &mut both {
+                door(c, feed, plunge);
+            }
+            for row in [170.0, 60.0, 1500.0] {
+                for c in &mut both {
+                    c.ok("edit_tool", rows(CUTTER, row));
+                }
+                let [ours, before] = &mut both;
+                assert_eq!(stored(ours), stored(before), "{what} {feed} {plunge}: the stored numbers");
+                let runs = shown(ours);
+                assert!(!given.0 || runs.0 == feed, "{what} {feed} at F{row}: {runs:?}");
+                assert!(!given.1 || runs.1 == plunge, "{what} {plunge} at F{row}: {runs:?}");
+            }
+        }
+    }
+}
+
+/// The feeds of `F` that MCP shows.
+fn shown(c: &mut Client) -> (f64, f64) {
+    let ops = c.ops();
+    let f = ops.iter().find(|op| op["operation"] == json!("F") || op["name"] == json!("F")).expect("F")["params"]["face"].clone();
+    (f["feed"].as_f64().expect("a feed"), f["plunge_feed"].as_f64().expect("a feed"))
+}
+
+/// A suggestion that is the feed that runs, and one that is the stored feed: the user took it, so it
+/// is given. The answer has the feed that runs after it.
+#[test]
+fn a_suggestion_with_the_number_that_stands_there_is_given() {
+    for (what, diameter, speed) in [("the feed that runs", 10.0, json!(null)), ("the stored feed", 11.778, json!(4000.0))] {
+        let mut both = [job(false), job(true)];
+        for c in &mut both {
+            c.ok("edit_tool", json!({ "name": CUTTER, "patch": { "diameter": diameter } }));
+            let asked = c.ok("suggest_cutting_data", json!({ "operation": "F" }))["feed"].as_f64().expect("a feed");
+            if speed.is_null() {
+                // The tool states the suggested feed already, at another speed.
+                c.ok("edit_tool", rows(CUTTER, asked));
+            } else {
+                assert_eq!(asked, 1200.0, "{what}");
+                c.ok("edit_operation", json!({ "name": "F", "params": { "spindle_rpm": speed } }));
+            }
+            let said = c.ok("apply_cutting_data", json!({ "operation": "F" }))["feed"].as_f64().expect("a feed");
+            assert_eq!((said, shown(c).0), (asked, asked), "{what}: the answer and the operation");
+        }
+        for row in [900.0, 60.0] {
+            for c in &mut both {
+                c.ok("edit_tool", rows(CUTTER, row));
+            }
+            let [ours, before] = &mut both;
+            assert_eq!(stored(ours), stored(before), "{what}");
+            assert_eq!(shown(ours).0, shown(before).0, "{what} at F{row}");
+        }
+    }
+}
+
 /// Each MCP command is in the table above, or it is one of these: it writes no operation that
 /// exists, or it writes through the door of one that is in the table.
 #[test]

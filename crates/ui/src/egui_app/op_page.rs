@@ -94,8 +94,6 @@ fn draw_page(ui: &mut Ui, state: &mut State, name: &str, pal: &Tokens) {
     // #5502: the Contour pilot draws the plan-B page (fold groups).
     if crate::op_groups::plan_b(state.op_ui.params.kind()) {
         plan_b::page(ui, state, &target, &label, live.as_ref(), live_setup.as_deref(), pal);
-        state.op_ui.give_feeds(super::feeds_page::take_given(ui)); // #9636
-        state.show_running_feeds();
         return;
     }
     // Everything but the action bar scrolls; the scroll's own viewport is

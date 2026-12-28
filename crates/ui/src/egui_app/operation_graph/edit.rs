@@ -16,6 +16,7 @@
 
 use egui::{Id, RichText, Ui};
 
+use camcraft_app::open_feeds::OpenFeeds;
 use camcraft_app::machining2d::PassStart;
 use camcraft_app::operation::OpParams;
 use camcraft_app::operation::stage_edit::{self, Param, Value};
@@ -42,7 +43,10 @@ pub(crate) struct EditCx<'a> {
     pub(crate) operation: &'a str,
     pub(crate) params: &'a OpParams,
     pub(crate) unit: Unit,
-    pub(crate) commit: Option<OpParams>,
+    /// With the feeds that this edit gives (#9636).
+    pub(crate) commit: Option<(OpParams, OpenFeeds)>,
+    /// The feeds that nobody gave.
+    pub(crate) open: OpenFeeds,
 }
 
 /// The egui id that keeps the refusal of one row.
@@ -55,8 +59,13 @@ pub(crate) fn refusal(ui: &Ui, operation: &str, p: Param) -> Option<String> {
     ui.data(|d| d.get_temp::<String>(refusal_id(operation, p)))
 }
 
+/// The feed that the port writes.
+fn port_feed(p: Param) -> OpenFeeds {
+    OpenFeeds { feed: p == Param::Feed, plunge_feed: p == Param::PlungeFeed }
+}
+
 /// Draw the field of `value`; `Some` is the value the user committed.
-fn field(ui: &mut Ui, unit: Unit, p: Param, value: Value) -> Option<Value> {
+fn field(ui: &mut Ui, unit: Unit, p: Param, value: Value, open: bool) -> Option<Value> {
     match value {
         Value::Length(v) => {
             let mut x = v;
@@ -65,8 +74,9 @@ fn field(ui: &mut Ui, unit: Unit, p: Param, value: Value) -> Option<Value> {
         }
         Value::Feed(v) => {
             let mut x = v;
-            num_feed(ui, unit, &mut x);
-            (x.to_bits() != v.to_bits()).then_some(Value::Feed(x))
+            // The shown number typed again gives a feed that nobody gave.
+            let typed = numeric::typed_in(ui, |ui| num_feed(ui, unit, &mut x));
+            (x.to_bits() != v.to_bits() || (typed && open)).then_some(Value::Feed(x))
         }
         Value::Ratio(v) => {
             // The panel's Optimal load field: a percent of the diameter.
@@ -116,11 +126,12 @@ fn field(ui: &mut Ui, unit: Unit, p: Param, value: Value) -> Option<Value> {
 pub(crate) fn row(ui: &mut Ui, cx: &mut EditCx<'_>, port: &Port, p: Param) -> bool {
     let Some(value) = stage_edit::read(cx.params, p) else { return false };
     let (op, unit) = (cx.operation, cx.unit);
+    let open = cx.open != cx.open.without(port_feed(p));
     let committed = ui
         .horizontal(|ui| {
             let label = ui.add(egui::Label::new(port.label()).selectable(false)).on_hover_text(port.tip());
             // The field takes the label as its accessible name (#1119).
-            super::super::layout::named_by(ui, label.id, |ui| field(ui, unit, p, value))
+            super::super::layout::named_by(ui, label.id, |ui| field(ui, unit, p, value, open))
         })
         .inner;
     if let Some(next) = committed.and_then(|v| stage_edit::write(cx.params, p, v)) {
@@ -129,7 +140,7 @@ pub(crate) fn row(ui: &mut Ui, cx: &mut EditCx<'_>, port: &Port, p: Param) -> bo
                 ui.data_mut(|d| {
                     d.remove::<String>(refusal_id(op, p));
                 });
-                cx.commit = Some(next);
+                cx.commit = Some((next, port_feed(p)));
             }
             Err(why) => {
                 ui.data_mut(|d| d.insert_temp(refusal_id(op, p), why));

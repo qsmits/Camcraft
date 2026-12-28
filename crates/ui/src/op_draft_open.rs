@@ -4,13 +4,14 @@
 //!
 //! Provenance: our own page law.
 
+use camcraft_app::commands::PageEdit;
 use camcraft_app::model;
 use camcraft_app::open_feeds::{self, OpenFeeds, pair, put};
 use camcraft_app::operation::OpParams;
 use camcraft_app::world::Entity;
 
 use super::{Fields, op_of};
-use crate::state::{OpUi, State};
+use crate::state::{CommandKind, OpUi, State};
 
 /// The two feeds as they are stored, and as the page shows them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,16 +41,21 @@ impl OpUi {
         self.shown = None;
     }
 
-    /// The user typed the feeds `given`, also where the number is the one that was shown.
-    pub(crate) fn give_feeds(&mut self, given: OpenFeeds) {
-        let (Some(now), true) = (pair(&self.params), given.any()) else { return };
-        let open = self.to_store().1.without(given);
-        let (stored, runs) = self.shown.map_or((now, now), |s| (s.stored, s.runs));
-        self.open = open;
+    /// A field of the page took the number `typed` for the feed at the address `at`. An open
+    /// feed is given then, also where the text is the one that was shown: the number of the
+    /// text, as a field over the stored one takes it.
+    pub(crate) fn give_feed_at(&mut self, at: usize, typed: f64) {
+        let which = open_feeds::feed_at(&mut self.params, at);
+        let (Some(now), Some(shown), open) = (pair(&self.params), self.shown, self.to_store().1) else { return };
+        let given = |which: bool, open: bool, now: f64| if which && open { typed } else { now };
+        put(&mut self.params, (given(which.feed, open.feed, now.0), given(which.plunge_feed, open.plunge_feed, now.1)));
+        // What is given is no more the number that runs for a mark.
+        let left = open.without(which);
         self.shown = Some(Shown {
-            stored: (if open.feed { stored.0 } else { now.0 }, if open.plunge_feed { stored.1 } else { now.1 }),
-            runs: (if open.feed { runs.0 } else { now.0 }, if open.plunge_feed { runs.1 } else { now.1 }),
+            stored: (if left.feed { shown.stored.0 } else { typed }, if left.plunge_feed { shown.stored.1 } else { typed }),
+            ..shown
         });
+        self.open = left;
     }
 }
 
@@ -80,5 +86,16 @@ impl State {
         self.op_ui.hide_running_feeds();
         self.seed_tool_in_draft(tool);
         self.show_running_feeds();
+    }
+
+    /// The edit of one port of the operation graph, whose rows show the feeds that run: a feed
+    /// that nobody gave keeps its stored number and its mark, but for the one of the port.
+    pub(crate) fn graph_edit(&self, name: String, mut params: OpParams, open: OpenFeeds, given: OpenFeeds) -> CommandKind {
+        let (Some(new), Some(stored), true) = (pair(&params), self.stored_fields(&name).and_then(|f| pair(&f.params)), open.any()) else {
+            return CommandKind::EditOperationParams { name, params };
+        };
+        let open = open.without(given);
+        put(&mut params, (if open.feed { stored.0 } else { new.0 }, if open.plunge_feed { stored.1 } else { new.1 }));
+        CommandKind::EditOperationPage { name, edit: Box::new(PageEdit { params: Some(params), open: Some(open), ..PageEdit::default() }), count: 1 }
     }
 }

@@ -177,7 +177,12 @@ pub(crate) fn num_by(ui: &mut Ui, u: Unit, v: &mut f64, label: egui::Id) {
 
 /// Feed rates (mm/min stored, in/min shown): same lens, coarser text.
 pub(crate) fn num_feed(ui: &mut Ui, u: Unit, v: &mut f64) {
-    num_prec(ui, u, v, 2, u.feed_suffix());
+    let typed = numeric::typed_number(ui, |ui| {
+        num_prec(ui, u, v, 2, u.feed_suffix());
+    });
+    if let Some(n) = typed {
+        super::feeds_page::typed_feed(ui, v, if u == Unit::Millimeters { n } else { units::from_display(n, u) });
+    }
 }
 
 fn plain_drag(ui: &mut Ui, v: &mut f64) -> egui::Response {

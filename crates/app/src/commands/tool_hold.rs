@@ -106,7 +106,9 @@ impl ChangeTool {
                 continue;
             }
             let upper = material.window(tool_material).fz10.1 * material.chip_scale(d);
-            let Some(feed) = crate::cutting::feed_of(&op.params) else { continue };
+            // #9636: a feed that nobody gave is judged as it will run, with the new numbers of the tool.
+            let will = crate::model::stored_operation_of(world, e).and_then(|op| crate::open_feeds::with_tool(world, &op, crate::open_feeds::of(world, e), tool));
+            let Some(feed) = will.map(|f| f.0).or_else(|| crate::cutting::feed_of(&op.params)) else { continue };
             if !(feed.is_finite() && feed > 0.0) {
                 continue;
             }

@@ -29,7 +29,7 @@ pub struct PageEdit {
     /// `Some(None)` takes the operation's own speed away.
     pub spindle_rpm: Option<Option<f64>>,
     /// The feeds of `params` that nobody gave: `params` are the numbers to store then
-    /// (`open_feeds`). `None`: they are the numbers that run.
+    /// (`open_feeds`). `None`: both were given.
     pub open: Option<OpenFeeds>,
 }
 
@@ -117,9 +117,10 @@ impl EditOperationPage {
                 let now = model::find_by_name(world, name).and_then(|e| model::stored_operation_of(world, &e));
                 let params = edit.params.clone().or(now.map(|op| op.params)).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
                 let cmd = EditOperationParams::edit(world, name, params.clone(), edit.area.clone(), edit.spindle_rpm, false)?;
-                match edit.open.filter(|_| edit.params.is_some()) {
-                    Some(open) => cmd.stored(&params, open),
-                    None => cmd,
+                match (edit.open, edit.params.is_some()) {
+                    (Some(open), true) => cmd.stored(&params, open),
+                    (None, true) => cmd,
+                    (_, false) => cmd.beside_the_feeds(),
                 }
                 .apply(world);
             }

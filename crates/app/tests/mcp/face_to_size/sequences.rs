@@ -185,3 +185,24 @@ fn a_wrong_mark_in_a_file_only_lowers() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The machine holds a speed, and the edit of the tool is judged with the feed that will run on
+/// it: F560 at 10000 rpm is 0.028 mm a tooth, and the table has 0.025. A lower feed goes in.
+#[test]
+fn a_held_speed_is_judged_with_the_feed_that_will_run() {
+    let mut c = Client::new();
+    c.ok("load_machine", json!({ "builtin": "Tormach 770MX (ML)" }));
+    c.ok("set_stock", block());
+    c.ok("set_stock_material", json!({ "material": "aluminium_6061" }));
+    let mill = json!({
+        "kind": "end_mill", "diameter": 3.0, "corner_r": 0.0, "tip_angle": 0.0, "pitch": 0.0, "nose_radius": 0.0, "width": 0.0,
+        "flute_len": 9.0, "shank_d": 4.0, "shank_len": 40.0, "holder_d": 44.0, "holder_len": 35.0, "material_group": "aluminum",
+        "rpm": 8000.0, "feed": 400.0, "tool_material": "carbide", "flutes": 2
+    });
+    c.ok("add_tool", json!({ "name": "T", "definition": mill }));
+    c.ok("face_to_size", face(json!({ "tool": "T", "stepover": 2.0, "plunge_feed": 10.0 })));
+    let why = c.refused("edit_tool", json!({ "name": "T", "patch": { "rpm": 12_000.0, "feed": 560.0 } }));
+    assert!(why.contains("runs 560 at the held 10000 rpm"), "{why}");
+    c.ok("edit_tool", json!({ "name": "T", "patch": { "rpm": 12_000.0, "feed": 450.0 } }));
+    assert_eq!(runs(&mut c), [(450.0, 10.0)]);
+}

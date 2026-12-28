@@ -280,10 +280,9 @@ impl EditOperationParams {
             }
         };
         let was = open_feeds::of(world, &entity);
-        let (params, now) = open_feeds::taken(world, &prev, was, params);
         let next = Operation { params, stamp: None, area, spindle_rpm, ..prev.clone() };
         let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next);
-        Ok(EditOperationParams { name: name.to_string(), prev, next, review, open: Some((was, now)) })
+        Ok(EditOperationParams { name: name.to_string(), prev, next, review, open: Some((was, open_feeds::OpenFeeds::default())) })
     }
 }
 

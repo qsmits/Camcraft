@@ -10,7 +10,9 @@
 //! above the stored number, also where a mark is lost or old.
 //!
 //! A command that writes an operation back reads the stored one
-//! (`model::stored_operation_of`).
+//! (`model::stored_operation_of`). A door that hands parameters to `EditOperationParams`
+//! gives their feeds, whatever the numbers are; one that edits another field says so
+//! (`EditOperationParams::giving`).
 //!
 //! Provenance: our own rule over this repo's cutting-data rows.
 
@@ -143,6 +145,13 @@ pub fn capped((feed, plunge): (f64, f64), open: OpenFeeds, cap: Option<f64>) -> 
     (runs, if open.plunge_feed { plunge.min(plunge_of(runs.min(cap))) } else { plunge })
 }
 
+/// The feeds that the stored operation `op` runs when its tool has the numbers of `tool`.
+#[must_use]
+pub fn with_tool(world: &World, op: &Operation, open: OpenFeeds, tool: &Tool) -> Option<(f64, f64)> {
+    let cap = cap(tool, crate::stock_material::in_force(world, op.setup.as_deref()));
+    pair(&op.params).map(|stored| capped(stored, open, cap))
+}
+
 /// Lower the open feeds of `p` to what they run with the tool `tool` on the setup `setup`.
 pub fn lower(world: &World, p: &mut OpParams, open: OpenFeeds, tool: &str, setup: Option<&str>) {
     let Some((feed, plunge)) = feeds_mut(p).filter(|_| open.any()) else { return };
@@ -159,19 +168,12 @@ pub fn running(world: &World, mut op: Operation, open: OpenFeeds) -> Operation {
     op
 }
 
-/// What `params` mean for the stored operation `prev` with the marks `open`. Who edits an
-/// operation read the running feeds: an open feed that is still that number, or the
-/// stored one, is not an edit. Each other number is given.
-pub(crate) fn taken(world: &World, prev: &Operation, open: OpenFeeds, mut params: OpParams) -> (OpParams, OpenFeeds) {
-    let (Some(stored), Some(new)) = (pair(&prev.params), pair(&params)) else { return (params, OpenFeeds::default()) };
-    if !open.any() {
-        return (params, open);
-    }
-    let runs = pair(&running(world, prev.clone(), open).params).unwrap_or(stored);
-    let left = |open: bool, new: f64, runs: f64, stored: f64| open && (new.to_bits() == runs.to_bits() || new.to_bits() == stored.to_bits());
-    let open = OpenFeeds { feed: left(open.feed, new.0, runs.0, stored.0), plunge_feed: left(open.plunge_feed, new.1, runs.1, stored.1) };
-    put(&mut params, (if open.feed { stored.0 } else { new.0 }, if open.plunge_feed { stored.1 } else { new.1 }));
-    (params, open)
+/// Which of the two feeds of `p` stands at the address `at`: for a field of a page, which
+/// knows the number that it writes and not its name.
+#[must_use]
+pub fn feed_at(p: &mut OpParams, at: usize) -> OpenFeeds {
+    let here = |v: &f64| std::ptr::from_ref(v).addr() == at;
+    feeds_mut(p).map_or_else(OpenFeeds::default, |(f, d)| OpenFeeds { feed: here(f), plunge_feed: here(d) })
 }
 
 /// The feeds that a parameter patch names.

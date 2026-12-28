@@ -233,32 +233,29 @@ fn another_kind_and_another_name_of_the_tool_keep_the_marks() {
     assert_eq!(feeds(&world), (500.0, 90.0));
 }
 
-/// An edit that says nothing of its feeds (the page): a feed that it changes is given, and the
-/// other one is not.
+/// The parameter door of the commands gives both feeds, whatever the numbers are, but where its
+/// caller says that it edits another field.
 #[test]
-fn a_number_that_an_edit_changes_is_given() {
+fn the_parameter_door_gives_the_feeds_that_it_gets() {
     let t = |feed| Tool { rpm: 2000.0, feed, cutting: Vec::new(), ..stock_tool() };
-    for (typed, want) in [((210.0, 100.0), (210.0, 20.0)), ((400.0, 55.0), (80.0, 55.0)), ((80.0, 20.0), (80.0, 20.0))] {
-        let world = new_world();
-        let mut h = History::default();
-        h.execute(&world, AddTool::new(&world, "T", t(400.0)).expect("tool"));
-        let spec = FaceToSizeSpec::new(Some("F".into()), "T".into(), Some([80.0, 60.0, 20.0]), 0.0, -1.0, 0.5, 6.0, true, None, None);
-        h.execute(&world, FaceToSize::new(&world, &spec).expect("face"));
-        assert_eq!(feeds(&world), (400.0, 100.0));
-        let mut params = op(&world, "F").0.params;
-        if let camcraft_app::operation::OpParams::Face { feed, plunge_feed, .. } = &mut params {
-            (*feed, *plunge_feed) = typed;
+    for number in [(400.0, 100.0), (1200.0, 300.0), (210.0, 55.0)] {
+        for beside in [false, true] {
+            let world = new_world();
+            let mut h = History::default();
+            h.execute(&world, AddTool::new(&world, "T", t(400.0)).expect("tool"));
+            let spec = FaceToSizeSpec::new(Some("F".into()), "T".into(), Some([80.0, 60.0, 20.0]), 0.0, -1.0, 0.5, 6.0, true, None, None);
+            h.execute(&world, FaceToSize::new(&world, &spec).expect("face"));
+            let mut params = op(&world, "F").0.params;
+            open_feeds::put(&mut params, number);
+            let edit = EditOperationParams::new(&world, "F", params).expect("edit");
+            h.execute(&world, if beside { edit.beside_the_feeds() } else { edit });
+            let (want, open) = if beside { ((1200.0, 300.0), OpenFeeds { feed: true, plunge_feed: true }) } else { (number, OpenFeeds::default()) };
+            assert_eq!((stored(&world), op(&world, "F").1), (want, open), "{number:?} beside {beside}");
+            h.execute(&world, ChangeTool::new(&world, "T", t(80.0)).expect("tool"));
+            assert_eq!(feeds(&world), if beside { (80.0, 20.0) } else { number });
+            assert!(h.undo(&world) && h.undo(&world));
+            assert_eq!((stored(&world), feeds(&world)), ((1200.0, 300.0), (400.0, 100.0)));
         }
-        h.execute(&world, EditOperationParams::new(&world, "F", params).expect("edit"));
-        // An open plunge feed is a quarter of the typed feed too.
-        let after = if typed.1 == 100.0 { (typed.0, 52.0) } else { typed };
-        assert_eq!(feeds(&world), after, "the edit is what the user typed");
-        h.execute(&world, ChangeTool::new(&world, "T", t(80.0)).expect("tool"));
-        assert_eq!(feeds(&world), want, "{typed:?}");
-        h.execute(&world, ChangeTool::new(&world, "T", t(300.0)).expect("tool"));
-        let back = |typed: f64, was: f64, now: f64| if typed == was { now } else { typed };
-        let feed = back(typed.0, 400.0, 300.0);
-        assert_eq!(feeds(&world), (feed, back(typed.1, 100.0, (feed.min(300.0) / 4.0).floor())), "{typed:?}");
     }
 }
 

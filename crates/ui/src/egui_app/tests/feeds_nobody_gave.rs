@@ -49,7 +49,8 @@ fn the_page_a_copy_and_the_library_window_know_which_feed_nobody_gave() {
         assert_eq!(of(&state.op_ui.params), want, "the page with {tool}");
     }
     // The page goes in as one edit: the feed is still one that nobody gave.
-    let edit = camcraft_app::commands::PageEdit { tool: Some("MILL 2".into()), params: Some(state.op_ui.params.clone()), ..Default::default() };
+    let (params, open) = state.op_ui.to_store();
+    let edit = camcraft_app::commands::PageEdit { tool: Some("MILL 2".into()), params: Some(params), open: Some(open), ..Default::default() };
     state.pending.push_back(CommandKind::EditOperationPage { name: "FACE".into(), edit: Box::new(edit), count: 1 });
     h.run_steps(3);
     assert_eq!(of(&op_of(&h, "FACE")), (60.0, 15.0));
@@ -238,8 +239,12 @@ fn a_typed_feed_is_given_and_stays() {
 #[test]
 fn the_shown_number_typed_again_is_given() {
     let mut h = on_the_page();
-    let given = camcraft_app::open_feeds::OpenFeeds { feed: true, plunge_feed: false };
-    h.state_mut().state.op_ui.give_feeds(given);
+    let at = |h: &mut Shell| match &h.state_mut().state.op_ui.params {
+        OpParams::Face { feed, .. } => std::ptr::from_ref(feed).addr(),
+        other => panic!("a Face: {other:?}"),
+    };
+    let place = at(&mut h);
+    h.state_mut().state.op_ui.give_feed_at(place, 400.0);
     assert!(h.state().state.has_page_edits());
     apply(&mut h);
     assert_eq!(stored(&h, "FACE"), ((400.0, 300.0), (false, true)));
@@ -262,6 +267,23 @@ fn an_open_page_does_not_take_back_the_feeds_that_an_agent_gave() {
     assert_eq!(shown(&h), (200.0, 50.0));
     apply(&mut h);
     assert_eq!(stored(&h, "FACE"), ((200.0, 50.0), (false, false)));
+}
+
+/// The feed that another tool brought is the one that an agent then gives: it is given, and the
+/// page has no edit left that takes it back.
+#[test]
+fn a_mark_of_the_draft_does_not_come_back_over_a_given_feed() {
+    let mut h = on_the_page();
+    h.state_mut().state.put_tool_in_draft("MILL 2");
+    h.state_mut().state.put_tool_in_draft("MILL");
+    assert_eq!(shown(&h).0, 100.0, "the row of MILL 2");
+    mcp_allowed(&mut h, "edit_operation", json!({ "name": "FACE", "params": { "feed": 100.0 } }));
+    h.state_mut().state.doc_version += 1;
+    h.run_steps(3);
+    apply(&mut h);
+    assert_eq!(stored(&h, "FACE"), ((100.0, 300.0), (false, true)));
+    mcp_allowed(&mut h, "edit_tool", json!({ "name": "MILL", "patch": { "feed": 60.0 } }));
+    assert_eq!(pair_of(&op_of(&h, "FACE")), (100.0, 15.0));
 }
 
 /// Duplicate and the clipboard: each copy has the marks of its own operation. A tool that is

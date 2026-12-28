@@ -32,12 +32,15 @@ pub(super) const SPINDLE: &str = "@spindle";
 const FEED: &str = "feed";
 const PLUNGE: &str = "plunge_feed";
 
-/// The feeds whose number or mark differs.
-fn feeds_differ(a: &Fields, b: &Fields) -> OpenFeeds {
-    let (x, y) = (pair(&a.params), pair(&b.params));
+/// The marks of the merged feeds: a mark belongs to its number. A feed that the user typed is
+/// given. The number of the draft that another tool brought has the mark only while the
+/// document has it too: somebody can give that feed while the page is open.
+fn merged_open(base: &Fields, draft: &Fields, now: &Fields) -> OpenFeeds {
+    let (a, b) = (pair(&base.params), pair(&draft.params));
+    let of = |differs: bool, base: bool, draft: bool, now: bool| if differs || base != draft { draft && now } else { now };
     OpenFeeds {
-        feed: a.open.feed != b.open.feed || x.map(|p| p.0) != y.map(|p| p.0),
-        plunge_feed: a.open.plunge_feed != b.open.plunge_feed || x.map(|p| p.1) != y.map(|p| p.1),
+        feed: of(a.map(|p| p.0) != b.map(|p| p.0), base.open.feed, draft.open.feed, now.open.feed),
+        plunge_feed: of(a.map(|p| p.1) != b.map(|p| p.1), base.open.plunge_feed, draft.open.plunge_feed, now.open.plunge_feed),
     }
 }
 
@@ -63,10 +66,7 @@ pub(super) fn onto(base: &Fields, draft: &Fields, now: &Fields) -> Option<Fields
         area: pick(draft.area != base.area).area.clone(),
         coolant: pick(draft.coolant != base.coolant).coolant,
         spindle_rpm: pick(draft.spindle_rpm != base.spindle_rpm).spindle_rpm,
-        open: OpenFeeds {
-            feed: pick(feeds_differ(draft, base).feed).open.feed,
-            plunge_feed: pick(feeds_differ(draft, base).plunge_feed).open.plunge_feed,
-        },
+        open: merged_open(base, draft, now),
         params,
     })
 }

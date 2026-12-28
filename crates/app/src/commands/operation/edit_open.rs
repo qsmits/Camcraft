@@ -32,12 +32,24 @@ impl EditOperationParams {
         self
     }
 
-    /// The feeds `given` of `params` were given, also with the number that runs.
-    pub(super) fn giving(mut self, params: &OpParams, given: OpenFeeds) -> Self {
-        let (Some(new), Some(stored), Some((was, open))) = (pair(params), pair(&self.next.params), self.open) else { return self };
-        put(&mut self.next.params, (if given.feed { new.0 } else { stored.0 }, if given.plunge_feed { new.1 } else { stored.1 }));
-        self.open = Some((was, open.without(given)));
+    /// Only the feeds `given` were given with the parameters of this edit; the door edits
+    /// another field, and it read the feeds that run. Each other feed keeps its stored number
+    /// and its mark. An edit without this word gives both.
+    #[must_use]
+    pub fn giving(mut self, given: OpenFeeds) -> Self {
+        let Some((was, _)) = self.open else { return self };
+        if let (Some(new), Some(stored)) = (pair(&self.next.params), pair(&self.prev.params)) {
+            let pick = |given: bool, open: bool, new: f64, stored: f64| if given || !open { new } else { stored };
+            put(&mut self.next.params, (pick(given.feed, was.feed, new.0, stored.0), pick(given.plunge_feed, was.plunge_feed, new.1, stored.1)));
+        }
+        self.open = Some((was, was.without(given)));
         self
+    }
+
+    /// [`giving`](Self::giving) no feed.
+    #[must_use]
+    pub fn beside_the_feeds(self) -> Self {
+        self.giving(OpenFeeds::default())
     }
 }
 
