@@ -161,9 +161,12 @@ fn words(w: &World, h: &mut History, setup: &str) -> Vec<String> {
     let of = |name: &str| model::find_by_name(w, name).and_then(|e| model::operation_of(w, &e)).and_then(|op| op.setup);
     let heights = serde_json::json!({ "top_z": { "reference": "top_of_stock", "offset": 0.0 }, "bottom_z": { "reference": "top_of_stock", "offset": -2.0 } });
     for (name, _) in model::named_entities(w).into_iter().filter(|(_, e)| model::is_operation(w, e)) {
+        if of(&name).as_deref() != Some(setup) {
+            h.execute(w, camcraft_app::commands::DeleteOperation::new(w, &name).expect("delete"));
+            continue;
+        }
         h.execute(w, EditOperationParams::with_params_patch(w, &name, &heights).expect("heights"));
         h.execute(w, camcraft_app::commands::GenerateOperation::new(w, &name).expect("generate"));
-        h.execute(w, EditOperationParams::with_suppressed(w, &name, of(&name).as_deref() != Some(setup)).expect("the others are left out"));
     }
     let text = posting::post_setup_unwritten(w).expect("the post").program;
     let mut out: Vec<String> = Vec::new();
@@ -200,7 +203,9 @@ fn a_block_that_is_made_again_gives_its_material_to_each_setup_on_it() {
     let _ = SetStockMaterial::new(&w, STEEL).map(|cmd| h.execute(&w, cmd));
     assert_eq!(all(&w), [(1500.0, 120.0); 3]);
     for setup in ["Setup1", "Setup2", "Setup3"] {
-        assert_eq!(words(&w, &mut h, setup), ["F120.", "F30.", "S1500"], "{setup}");
+        let copy = new_world();
+        project::open(&copy, &project::save_text(&w).expect("save")).expect("open");
+        assert_eq!(words(&copy, &mut History::default(), setup), ["F120.", "F30.", "S1500"], "{setup}");
     }
 }
 
