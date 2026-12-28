@@ -158,10 +158,12 @@ fn carried(w: &World) -> (f64, f64) {
 /// The S and the F words of the program of `setup`, each one time.
 fn words(w: &World, h: &mut History, setup: &str) -> Vec<String> {
     on(w, h, setup);
+    let of = |name: &str| model::find_by_name(w, name).and_then(|e| model::operation_of(w, &e)).and_then(|op| op.setup);
     let heights = serde_json::json!({ "top_z": { "reference": "top_of_stock", "offset": 0.0 }, "bottom_z": { "reference": "top_of_stock", "offset": -2.0 } });
     for (name, _) in model::named_entities(w).into_iter().filter(|(_, e)| model::is_operation(w, e)) {
         h.execute(w, EditOperationParams::with_params_patch(w, &name, &heights).expect("heights"));
         h.execute(w, camcraft_app::commands::GenerateOperation::new(w, &name).expect("generate"));
+        h.execute(w, EditOperationParams::with_suppressed(w, &name, of(&name).as_deref() != Some(setup)).expect("the others are left out"));
     }
     let text = posting::post_setup_unwritten(w).expect("the post").program;
     let mut out: Vec<String> = Vec::new();
@@ -224,8 +226,8 @@ fn its_own_material_is_there_when_a_setup_goes_back_to_its_stock() {
         project::open(&one, &text).expect("open");
         on(&one, &mut steps, "Setup1");
         steps.execute(&one, SetStockMaterial::new(&one, STEEL).expect("steel"));
-        let text = project::save_text(&one).expect("save");
-        assert!(version(&text).as_u64() < Some(u64::from(project::BLOCK_MATERIAL_PROJECT_VERSION)) && !text.contains("block_material"), "{}", version(&text));
+        let one = project::save_text(&one).expect("save");
+        assert!(version(&one).as_u64() < Some(u64::from(project::BLOCK_MATERIAL_PROJECT_VERSION)) && !one.contains("block_material"), "{}", version(&one));
         let again = new_world();
         project::open(&again, &text).expect("open");
         assert_eq!((materials(&again), carried(&again)), ([BRASS, BRASS], (5800.0, 3000.0)));
