@@ -170,6 +170,7 @@ fn words(w: &World, h: &mut History, setup: &str) -> Vec<String> {
             out.push(word.to_owned());
         }
     }
+    out.sort();
     out
 }
 
@@ -197,7 +198,7 @@ fn a_block_that_is_made_again_gives_its_material_to_each_setup_on_it() {
     let _ = SetStockMaterial::new(&w, STEEL).map(|cmd| h.execute(&w, cmd));
     assert_eq!(all(&w), [(1500.0, 120.0); 3]);
     for setup in ["Setup1", "Setup2", "Setup3"] {
-        assert_eq!(words(&w, &mut h, setup), ["S1500", "F30.", "F120."], "{setup}");
+        assert_eq!(words(&w, &mut h, setup), ["F120.", "F30.", "S1500"], "{setup}");
     }
 }
 
@@ -277,7 +278,7 @@ fn a_project_of_before_keeps_two_materials_until_the_next_pick() {
         // The program is the one of the material that `main` reads there.
         let (copy, mut steps) = (new_world(), History::default());
         project::open(&copy, &file.to_string()).expect("open");
-        let want = if own.is_some() { ["S1500", "F30.", "F120."] } else { ["S5800", "F750.", "F3000."] };
+        let want = if own.is_some() { ["F120.", "F30.", "S1500"] } else { ["F3000.", "F750.", "S5800"] };
         assert_eq!(words(&copy, &mut steps, "Setup2"), want);
         let text = project::save_text(&w).expect("save");
         let version = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("json")["version"].clone();

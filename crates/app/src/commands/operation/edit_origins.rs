@@ -113,6 +113,14 @@ impl EditOperationParams {
                 edit.next.origins.set(n, Origin::Given);
             }
             edit.next.origins.held_speed = true;
+            // What is made from the feed goes with that of the suggestion, not with a row of the tool.
+            if let Some(tool) = tool_named(world, &edit.next.tool) {
+                let cut = Cut { suggests: true, ..Cut::of_op(world, &edit.next, &edit.next.tool, &tool) };
+                let its = numbers::own(&edit.next.params, Some(rpm), &cut);
+                for n in [Number::Plunge, Number::Return].into_iter().filter(|n| edit.next.origins.of(*n) == Origin::Given) {
+                    crate::operation::origins::put(&mut edit.next.params, n, &its);
+                }
+            }
         }
         Ok(edit)
     }
