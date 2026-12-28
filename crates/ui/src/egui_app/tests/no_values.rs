@@ -71,17 +71,19 @@ fn issues_has_one_row_for_each_tool_without_values() {
     assert!(of_mine.cause.ends_with("Operations: A, B") && !of_mine.say.stops, "{}", of_mine.cause);
 }
 
-/// Each button does what its warning says, and the warning goes.
+/// Each button does what its warning says.
 #[test]
 fn the_button_of_the_warning_helps() {
     for (tool, button, line, speed) in [
-        (Tool { feed: 2000.0, ..mill() }, "Use suggestion", "Mild steel \u{b7} the suggestion, in this operation only", Some(5889.0)),
+        (Tool { feed: 2000.0, ..mill() }, "Use suggestion", "Mild steel \u{b7} suggested values", Some(5889.0)),
         (mill(), "Save in the tool", "Mild steel \u{b7} values from the tool", None),
     ] {
         let mut h = open(doc(&[("T", tool)], &[("A", "T")]), "A");
         assert!(h.query_by_label_contains("T has no values for mild steel").is_some(), "{button}");
         click(&mut h, button);
-        assert!(h.query_by_label_contains("T has no values").is_none() && h.query_by_label(line).is_some(), "{button}: {}", *h.state().status);
+        // The tool still has none for the other operations, so the warning says what runs.
+        let still = h.query_by_label_contains("T has no values for mild steel. The suggestion runs: S5889 F1413.").is_some();
+        assert!(still == speed.is_some() && h.query_by_label(line).is_some(), "{button}: {}", *h.state().status);
         let op = model::find_by_name(&h.state().world, "A").and_then(|e| model::operation_of(&h.state().world, &e)).expect("op");
         assert_eq!((op.spindle_rpm, camcraft_app::cutting::feed_of(&op.params)), (speed, Some(1413.0)), "{button}");
     }

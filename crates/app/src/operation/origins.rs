@@ -169,6 +169,16 @@ impl NumberOrigins {
         self.chips.remove(what);
     }
 
+    /// Keep `chip` for the number `what`, where the number itself does not say it: `plain` is
+    /// what it would be typed for beside the tool and the speed of now.
+    pub(crate) fn keep(&mut self, what: String, chip: Chip, plain: Option<Chip>) {
+        if plain.is_some_and(|p| p.teeth == chip.teeth && (p.per - chip.per).abs() <= 1e-9 * chip.per) {
+            self.chips.remove(&what);
+        } else {
+            self.chips.insert(what, chip);
+        }
+    }
+
     /// What the number `what` was typed for, where it is still the one that `stands`.
     pub(crate) fn chip(&self, what: &str, stands: f64) -> Option<Chip> {
         self.chips.get(what).copied().filter(|c| close(c.stands, stands))

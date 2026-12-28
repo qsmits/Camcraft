@@ -132,7 +132,7 @@ pub fn on_page(world: &World, stored: &Operation, typed: &Typed, page: &Operatio
     };
     let mut out = numbers::at(&op, spindle, &to, (follows, other_tool), &stood);
     if let Some(m) = &moved {
-        m.keep(&mut out.origins);
+        m.keep(&mut out.origins, new.diameter);
     }
     out.speed = moved;
     hold_to_share(&mut out.params, |n| op.origins.of(n) == Origin::Given);

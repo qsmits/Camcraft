@@ -97,9 +97,10 @@ pub(crate) fn speed_on(rpm: f64, d: f64, to: &Cut<'_>, marks: &NumberOrigins) ->
 }
 
 impl MovedSpeed {
-    /// The marks with what the speed was typed for.
-    pub(crate) fn keep(&self, marks: &mut NumberOrigins) {
-        marks.chips.insert(SPEED.to_owned(), Chip { stands: self.now, per: self.per, teeth: None });
+    /// The marks with what the speed was typed for; `d`: the diameter that it runs on now.
+    pub(crate) fn keep(&self, marks: &mut NumberOrigins, d: f64) {
+        let of = |per| Chip { stands: self.now, per, teeth: None };
+        marks.keep(SPEED.to_owned(), of(self.per), Some(of(self.now * d)));
     }
 }
 
@@ -150,7 +151,8 @@ pub(crate) fn at<'a>(op: &Operation, spindle: Option<f64>, to: &Cut<'_>, follow:
         }
     });
     for m in &out.feeds {
-        out.origins.chips.insert(key(m.what), Chip { stands: m.now, per: m.per, teeth: m.teeth });
+        let plain = Stood { rpm: Some(rpm), tool: to.tool, away: false }.chip(&op.params, m.now);
+        out.origins.keep(key(m.what), Chip { stands: m.now, per: m.per, teeth: m.teeth }, plain);
     }
     out
 }
@@ -236,8 +238,8 @@ pub(crate) fn remembered(op: &Operation, at: &Cut<'_>) -> NumberOrigins {
             marks.chips.insert(key(what), chip);
         }
     }
-    if let Some(m) = op.spindle_rpm.filter(|_| !marks.held_speed).and_then(|rpm| speed_on(rpm, at.tool.diameter, at, &marks).map(|m| MovedSpeed { now: rpm, ..m })) {
-        m.keep(&mut marks);
+    if let Some((rpm, m)) = op.spindle_rpm.filter(|_| !marks.held_speed).and_then(|rpm| Some((rpm, speed_on(rpm, at.tool.diameter, at, &marks)?))) {
+        marks.chips.insert(SPEED.to_owned(), Chip { stands: rpm, per: m.per, teeth: None });
     }
     marks
 }
@@ -294,7 +296,7 @@ fn moved(was: &Operation, now: &Operation, sure: &NumberOrigins, (from, to, same
     out.speed = speed;
     out.origins.held_speed = free && nobodys && spindle.is_some();
     if let Some(m) = &out.speed {
-        m.keep(&mut out.origins);
+        m.keep(&mut out.origins, to.tool.diameter);
     }
     origins::copy(&mut out.params, &now.params, Some(&given));
     given.iter().for_each(|what| { out.origins.chips.remove(what); });
