@@ -120,6 +120,20 @@ fn another_plate_that_must_stay_does_not_keep_the_first_one_down() {
 }
 
 #[test]
+fn the_plate_of_the_seated_vise_that_must_stay_does_not_keep_another_one_down() {
+    let (mut j, vise, plate, spare, other) = two_plates();
+    let (p, o, top) = (pose(&j.0, &plate), pose(&j.0, &other), -2.0 - base());
+    let (x, y) = (p.x + 5.0, p.y + 10.0);
+    mesh(&mut j, "Rail", &[(Point3::new(x, y, top + 1.0), Point3::new(x + 10.0, y + 10.0, top + 11.0))]);
+    let said = SeatFixture::new(&j.0, &vise).expect("seats").left().unwrap_or_default().to_owned();
+    assert!(said.contains(&format!("'{plate}' stays where it is")) && said.contains("'Rail'"), "{said}");
+    assert!(!said.contains(&format!("'{other}'")), "{said}");
+    assert_eq!(seat_it(&mut j, &vise), names(&[&vise, &spare, &other]));
+    assert!(is(way(o, pose(&j.0, &other)), 0.0, 2.0));
+    assert_eq!(mounted(&j.0, &spare).as_deref(), Some(other.as_str()));
+}
+
+#[test]
 fn each_vise_that_leaves_its_hole_or_its_plate_is_named() {
     for bolted in [true, false] {
         let (mut j, vise, plate) = wide(true);
@@ -134,6 +148,7 @@ fn each_vise_that_leaves_its_hole_or_its_plate_is_named() {
         assert!(said.contains("stands at the stock") && said.contains(&format!("'{vise}' is no longer bolted to '{plate}'")), "{said}");
         let how = if bolted { "is no longer bolted to" } else { "no longer stands on" };
         assert!(said.contains(&format!("'{spare}' {how} '{plate}'")), "{said}");
+        assert_eq!(said.matches(&format!("'{spare}' ")).count(), 1, "said one time: {said}");
         assert_eq!(seat_it(&mut j, &vise), names(&[&vise, &spare]));
         assert_eq!(mounted(&j.0, &spare), None);
     }
