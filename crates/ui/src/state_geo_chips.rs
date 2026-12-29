@@ -118,7 +118,7 @@ impl State {
     pub fn geo_chips(&self) -> Vec<GeoChip> {
         let key = crate::geo_chip_cache::ChipKey {
             geo: &self.op_ui.geo,
-            kind: std::mem::discriminant(self.op_ui.params()),
+            kind: std::mem::discriminant(&self.op_ui.params),
             unit: self.units(),
             geometry: model::geometry_revision(),
             model: model::model_revision(),
@@ -148,7 +148,7 @@ impl State {
         // the same walk generation joins the picks through, so a
         // chip's side name is the side the program cuts with.
         // #6463: the Rotary Guided's picks read as the guides they join.
-        let sides = match self.op_ui.params() {
+        let sides = match self.op_ui.params {
             OpParams::RotaryFlow { .. } => Some(operation::rotary_flow_sides(&self.world, &self.op_ui.geo)),
             OpParams::RotaryGuided { .. } => Some(operation::rotary_guided_guides(&self.world, &self.op_ui.geo)),
             _ => None,

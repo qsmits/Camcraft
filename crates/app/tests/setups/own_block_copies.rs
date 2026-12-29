@@ -88,7 +88,8 @@ fn a_copy_beside_the_block_is_held_by_its_number() {
 #[test]
 fn a_copy_in_the_block_posts() {
     for order in ORDERS {
-        posts(&copied(vec![("Long", high(-17.0))], 8.0, order, None));
+        // The two slots are in the block, one on each side of the casting. At X-9 the copy would cut into it (#9434).
+        posts(&copied(vec![("Long", high(17.0))], -34.0, order, None));
     }
 }
 

@@ -418,7 +418,7 @@ fn spindle_hold_a_tap_speed_edit_moves_the_operation_digest() {
     let after = op_stamp(&world, &op, "Tap1");
     assert_ne!(before, after, "the tap digest reads the tool speed");
 
-    // A faster milling tool takes no typed feed along: no churn.
+    // The same edit on a milling operation: no churn.
     let mill = catalog().into_iter().find(|(n, _)| *n == "EM-0400-2FL").map(|(_, t)| t).expect("catalog mill");
     h.execute(&world, AddTool::new(&world, "EM", mill.clone()).expect("add mill"));
     h.execute(
@@ -432,7 +432,7 @@ fn spindle_hold_a_tap_speed_edit_moves_the_operation_digest() {
     assert!(m_before.is_some(), "the face operation carries a digest");
     h.execute(
         &world,
-        ChangeTool::new(&world, "EM", camcraft_app::tools::Tool { rpm: 15_000.0, ..mill }).expect("mill edit"),
+        ChangeTool::new(&world, "EM", camcraft_app::tools::Tool { rpm: 9_000.0, ..mill }).expect("mill edit"),
     );
     let op = model::find_by_name(&world, "Face1")
         .and_then(|e| model::operation_of(&world, &e))

@@ -16,7 +16,7 @@ pub struct EditOperationLinks {
     name: String,
     prev: Operation,
     next: Operation,
-    kept: Option<String>,
+    review: crate::commands::turn_places::Review,
 }
 
 impl EditOperationLinks {
@@ -29,7 +29,7 @@ impl EditOperationLinks {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
-        let prev = model::operation_of(world, &entity)
+        let prev = model::stored_operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         if let Some(why) = prev.params.face_floor_stock_refusal() {
             return Err(CommandError::Invalid(why.into()));
@@ -38,7 +38,6 @@ impl EditOperationLinks {
             stamp: None,
             ..prev.clone()
         };
-        let mut kept = None;
         if let Some(tool) = tool {
             tool_door(world, &next.params, tool)?;
             // Reassigning the tool meets the tool law (M10.1 B); naming
@@ -51,16 +50,22 @@ impl EditOperationLinks {
                 // seeds the op's milling feed; #2598: a Drill or Thread
                 // op takes the new tool's stated feed (same undo step).
                 if let Some(t) = model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)) {
-                    // The stated Vc and feed per tooth stay (owner, 23 Dec),
-                    // and #5172: a tool that spins no spindle drops the
+                    // #5172: a tool that spins no spindle drops the
                     // operation's speed override; a spinning tool must
                     // accept the override that the operation keeps.
-                    let old = model::find_by_name(world, &prev.tool).and_then(|e| model::tool_of(world, &e));
-                    let changed = crate::tool_change::on_tool_change(world, &next, old.as_ref(), tool, &t);
-                    if let Some(rpm) = changed.spindle_rpm {
-                        validate_spindle_rpm(world, tool, &changed.params, rpm)?;
+                    if !crate::posting::spins_spindle(t.kind) {
+                        next.spindle_rpm = None;
+                    } else if let Some(rpm) = next.spindle_rpm {
+                        validate_spindle_rpm(world, tool, &next.params, rpm)?;
                     }
-                    (next.params, next.spindle_rpm, next.origins, kept) = (changed.params, changed.spindle_rpm, changed.origins, changed.kept);
+                    if let Some(p) = crate::cutting_rows::retargeted_params(
+                        &next.params,
+                        &t,
+                        crate::stock_material::in_force(world, prev.setup.as_deref()),
+                        crate::cutting::material_of(world),
+                    ).or_else(|| crate::turn_feed::on_tool_change(world, prev.setup.as_deref(), &next.params, next.spindle_rpm, &prev.tool, &t)) {
+                        next.params = p;
+                    }
                 }
             }
             next.tool = tool.to_string();
@@ -98,14 +103,8 @@ impl EditOperationLinks {
             }
             next.src = src;
         }
-        Ok(EditOperationLinks { name: name.to_string(), prev, next, kept })
-    }
-
-    /// What a tool change kept of the operation's speed and feed, in words
-    /// (`tool_change`).
-    #[must_use]
-    pub fn kept(&self) -> Option<&str> {
-        self.kept.as_deref()
+        let review = crate::commands::turn_places::Review::edit(world, name, &prev, &next, Default::default());
+        Ok(EditOperationLinks { name: name.to_string(), prev, next, review })
     }
 }
 
@@ -113,12 +112,14 @@ impl Command for EditOperationLinks {
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
+            self.review.write(world, &entity, true);
         }
     }
 
     fn invert(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.prev.clone());
+            self.review.write(world, &entity, false);
         }
     }
 }

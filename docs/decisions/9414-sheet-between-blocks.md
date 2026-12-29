@@ -41,9 +41,8 @@ two times. In a debug build on a busy host, a ball of
 
 **Known limits.**
 
-- A sheet with a closed block on each of its outer sides, also below, reads as
-  closed. It is then only walls that are there three times, and a pocket of closed
-  blocks is the same mesh.
+- A sheet with a closed block on each of its outer sides, also below, read as
+  closed here. #9433 holds it (`9433-sheet-over-a-body.md`).
 - A block without a top, with two sides, and a closed block of the same outline on
   it reads as closed. Its facets are those of a tall block with a low block in it,
   and these two are closed (a row of `open_edge_tests`).

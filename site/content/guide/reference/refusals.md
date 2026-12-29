@@ -42,6 +42,7 @@ wrong, and usually what to do about it.
 | `gouge: program cuts below the model ...` | Simulating the whole program found material removed from the part. | Use **Simulate** and **Deviate** to find where, then fix the operation that cuts there. |
 | `... - fix the tool before posting` | An operation's tool is missing or cannot cut that kind of operation. | Pick a suitable tool on the operation's Geometry tab. |
 | `... violates 'Do not touch' ...` | A generated or modified toolpath brings the flutes, shank or holder closer than the stated clearance to a protected face or edge. | Increase clearance room, retract height or machining boundaries and regenerate; the post blocks NC output until clear. |
+| `one piece, two materials: ...` | A setup cuts what an earlier setup leaves behind, and the two state different materials. | Choose one of the answers in the Issues row. See [One piece has one material](@/guide/check-and-post/order-of-operations.md#one-piece-has-one-material). |
 | `<operation>: its last generation failed (...) - fix the cause and generate it again` | The last generation of the operation was refused, and the operation stores that failure. The old toolpath is kept for reference only. | Fix the cause that the reason names and generate it again. |
 
 A machine-limit refusal names the axis or setting and the limit the

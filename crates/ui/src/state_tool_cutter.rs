@@ -216,24 +216,3 @@ impl State {
         }
     }
 }
-
-impl State {
-    /// Land an edit of the tool `name`, or say why it is refused.
-    pub(crate) fn run_tool_edit(&mut self, name: &str, made: Result<camcraft_app::commands::ChangeTool, camcraft_app::commands::CommandError>) {
-        match made {
-            Ok(command) => {
-                let note = command.hold_note(); // #6878: the hold's line replaces the status
-                if command.unchanged() {
-                    // #7569: the edit lands on the tool as it is - show
-                    // the note, add no history entry, clear no redo.
-                    *self.status = note.unwrap_or_else(|| format!("tool {name} is unchanged: it has these values already"));
-                } else {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                    *self.status = note.unwrap_or_else(|| format!("tool {name} updated")) + &self.moved_tail();
-                }
-            }
-            Err(err) => self.refuse(crate::state::ErrorScope::Tool, format!("tool not updated: {err}")),
-        }
-    }
-}

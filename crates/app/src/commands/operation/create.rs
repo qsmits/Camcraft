@@ -7,7 +7,7 @@ use flecs_ecs::prelude::World;
 
 use crate::commands::{Command, CommandError};
 use crate::model;
-use crate::operation::{OpParams, SrcRef, origins::NumberOrigins};
+use crate::operation::{OpParams, SrcRef};
 use crate::schema::{Location, Operation, OperationMeta, Toolpath};
 use crate::setup;
 
@@ -18,9 +18,7 @@ use super::gates::{area_gate, family_gate, heights_gate, infeed_plan_gate, name_
 /// same lifecycle the tree and status surface are built around.
 pub struct CreateOperation {
     name: String,
-    pub(super) operation: Operation,
-    /// It as it was asked for, where the suggestion took the place of numbers of its tool.
-    pub(super) asked: Option<Box<Operation>>,
+    operation: Operation,
     /// The op's explicit position: the end of its setup's program order
     /// (#167), so the post and the tree run it after every sibling.
     meta: OperationMeta,
@@ -224,14 +222,16 @@ impl CreateOperation {
         let coolant = crate::setup_mount::machine_of(world, setup.as_deref())
             .1
             .map_or_else(Default::default, |m| crate::operation::CoolantMode::new_operation_default(&m));
-        let mut cmd = CreateOperation {
-            asked: None,
+        let cmd = CreateOperation {
             name: name.to_string(),
             meta: OperationMeta { order: Some(order), ..Default::default() },
             reordered,
             operation: Operation {
-                origins: NumberOrigins::of_new(world, &params, model::find_by_name(world, tool).and_then(|e| model::tool_of(world, &e)).as_ref().map(|t| (tool, t)), setup.as_deref(), spindle_rpm),
-                tool: tool.to_string(), src, params, stamp: None, setup,
+                tool: tool.to_string(),
+                src,
+                params,
+                stamp: None,
+                setup,
                 area: Default::default(),
                 coolant,
                 after: Default::default(),
@@ -239,7 +239,6 @@ impl CreateOperation {
                 spindle_rpm,
             },
         };
-        cmd.with_the_suggestion(world);
         if inspection {
             crate::operation::prepare_inspection(world, &cmd.operation).map_err(CommandError::Invalid)?;
         }
@@ -317,8 +316,9 @@ impl PasteOperation {
         slot_gate(world, context, &operation.src, &operation.params, &operation.tool)?;
         wire_gate(world, context, &operation.tool, &operation.params)?;
         area_gate(world, context, &operation.src, &operation.params)?;
+        operation.stamp = None;
+
         let (reordered, order) = append_position(world, context)?;
-        operation = Operation { stamp: None, ..super::edit_origins::for_its_setup(world, operation) };
         Ok(Self {
             name: name.to_owned(),
             operation,
@@ -357,9 +357,9 @@ pub struct DeleteOperation {
     member_drop: Option<crate::commands::pattern_folder::MemberDrop>,
     /// #4480: undo brings the failure record back with the operation.
     failure: Option<crate::operation::GenFailure>,
-    /// #7729: undo brings the imported probe measurements back with the
-    /// operation (the `failure` precedent: the data leaves with it).
+    /// #7729: the imported probe measurements come back too, as `failure`.
     probe_results: Option<crate::operation::ProbeResults>,
+    open: crate::open_feeds::OpenFeeds, // #9636
 }
 
 impl DeleteOperation {
@@ -367,7 +367,7 @@ impl DeleteOperation {
         let Some(entity) = model::find_by_name(world, name) else {
             return Err(CommandError::NotFound(name.to_string()));
         };
-        let operation = model::operation_of(world, &entity)
+        let operation = model::stored_operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{name}' is not an operation")))?;
         let cache = model::toolpath_of(world, &entity);
         Ok(DeleteOperation {
@@ -378,7 +378,7 @@ impl DeleteOperation {
             meta: model::operation_meta_of(world, &entity),
             member_drop: crate::commands::pattern_folder::MemberDrop::of(world, name),
             failure: crate::operation::failure_of(world, &entity),
-            probe_results: crate::operation::probe_results_of(world, &entity),
+            probe_results: crate::operation::probe_results_of(world, &entity), open: crate::open_feeds::of(world, &entity),
         })
     }
 }
@@ -407,7 +407,7 @@ impl Command for DeleteOperation {
         let entity = model::spawn(world, &self.name);
         model::set_transform(world, &entity, self.location);
         entity.entity_view(world).set(self.operation.clone());
-        entity.entity_view(world).set(self.meta.clone());
+        entity.entity_view(world).set(self.meta.clone()); crate::open_feeds::set(world, &entity, self.open);
         if let Some(cache) = &self.cache {
             entity.entity_view(world).set(cache.clone());
         }

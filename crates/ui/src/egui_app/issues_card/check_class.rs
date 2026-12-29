@@ -77,6 +77,7 @@ pub(crate) fn class(w: &Warning) -> CheckClass {
         | Warning::EngagementExceeded { .. }
         | Warning::RampTooSteep { .. }
         | Warning::GrooveThreadPattern { .. }
+        | Warning::CarvesRoundRecess { .. }
         | Warning::RestMaterialLeft { .. } => CheckClass::Advisory,
     }
 }
@@ -129,6 +130,7 @@ pub(crate) fn every_kind() -> Vec<Warning> {
         Warning::SectionUnjudged { at: 0, z_mm: 5.0 },
         Warning::BeyondReach { at: 0, mm: 6.0, x: 1.0, y: -10.0 },
         Warning::PlungeNotJudged { at: 0 },
+        Warning::CarvesRoundRecess { at: 0 },
     ]
 }
 
@@ -193,6 +195,7 @@ mod tests {
             // #7977 refresh: main took 37 (BeyondReach) and 38
             // (GrooveThreadPattern), so PlungeNotJudged takes the next free 39.
             Warning::PlungeNotJudged { .. } => 39,
+            Warning::CarvesRoundRecess { .. } => 41,
         }
     }
 

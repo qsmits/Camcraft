@@ -67,7 +67,7 @@ fn apply_applies_the_typed_number() {
 #[test]
 fn generate_lands_the_draft_and_the_typed_number_as_one_step() {
     let mut h = pair_page(&POCKETS);
-    h.state_mut().state.put_speed_in_draft(Some(4321.0));
+    h.state_mut().state.op_ui.spindle_rpm = Some(4321.0);
     type_in(&mut h, "Stepover", "0.7");
     let before = steps(&h);
     footer(&h, "Generate");
@@ -99,7 +99,7 @@ fn regenerate_in_issues_takes_the_typed_number() {
     h.state_mut().dock.unfold(&Tab::Issues);
     h.run_steps(4);
     // An edit of the draft too: the two land in one step.
-    h.state_mut().state.put_speed_in_draft(Some(4321.0));
+    h.state_mut().state.op_ui.spindle_rpm = Some(4321.0);
     type_in(&mut h, "Stock to leave", "0.7");
     let button = h.query_all_by_role_and_label(Role::Button, "Regenerate").next().expect("a stale row with Regenerate");
     button.click_accesskit();
@@ -119,6 +119,8 @@ fn regenerate_in_issues_takes_the_typed_number() {
 fn copy_in_the_row_menu_takes_the_typed_number() {
     let mut h = typed();
     h.get_by_label("Browser: P1").click_secondary();
+    h.run_steps(3);
+    h.get_by_label("More").click_accesskit();
     h.run_steps(3);
     h.get_by_label("Copy operation").click_accesskit();
     h.run_steps(6);
@@ -236,7 +238,7 @@ fn close_applies_the_typed_speed() {
 #[test]
 fn a_refused_edit_keeps_the_page_and_the_setup() {
     let mut h = two_setups();
-    if let OpParams::Pocket { bottom_z, .. } = &mut *h.state_mut().state.op_ui.by_user() {
+    if let OpParams::Pocket { bottom_z, .. } = &mut h.state_mut().state.op_ui.params {
         bottom_z.offset = 30.0; // over the top: no cut
     }
     stock_of_setup2(&h);
@@ -313,7 +315,7 @@ fn esc_and_discard_take_the_refusal_back() {
     h.key_press(Key::Escape);
     assert!(!refused_word(&mut h), "Esc took it back");
     refuse(&mut h);
-    h.state_mut().state.put_speed_in_draft(Some(4321.0));
+    h.state_mut().state.op_ui.spindle_rpm = Some(4321.0);
     h.state_mut().state.discard_page_edits();
     assert!(!refused_word(&mut h), "Discard edits took it back");
     assert!(h.query_by_label("Enter a finite number; previous value kept.").is_none(), "and the line at the field");
@@ -365,8 +367,7 @@ fn a_field_button_in_issues_applies_the_edits_of_the_page_that_it_leaves() {
         other => panic!("a contour, not {other:?}"),
     };
     let edit = |h: &mut H, to: f64, down: f64| {
-        let mut typing = h.state_mut().state.op_ui.by_user();
-        let OpParams::Contour { plunge_feed, stepdown, .. } = &mut *typing else { panic!("a contour") };
+        let OpParams::Contour { plunge_feed, stepdown, .. } = &mut h.state_mut().state.op_ui.params else { panic!("a contour") };
         (*plunge_feed, *stepdown) = (to, down);
     };
     let mut seen = Vec::new();

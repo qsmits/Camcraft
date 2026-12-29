@@ -38,6 +38,8 @@ mod first;
 mod good;
 #[path = "pattern_ahead/narrow_9319.rs"]
 mod narrow_9319;
+#[path = "pattern_ahead/next_part_9434.rs"]
+mod next_part_9434;
 #[path = "pattern_ahead/rest.rs"]
 mod rest;
 #[path = "pattern_ahead/stale.rs"]

@@ -11,8 +11,7 @@ use crate::setup;
 /// position with `None`). The stamp is KEPT: resolved heights and the
 /// stock's identity re-digest on the next question, so the operation
 /// reads Ok when the placements match and Stale when they do not - the
-/// staleness law answering, not this command assuming. Under another material
-/// there its numbers go down (`commands::follow`): where one moves, the stamp drops.
+/// staleness law answering, not this command assuming.
 pub struct SetOperationSetup {
     name: String,
     prev: Operation,
@@ -31,7 +30,7 @@ impl SetOperationSetup {
     ) -> Result<Self, CommandError> {
         let entity = model::find_by_name(world, op_name)
             .ok_or_else(|| CommandError::NotFound(op_name.to_string()))?;
-        let prev = model::operation_of(world, &entity)
+        let prev = model::stored_operation_of(world, &entity)
             .ok_or_else(|| CommandError::Invalid(format!("'{op_name}' is not an operation")))?;
         if let Some(why) = prev.params.face_floor_stock_refusal() {
             return Err(CommandError::Invalid(why.into()));

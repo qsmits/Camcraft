@@ -23,6 +23,7 @@ fn the_marks_survive_a_restart_and_an_empty_set_is_no_key() {
         machine_stars_seeded: true,
         new_project_inch: true,
         show_machine_type: true,
+        ..LibraryPrefs::default()
     };
     let on = ViewPrefs { library, ..ViewPrefs::default() };
     prefs::save(&path, &on).expect("save");
@@ -74,4 +75,14 @@ fn an_unstar_is_kept_across_a_reload_and_the_migration_runs_once() {
     assert!(!back.library.machine_is_favorite("old-a.mch"), "the unstar stays after a reload");
     let (old, _) = ViewPrefs::from_json(r#"{"format":"camcraft-prefs/1","favoriteMachines":["x"]}"#).expect("old file");
     assert!(!old.library.machine_stars_seeded, "a file from before the migration has not run it");
+}
+
+/// #9427: the machine files that the user loaded from any folder.
+#[test]
+fn the_loaded_machine_files_survive_a_restart() {
+    let text = r#"{"format":"camcraft-prefs/1","machineFiles":["/shop/a.mch","","/shop/a.mch"]}"#;
+    let (p, _) = ViewPrefs::from_json(text).expect("reads");
+    let back: serde_json::Value = serde_json::from_str(&p.to_json()).expect("json");
+    assert_eq!(back["machineFiles"], serde_json::json!(["/shop/a.mch"]), "kept, each path once");
+    assert!(!ViewPrefs::default().to_json().contains("machineFiles"), "no key when empty");
 }

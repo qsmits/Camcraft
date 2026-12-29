@@ -46,7 +46,7 @@ impl State {
             op,
             doc_version: self.doc_version,
             draft_name: self.op_ui.name.clone(),
-            draft: self.op_ui.params().clone(),
+            draft: self.op_ui.params.clone(),
             draft_area: self.op_ui.area.clone(),
         })
     }
@@ -71,7 +71,7 @@ impl State {
         // The draft the user is correcting: any edit retires the old
         // sentence - it was about the values before the edit.
         self.op_ui.name == ctx.draft_name
-            && *self.op_ui.params() == ctx.draft
+            && self.op_ui.params == ctx.draft
             && self.op_ui.area == ctx.draft_area
     }
 
@@ -157,8 +157,8 @@ pub fn apply_refusal(live: Option<&OpParams>, draft: &OpParams) -> Option<String
 /// does not show.
 pub(crate) fn face_order(world: &World, setup: Option<&str>, page: &crate::state::OpUi) -> Option<String> {
     use crate::egui_app::heights_row::note_z;
-    let OpParams::Face { .. } = page.params() else { return None };
-    let at = camcraft_app::operation::resolve_params(world, setup, Some(&page.src()), page.params()).ok()?;
+    let OpParams::Face { .. } = &page.params else { return None };
+    let at = camcraft_app::operation::resolve_params(world, setup, Some(&page.src()), &page.params).ok()?;
     let (top, cut) = at.face_top.zip(at.bottom).filter(|(top, cut)| top < cut)?;
     let z = |z: f64| note_z(world, setup, page.params.tilt(), z).ok();
     Some(format!("Top Z (first cut level) at {} is below Cut Z at {}. Raise Top Z or lower Cut Z.", z(top)?, z(cut)?))

@@ -1,6 +1,7 @@
 //! The stock page's workpiece material (#2015): the material the active
 //! setup's stock is, which picks the tools' cutting-data rows its
-//! operations run. The stock is the one place that states it. A pick is one undoable `SetStockMaterial`,
+//! operations are seeded from (the stock's, else the document's, else
+//! each tool's Unknown row). A pick is one undoable `SetStockMaterial`,
 //! queued like every page edit.
 //! Provenance: our own page law.
 
@@ -12,38 +13,37 @@ use crate::state::{CommandKind, State};
 
 use super::fields::combo;
 
-/// The picker's first entry, while the stock has no material.
-pub(super) const NOT_STATED: &str = "Not stated";
+/// The picker's first entry: the stock states none.
+pub(super) const DOCUMENT: &str = "As the document";
 
 /// Draw the row; a hint while the setup has no stock to state it on.
 pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
     let active = camcraft_app::setup::active(&state.world);
     if camcraft_app::setup::stock_entity(&state.world, active.as_deref()).is_none() {
         ui.label("Set a stock to state its workpiece material.");
+        two_materials(ui, state, active.as_deref());
         return;
     }
-    // A material that a project of before stated for the document reads as that of the stock.
-    let now = camcraft_app::stock_material::in_force(&state.world, active.as_deref());
-    // One block has one material: the setup that the stock comes from states it.
-    if let Some(source) = camcraft_app::stock_material::source_setup(&state.world, active.as_deref()).filter(|s| Some(s) != active.as_ref()) {
-        super::layout::prop_row_hint(ui, "Workpiece material", &format!("this setup takes over the stock of {source}: its material is set on the stock there"), |ui| {
-            super::layout::list_row_wrapped(ui, format!("{} (stock of {source})", now.map_or(NOT_STATED, |m| m.label())))
-        });
-        return;
-    }
-    let first = usize::from(now.is_none());
-    let mut names: Vec<&str> = [NOT_STATED][..first].to_vec();
+    let now = camcraft_app::stock_material::of_setup(&state.world, active.as_deref());
+    let mut names: Vec<&str> = vec![DOCUMENT];
     names.extend(WorkMaterial::ALL.iter().map(|m| m.label()));
-    let mut idx = now.and_then(|m| WorkMaterial::ALL.iter().position(|x| *x == m)).map_or(0, |i| i + first);
-    ui.horizontal(|ui| {
-        // #1119: the label names the combo.
-        let lab = ui.label("Workpiece material");
-        super::layout::named_by(ui, lab.id, |ui| combo(ui, "stock.material", &mut idx, &names));
-    })
-    .response
-    .on_hover_text("The operations on this stock take the values of their tools for this material");
-    let picked = idx.checked_sub(first).and_then(|i| WorkMaterial::ALL.get(i).copied());
+    let mut idx = now.and_then(|m| WorkMaterial::ALL.iter().position(|x| *x == m)).map_or(0, |i| i + 1);
+    super::layout::prop_row_hint(
+        ui,
+        "Workpiece material",
+        "Picks each tool's cutting-data row for this setup's operations: the stock's material, else the document's, else the tool's Unknown row",
+        |ui| combo(ui, "stock.material", &mut idx, &names),
+    );
+    two_materials(ui, state, active.as_deref());
+    let picked = idx.checked_sub(1).and_then(|i| WorkMaterial::ALL.get(i).copied());
     if picked != now {
         state.pending.push_back(CommandKind::SetStockMaterial(picked));
+    }
+}
+
+/// #9632: the other material that the piece of the setup has, and that the post waits.
+fn two_materials(ui: &mut Ui, state: &State, setup: Option<&str>) {
+    if let Some(note) = super::issues_card::one_piece_rows::note(state, setup) {
+        super::layout::note(ui, note);
     }
 }

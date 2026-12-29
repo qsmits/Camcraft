@@ -75,7 +75,7 @@ pub use kinds::*;
 mod pick_adaptive; mod pick_tabs; // #7882
 mod pick_kinds;
 pub use pick_kinds::*;
-mod seed; pub mod tool_seed; pub mod origins; pub mod origins_file; pub mod feed_hold; pub(crate) mod numbers; pub(crate) mod cut_feeds; pub(crate) mod chip_limit; mod landing; pub(crate) mod shipped_start; pub mod recipe; // flow slice 12d
+mod seed;
 pub use seed::{free_name, free_name_avoiding, seed_condition, seed_face_plane, seed_for_tool, seed_params, seed_source};
 // #6888: the seed behind every Auto row, one home for the pages and MCP.
 mod auto_seed;
@@ -188,6 +188,7 @@ pub mod wire_op;
 pub mod wire_comp;
 mod agie_profile;
 mod agie_die;
+mod agie_solid;
 mod planner_switch;
 pub use planner_switch::{PHASE1_KINDS, check_engine, planner_engine};
 // #7382: the Settings choice of the planner, read at each collect.
@@ -199,6 +200,7 @@ pub mod stage_ports;
 // #7534: the rows of that graph that edit the operation (via the panel's command).
 pub mod stage_edit;
 mod stage_values;
+pub(crate) use agie_solid::agie_solid_walls;
 pub(crate) use agie_profile::{AgieSketch, agie_job, agie_quality, agie_sketch_job};
 mod wire_ruled;
 pub(crate) mod wire_sketch;
@@ -284,6 +286,7 @@ fn boundary_chain_error(error: boundary_chains::BoundaryError) -> GenError {
     }
 }
 mod contour_open;
+mod contour_leave;
 // The Limit boundary of a 2D Contour: its rings cut only inside it.
 mod contour_limit;
 mod contour_sketch_pick;
@@ -298,9 +301,12 @@ pub(crate) use contour_chain_rows::{reconcile_chain_rows, side_edit_sane, side_p
 mod chamfer_edge_z;
 mod chamfer_sketch;
 pub(crate) use chamfer_sketch::is_sketch_chamfer;
+mod dxf_outline;
+pub(crate) use dxf_outline::unsure_role;
 mod plasma_sketch;
 pub(crate) mod area_sketch;
 mod finish_clip;
+pub(crate) mod copy_parts;
 pub(crate) mod finish_scope;
 mod finish_picks;
 mod finish_entry;
@@ -346,9 +352,11 @@ mod drill_prior; mod deep_start_note; // #4095: the note of a deepened start wit
 mod carried_stock;
 pub(crate) mod standing_path; // #9175: a path in the stock beside the own block
 mod standing_way; pub mod empty_block; // #9357: the note about a block that no law reads
-pub(crate) use carried_stock::READ_AS_OUTER_BOX;
+pub(crate) use carried_stock::{READ_AS_OUTER_BOX, distrusts_carried_prior};
 pub use carried_stock::{CARRIED_OUTSIDE_DECLARED, CARRIED_OUTSIDE_NOTED, DECLARED_GAPS_NOTED, DECLARED_OVER_NOTED, carried_problems};
 pub(crate) use drill_prior::reads_prior;
+// #9475 blocker: the post gate's ahead walk asks this per operation.
+pub(crate) use stamp_modules::stamp_9441::reads_ahead_of_own_setup;
 mod plunge_solid;
 mod predrilled_typed;
 pub use predrilled_typed::{TYPED_HOLE_NEEDS_ENTRY, TYPED_HOLE_NOT_CENTER_CUTTING, TYPED_HOLE_POCKET_ONLY, TYPED_HOLE_POSED};
@@ -395,12 +403,12 @@ mod clearance_stock; mod exact_loop; pub mod exact_ride; mod exact_words; // #65
 mod prior_reread;
 mod first_traverse;
 mod first_traverse_entry;
-mod first_traverse_live; mod carried_top; mod on_standing_top; mod standing_top; pub(crate) use standing_top::StandingCorners; // #9164
+mod first_traverse_live; mod carried_top; mod on_standing_top; mod standing_top; pub(crate) use standing_top::{StandingCorners, corners_of, first_entered, upright_box}; // #9164
 mod first_traverse_script_cache;
 // #7469: the words a post refusal gives.
 mod plunge_text;
 mod post_hold;
-pub use plunge_text::plunge_named;
+pub use plunge_text::{TWO_WAY_TURN, on_a_two_way_turn, plunge_named};
 pub use post_hold::{hold_inputs, post_hold, status_word, HoldInputs, PostHold};
 pub use first_traverse_live::{cache_revision as display_revision, effective_warnings as first_traverse_effective_warnings, entity_warnings as first_traverse_entity_warnings, entity_warnings_cached as first_traverse_entity_warnings_cached, post_warnings as first_traverse_post_warnings, post_warning, finding_of};
 pub use first_traverse_script_cache::script_digest_computes;
@@ -412,9 +420,9 @@ mod tilted_top;
 mod top_stock; mod contour_exit; mod contour_first_plan; mod contour_travel;
 // #5611: a contour tab's height counts from the stock's bottom under a through cut.
 mod tab_stock; mod tab_lift_last;
-mod stock_top_law;
+mod stock_top_law; mod round_top;
 // #9001: the shank and the holder on a lateral rapid.
-mod prism_stock; mod rapid_copies; mod rapid_stack; mod round_cover;
+mod blocks_beside; mod blocks_unread; mod feed_copies; mod plunge_copies; mod prism_stock; mod rapid_clip; mod rapid_copies; mod rapid_stack; mod round_cover;
 // #266: a tap judged at its thread's core.
 mod tap_core;
 pub mod tap_pair;

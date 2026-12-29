@@ -114,7 +114,7 @@ pub fn take(state: &mut State, pick: GeoSel) {
     let Some(draft) = state.tilt_face.as_mut() else { return };
     match solved {
         Ok(t) => {
-            if let Some(Some(slot)) = state.op_ui.by_user().tilt_slot() {
+            if let Some(Some(slot)) = state.op_ui.params.tilt_slot() {
                 slot.a_deg = t.a_deg;
                 slot.b_deg = t.b_deg;
             }

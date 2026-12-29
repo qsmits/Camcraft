@@ -14,19 +14,19 @@
 
 use std::collections::HashMap;
 
-use super::prior::{acquit_dives_under, prior_surface};
 use super::rapids::RINGS;
-use super::types::Warning;
-use crate::cl::Toolpath;
 use crate::geo2d::Point2;
-use crate::geometry::{Point3, Triangle};
-use crate::stock_sim::Columns;
+use crate::geometry::{Aabb, Point3, Triangle};
 
 /// The fewest sides of a mesh that is read as a round.
 const LEAST_SIDES: usize = 16;
 
 /// The sides of [`RoundBar::solid`]. It stands 0.003 mm out of a 300 mm bar.
 const SOLID_SIDES: usize = 512;
+
+/// The points of [`RoundBar::rims`] on each end. The top between two of them is
+/// 0.0002 mm under that of a 300 mm bar.
+const RIM_POINTS: usize = 2048;
 
 /// An axis nearer to level (or to upright) than this is level (or upright).
 const LEVEL: f64 = 1e-9;
@@ -46,6 +46,12 @@ pub struct RoundBar {
 /// `p + d * t`.
 fn along(p: Point3, d: Point3, t: f64) -> Point3 {
     Point3::new(p.x + d.x * t, p.y + d.y * t, p.z + d.z * t)
+}
+
+/// Point `k` of `n` on the circle of radius `r` about `hub`, in the plane of `u` and `v`.
+fn rim_point(hub: Point3, (u, v): (Point3, Point3), r: f64, k: usize, n: usize) -> Point3 {
+    let (s, c) = (std::f64::consts::TAU * (k % n) as f64 / n as f64).sin_cos();
+    along(along(hub, u, r * c), v, r * s)
 }
 
 impl RoundBar {
@@ -93,6 +99,15 @@ impl RoundBar {
         round.then_some(Self { start, axis, length, radius })
     }
 
+    /// The bar in another frame: `to` moves a point there and keeps each length.
+    #[must_use]
+    pub fn moved(&self, to: impl Fn(Point3) -> Point3) -> Self {
+        let start = to(self.start);
+        let run = to(along(self.start, self.axis, self.length)) - start;
+        let axis = Point3::new(run.x / self.length, run.y / self.length, run.z / self.length);
+        Self { start, axis, ..*self }
+    }
+
     /// The size of the axis seen from +Z: 1 for a bar that lies, 0 for one that stands.
     fn lying(&self) -> f64 {
         self.axis.x.hypot(self.axis.y)
@@ -108,6 +123,18 @@ impl RoundBar {
     #[must_use]
     pub fn top(&self) -> f64 {
         self.start.z.max(self.start.z + self.axis.z * self.length) + self.radius * self.lying()
+    }
+
+    /// The box round the bar, along the axes of its frame (#9404, #9412).
+    #[must_use]
+    pub fn bounds(&self) -> Aabb {
+        let (a, u) = (self.start, self.axis);
+        let b = along(a, u, self.length);
+        // A disc square to the axis goes out along X by the part of the axis across X.
+        let half = Point3::new(u.y.hypot(u.z), u.x.hypot(u.z), u.x.hypot(u.y));
+        let far = |low: f64, high: f64, half: f64| (low.min(high) - self.radius * half, low.max(high) + self.radius * half);
+        let (x, y, z) = (far(a.x, b.x, half.x), far(a.y, b.y, half.y), far(a.z, b.z, half.z));
+        Aabb { min: Point3::new(x.0, y.0, z.0), max: Point3::new(x.1, y.1, z.1) }
     }
 
     /// The top of the bar over `q`; `None` where no metal is.
@@ -168,19 +195,33 @@ impl RoundBar {
         })
     }
 
-    /// The top of the bar under a disc about `q`: an upper bound, that of a bar
-    /// with no ends. `None` where the disc is beside the bar. Level bars only.
-    fn top_under(&self, q: Point2, r: f64) -> Option<f64> {
-        let (_, aside) = self.aside(q)?;
-        let near = (aside.abs() - r).max(0.0);
-        (near < self.radius).then(|| self.start.z + (self.radius * self.radius - near * near).sqrt())
-    }
-
     /// A closed solid of many sides that holds the bar, for the re-reads that
     /// clear a rapid. Its ends are the ends of the bar.
     #[must_use]
     pub fn solid(&self) -> Vec<Triangle> {
         let far = self.radius / (std::f64::consts::PI / SOLID_SIDES as f64).cos();
+        let (u, v) = self.across();
+        let end = along(self.start, self.axis, self.length);
+        let at = |hub: Point3, k: usize| rim_point(hub, (u, v), far, k, SOLID_SIDES);
+        (0..SOLID_SIDES)
+            .flat_map(|k| {
+                let (a, b, c, d) = (at(self.start, k), at(self.start, k + 1), at(end, k + 1), at(end, k));
+                [Triangle::new(a, b, c), Triangle::new(a, c, d), Triangle::new(self.start, b, a), Triangle::new(end, d, c)]
+            })
+            .collect()
+    }
+
+    /// Points on the true round at the two ends of the bar: what a turn of the
+    /// work, or a tool from any side, meets as its highest metal (#9400).
+    #[must_use]
+    pub fn rims(&self) -> Vec<Point3> {
+        let across = self.across();
+        let end = along(self.start, self.axis, self.length);
+        [self.start, end].into_iter().flat_map(|hub| (0..RIM_POINTS).map(move |k| rim_point(hub, across, self.radius, k, RIM_POINTS))).collect()
+    }
+
+    /// Two directions of size 1 across the axis, square to each other.
+    fn across(&self) -> (Point3, Point3) {
         // The world axis that is farthest from the bar's own gives the frame.
         let (x, y, z) = (self.axis.x.abs(), self.axis.y.abs(), self.axis.z.abs());
         let other = if z <= x && z <= y {
@@ -193,37 +234,7 @@ impl RoundBar {
         let raw = self.axis.cross(other);
         let size = raw.dot(raw).sqrt();
         let u = Point3::new(raw.x / size, raw.y / size, raw.z / size);
-        let v = self.axis.cross(u);
-        let end = along(self.start, self.axis, self.length);
-        let at = |hub: Point3, k: usize| {
-            let (s, c) = (std::f64::consts::TAU * (k % SOLID_SIDES) as f64 / SOLID_SIDES as f64).sin_cos();
-            along(along(hub, u, far * c), v, far * s)
-        };
-        (0..SOLID_SIDES)
-            .flat_map(|k| {
-                let (a, b, c, d) = (at(self.start, k), at(self.start, k + 1), at(end, k + 1), at(end, k));
-                [Triangle::new(a, b, c), Triangle::new(a, c, d), Triangle::new(self.start, b, a), Triangle::new(end, d, c)]
-            })
-            .collect()
-    }
-
-    /// [`super::acquit_by_prior`] for a dive beside this bar, as
-    /// [`super::RoundStock::acquit_by_prior`] is for an upright round. A
-    /// contact that a tool thinner by one cell diagonal does not have can have no
-    /// column centre under the tool, so it is read wider by that diagonal. A
-    /// deeper dive is read as before, where the centre of the tool is in from the
-    /// ends of the bar by that diagonal: [`Self::top_under`] knows no ends, and past
-    /// one the metal that the rim meets can have no column centre under the tool.
-    /// A bar that is not level is always read wider.
-    pub fn acquit_by_prior(&self, path: &Toolpath, prior: &Columns<'_>, tool_r: f64, z_tol: f64, warns: &mut Vec<Warning>) {
-        let diagonal = prior.cell() * std::f64::consts::SQRT_2;
-        let level = self.axis.z.abs() <= LEVEL;
-        acquit_dives_under(path, z_tol, warns, |q, tip| {
-            let on_axis = (q.x - self.start.x) * self.axis.x + (q.y - self.start.y) * self.axis.y;
-            let inside = (diagonal..=self.length - diagonal).contains(&on_axis);
-            let deep = level && inside && tool_r > diagonal && self.top_under(q, tool_r - diagonal).is_some_and(|top| tip < top);
-            prior_surface(prior, q, if deep { tool_r } else { tool_r + diagonal })
-        });
+        (u, self.axis.cross(u))
     }
 }
 

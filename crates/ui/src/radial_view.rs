@@ -93,7 +93,7 @@ impl RadiusHeight {
 /// The axis the open draft turns about, as its own kind judges it.
 fn axis(state: &State) -> Option<RadialView> {
     let setup = interact::shown_setup(state);
-    height_memo::radial_axis_of(&state.world, setup.as_deref(), &state.op_ui.src(), state.op_ui.params())
+    height_memo::radial_axis_of(&state.world, setup.as_deref(), &state.op_ui.src(), &state.op_ui.params)
 }
 
 /// The radius heights of the open operation, in the panel's order: the
@@ -102,7 +102,7 @@ pub(crate) fn heights(state: &State) -> Vec<RadiusHeight> {
     if !crate::interact_heights::operation_shown(state) {
         return Vec::new();
     }
-    let params = state.op_ui.params();
+    let params = &state.op_ui.params;
     let mut out = Vec::new();
     if let Some((clearance, retract)) = operation::ball_center_fields(params) {
         let (setup, src) = (interact::shown_setup(state), state.op_ui.src());

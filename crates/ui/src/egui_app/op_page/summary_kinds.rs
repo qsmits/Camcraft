@@ -109,12 +109,12 @@ fn default_source(p: &OpParams) -> &'static str {
 
 /// The tool, the feed and the coolant.
 pub(in super::super) fn tool(state: &State) -> String {
-    feed_of(state.op_ui.params()).map_or_else(String::new, |f| tool_line(state, f))
+    feed_of(&state.op_ui.params).map_or_else(String::new, |f| tool_line(state, f))
 }
 
 /// What the operation cuts, and its direction where it has one.
 pub(in super::super) fn geometry(state: &State) -> String {
-    let p = state.op_ui.params();
+    let p = &state.op_ui.params;
     let src = match p {
         OpParams::Bore { holes, .. } | OpParams::Thread { holes, .. } => match holes.len() {
             0 => "no holes".to_owned(),
@@ -136,7 +136,7 @@ pub(in super::super) fn geometry(state: &State) -> String {
 
 /// The heights as program Z.
 pub(in super::super) fn heights(state: &State) -> String {
-    let Some((clearance, (word, top), bottom, tilt)) = heights_of(state.op_ui.params()) else { return String::new() };
+    let Some((clearance, (word, top), bottom, tilt)) = heights_of(&state.op_ui.params) else { return String::new() };
     let tail = match bottom {
         Bottom::At(b) => return program_z(state, tilt, &[("Clearance", clearance), (word, top), ("Bottom", b)]),
         Bottom::HoleFloors => "to each hole's floor",
@@ -147,7 +147,7 @@ pub(in super::super) fn heights(state: &State) -> String {
 
 /// The entry into material, and the start: automatic until picked.
 pub(in super::super) fn leads(state: &State) -> String {
-    let (entry, picked) = match state.op_ui.params() {
+    let (entry, picked) = match &state.op_ui.params {
         OpParams::Slot { entry, picks, .. } | OpParams::Circular { entry, picks, .. } => (*entry, !picks.start.is_empty()),
         OpParams::Bore { entry, picks, .. } => (*entry, !picks.start.is_empty()),
         OpParams::Pocket3D { entry, picks, .. } | OpParams::Offset2D { entry, picks, .. } => (*entry, !picks.start.is_empty()),
@@ -164,7 +164,7 @@ pub(in super::super) fn leads(state: &State) -> String {
 /// The Slot's width, its stepover, the depth per pass and the stock it
 /// leaves.
 pub(in super::super) fn slot_passes(state: &State) -> String {
-    let OpParams::Slot { width, stepover, stepdown, stock_to_leave, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Slot { width, stepover, stepdown, stock_to_leave, .. } = &state.op_ui.params else { return String::new() };
     let len = |v: f64| units::len(v, state.units(), 3);
     format!("width {}{DOT}stepover {}{DOT}depth {}{DOT}leave {}", len(*width), len(*stepover), len(*stepdown), len(*stock_to_leave))
 }
@@ -172,7 +172,7 @@ pub(in super::super) fn slot_passes(state: &State) -> String {
 /// The Circular's stepover, the depth per pass, the stock it leaves, and
 /// the vault.
 pub(in super::super) fn circular_passes(state: &State) -> String {
-    let OpParams::Circular { stepover, stepdown, stock_to_leave, vault, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Circular { stepover, stepdown, stock_to_leave, vault, .. } = &state.op_ui.params else { return String::new() };
     let len = |v: f64| units::len(v, state.units(), 3);
     let vault = if *vault { format!("{DOT}dome floor") } else { String::new() };
     format!("stepover {}{DOT}depth {}{DOT}leave {}{vault}", len(*stepover), len(*stepdown), len(*stock_to_leave))
@@ -180,7 +180,7 @@ pub(in super::super) fn circular_passes(state: &State) -> String {
 
 /// The Bore's strategy, the stock it leaves and its tolerance.
 pub(in super::super) fn bore_passes(state: &State) -> String {
-    let OpParams::Bore { strategy, stock_to_leave, tolerance, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Bore { strategy, stock_to_leave, tolerance, .. } = &state.op_ui.params else { return String::new() };
     let len = |v: f64| units::len(v, state.units(), 3);
     let name = match strategy {
         BoreStrategy::Rings => "Rings",
@@ -192,7 +192,7 @@ pub(in super::super) fn bore_passes(state: &State) -> String {
 
 /// The Thread's pitch, its hand and the infeed per pass.
 pub(in super::super) fn thread_passes(state: &State) -> String {
-    let OpParams::Thread { pitch, hand, infeed, external, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Thread { pitch, hand, infeed, external, .. } = &state.op_ui.params else { return String::new() };
     let len = |v: f64| units::len(v, state.units(), 3);
     let pitch = pitch.map_or_else(|| "pitch from the tool".to_owned(), |p| format!("pitch {}", len(p)));
     let hand = if matches!(hand, ThreadHand::Left) { "left hand" } else { "right hand" };
@@ -203,7 +203,7 @@ pub(in super::super) fn thread_passes(state: &State) -> String {
 /// The 3D Pocket's strategy, its step, the depth per pass and the stock it
 /// leaves.
 pub(in super::super) fn pocket3d_passes(state: &State) -> String {
-    let OpParams::Pocket3D { strategy, stepover, optimal_load, stepdown, stock_to_leave, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Pocket3D { strategy, stepover, optimal_load, stepdown, stock_to_leave, .. } = &state.op_ui.params else { return String::new() };
     let len = |v: f64| units::len(v, state.units(), 3);
     let step = if strategy.steps_by_load() { format!("load {:.0} %", optimal_load * 100.0) } else { format!("stepover {}", len(*stepover)) };
     let name = match strategy {
@@ -218,7 +218,7 @@ pub(in super::super) fn pocket3d_passes(state: &State) -> String {
 
 /// The 2D Offset's stepover, the depth per pass and the stock it leaves.
 pub(in super::super) fn offset_passes(state: &State) -> String {
-    let OpParams::Offset2D { stepover, stepdown, stock_to_leave, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Offset2D { stepover, stepdown, stock_to_leave, .. } = &state.op_ui.params else { return String::new() };
     let len = |v: f64| units::len(v, state.units(), 3);
     format!("stepover {}{DOT}depth {}{DOT}leave {}", len(*stepover), len(*stepdown), len(*stock_to_leave))
 }
@@ -226,27 +226,27 @@ pub(in super::super) fn offset_passes(state: &State) -> String {
 /// The Trochoidal slot's forward step, its engagement limit and the depth
 /// per pass.
 pub(in super::super) fn trochoid_passes(state: &State) -> String {
-    let OpParams::TrochoidalSlot { step, max_engagement, stepdown, stock_to_leave, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::TrochoidalSlot { step, max_engagement, stepdown, stock_to_leave, .. } = &state.op_ui.params else { return String::new() };
     let len = |v: f64| units::len(v, state.units(), 3);
     format!("step {}{DOT}engagement {max_engagement:.0}\u{b0}{DOT}depth {}{DOT}leave {}", len(*step), len(*stepdown), len(*stock_to_leave))
 }
 
 /// The Slot undercut's widening step and its width.
 pub(in super::super) fn undercut_passes(state: &State) -> String {
-    let OpParams::SlotUndercut(o) = state.op_ui.params() else { return String::new() };
+    let OpParams::SlotUndercut(o) = &state.op_ui.params else { return String::new() };
     let len = |v: f64| units::len(v, state.units(), 3);
     format!("stepover {}{DOT}width {}", len(o.stepover), len(o.width))
 }
 
 /// The V-Carve's floor clearing.
 pub(in super::super) fn vcarve_passes(state: &State) -> String {
-    let OpParams::VCarve { flat_clear, flat_stepover, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::VCarve { flat_clear, flat_stepover, .. } = &state.op_ui.params else { return String::new() };
     if *flat_clear { format!("flat clearing{DOT}floor stepover {}", units::len(*flat_stepover, state.units(), 3)) } else { "no flat clearing".to_owned() }
 }
 
 /// The 3D Finish's pattern, its cusp height and its stepover.
 pub(in super::super) fn finish3d_passes(state: &State) -> String {
-    let OpParams::Finish3D { pattern, tolerance, stepover, stepdown, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Finish3D { pattern, tolerance, stepover, stepdown, .. } = &state.op_ui.params else { return String::new() };
     let u = state.units();
     let len = |v: f64| units::len(v, u, 3);
     let name = super::super::super::mill3d_page::pattern_row::name(*pattern);
@@ -260,7 +260,7 @@ pub(in super::super) fn finish3d_passes(state: &State) -> String {
 
 /// The 3D Finish's chord tolerance.
 pub(in super::super) fn finish3d_accuracy(state: &State) -> String {
-    let OpParams::Finish3D { chord_tolerance, pattern, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Finish3D { chord_tolerance, pattern, .. } = &state.op_ui.params else { return String::new() };
     if !super::super::super::mill3d_page::pattern_row::fits_chords(*pattern) {
         return "no tolerance for this pattern".to_owned();
     }

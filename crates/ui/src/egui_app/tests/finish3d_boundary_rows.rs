@@ -57,7 +57,7 @@ fn finish3d_boundary_rows_stage_apply_undo_and_the_parallel_only_line() {
         st.op_tab = super::super::op_tabs::SECTIONS.iter().position(|s| *s == "Feeds").expect("a Feeds tab");
     }
     harness.run_steps(2);
-    if let OpParams::Finish3D { pattern, .. } = &mut *harness.state_mut().state.op_ui.by_user() {
+    if let OpParams::Finish3D { pattern, .. } = &mut harness.state_mut().state.op_ui.params {
         *pattern = FinishPattern::Parallel;
     } else {
         panic!("the draft is not a 3D Finish");
@@ -98,7 +98,7 @@ fn finish3d_boundary_rows_stage_apply_undo_and_the_parallel_only_line() {
     harness.run();
     assert_eq!(draft(&harness), Some((true, Some(op_feed))), "Auto off states the operation's feed");
     // The user's own number, as the field would commit it.
-    if let OpParams::Finish3D { boundary_feed, .. } = &mut *harness.state_mut().state.op_ui.by_user() {
+    if let OpParams::Finish3D { boundary_feed, .. } = &mut harness.state_mut().state.op_ui.params {
         *boundary_feed = Some(250.0);
     }
     harness.run();
@@ -120,7 +120,7 @@ fn finish3d_boundary_rows_stage_apply_undo_and_the_parallel_only_line() {
 
     // On another pattern the page names the refusal, and only with the box on.
     harness.state_mut().state.sync_ops_ui();
-    if let OpParams::Finish3D { pattern, boundary_pass, .. } = &mut *harness.state_mut().state.op_ui.by_user() {
+    if let OpParams::Finish3D { pattern, boundary_pass, .. } = &mut harness.state_mut().state.op_ui.params {
         (*pattern, *boundary_pass) = (FinishPattern::Scallop, true);
     }
     harness.run();
@@ -128,7 +128,7 @@ fn finish3d_boundary_rows_stage_apply_undo_and_the_parallel_only_line() {
         harness.query_by_label_contains(BOUNDARY_PASS_PARALLEL_ONLY).is_some(),
         "Scallop with the pass on shows the Parallel-only line"
     );
-    if let OpParams::Finish3D { boundary_pass, .. } = &mut *harness.state_mut().state.op_ui.by_user() {
+    if let OpParams::Finish3D { boundary_pass, .. } = &mut harness.state_mut().state.op_ui.params {
         *boundary_pass = false;
     }
     harness.run();

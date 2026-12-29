@@ -8,6 +8,7 @@ use super::*;
 
 /// One operation of the program, resolved for the sim: its cached
 /// moves and the atom its tool sweeps.
+#[derive(Clone)]
 pub(crate) struct Planned {
     /// The operation's name - the sim timeline's key for it.
     pub name: String,
@@ -64,6 +65,7 @@ pub(crate) struct Planned {
 }
 
 /// An undercut op's cut, for the field eye ([`Planned::undercut`]).
+#[derive(Clone)]
 pub(crate) struct UndercutPlan {
     pub cutter: camcraft_tools::undercut::Undercut,
     /// The neck's length above the head, mm.
@@ -383,6 +385,10 @@ pub(crate) fn pilot_pass(face: &mut Planned, pr: f64, len: f64) -> Planned {
         insert_bores: Vec::new(),
     }
 }
+
+#[path = "stock_sim_plan_placed.rs"]
+mod placed;
+pub(crate) use placed::{active_folder_of, plan_placed_ops, MOST_PLACED_COPIES, MOST_PLACED_MOVES};
 
 #[cfg(test)]
 #[path = "stock_sim_plan_tests.rs"]

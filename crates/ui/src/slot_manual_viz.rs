@@ -51,7 +51,7 @@ pub fn draft_points(state: &State) -> Option<([f64; 3], [f64; 3])> {
     {
         return None;
     }
-    let OpParams::Slot { a, b, top_z, tilt, .. } = state.op_ui.params() else {
+    let OpParams::Slot { a, b, top_z, tilt, .. } = &state.op_ui.params else {
         return None;
     };
     if ![a.x, a.y, b.x, b.y].iter().all(|v| v.is_finite()) {

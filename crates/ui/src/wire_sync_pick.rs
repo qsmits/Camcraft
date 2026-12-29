@@ -54,8 +54,8 @@ pub fn disarm(state: &mut State) {
 }
 
 /// The draft's sync pairs, when it is a 4-axis wire cut paired by sync points.
-fn pairs_mut(params: &mut OpParams) -> Option<&mut Vec<WireSyncPair>> {
-    match params {
+fn pairs_mut(state: &mut State) -> Option<&mut Vec<WireSyncPair>> {
+    match &mut state.op_ui.params {
         OpParams::WireContour(w) => w
             .four_axis
             .as_mut()
@@ -83,9 +83,7 @@ pub fn take(state: &mut State, pick: GeoSel) {
         return;
     }
     let half = state.wire_sync.half;
-    let mut typing = state.op_ui.by_user();
-    let Some(pairs) = pairs_mut(&mut typing) else {
-        drop(typing);
+    let Some(pairs) = pairs_mut(state) else {
         disarm(state);
         *state.status = String::from("wire sync: the open operation is not paired by sync points - pick stopped");
         return;
@@ -123,7 +121,7 @@ pub fn take(state: &mut State, pick: GeoSel) {
 /// while no 4-axis wire cut is open.
 pub(crate) fn segments(state: &State, aspect: f64) -> Vec<([f32; 2], [f32; 2])> {
     let mut out = Vec::new();
-    let OpParams::WireContour(w) = state.op_ui.params() else { return out };
+    let OpParams::WireContour(w) = &state.op_ui.params else { return out };
     let Some(f) = w.four_axis.as_ref().filter(|_| !state.op_ui.name.is_empty()) else { return out };
     let mvp = state.cam.mvp(aspect);
     for r in &state.wire_sync.rulings {

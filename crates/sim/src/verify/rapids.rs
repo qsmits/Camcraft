@@ -62,6 +62,10 @@
 //! ([`super::round_bar`]), so a sample in it is judged at that height, beside
 //! the reading above. It gets the same samples, toward its axis, and a station
 //! at each of its ends.
+//!
+//! The outline is joined from slices, and the widest line of a stock that leans
+//! or lies can be between two of them (#9360). Where the outline has no stock,
+//! a sample is read against the metal of the facets ([`super::sliced_stock`]).
 use super::laws::xy;
 use super::midpose;
 use super::probe::Cutter;
@@ -70,6 +74,7 @@ use super::rapids_radial;
 use super::rest::Rest;
 use super::round_bar::RoundBar;
 use super::round_stock::RoundStock;
+use super::sliced_stock::SlicedStock;
 use super::types::{Mode, VerifyContext, Warning};
 
 use crate::cl::{MoveKind, Toolpath};
@@ -125,6 +130,11 @@ pub(super) fn rapids_in_stock(
             bar.and_then(|b| b.top_at(q)).is_some_and(|top| tip < rest.surface_under(q, i, top) - cx.z_tol)
         };
         let stock_top = bar.map_or(cx.stock_top_z, |b| b.top().max(cx.stock_top_z));
+        let sliced = SlicedStock::of(cx);
+        // #9360: for a point past the outline, metal between the tip at `tip` and `below`, less the cuts before move `i`.
+        let past = |q: Point2, i: usize, tip: f64, below: f64| {
+            sliced.as_ref().is_some_and(|s| s.metal(q, tip, rest.surface_before(q, i).min(below)))
+        };
         for (i, m) in path.moves.iter().enumerate() {
             if m.kind != MoveKind::Rapid {
                 continue;
@@ -148,12 +158,19 @@ pub(super) fn rapids_in_stock(
                 let down = m.to.z < m.from.z - cx.z_tol;
                 let under = |(q, rho): (Point2, f64)| {
                     let tip = m.to.z + cutter.lift_at(rho);
-                    (in_stock(q) && tip < rest.surface_before(q, i) - cx.z_tol) || in_bar(q, tip, i)
+                    let read = if in_stock(q) { tip < rest.surface_before(q, i) - cx.z_tol } else { past(q, i, tip, m.from.z) };
+                    read || in_bar(q, tip, i)
                 };
-                if down && samples(a).any(under) {
+                let hit = down
+                    && (samples(a).any(under)
+                        || (!crate::stop::cut_short()
+                            && sliced
+                                .as_ref()
+                                .is_some_and(|s| s.uncut_in_capsule(rest, cutter, a, a, (m.to.z, m.from.z, d), i))));
+                if hit {
                     warns.push(Warning::RapidInStock { at: i });
                 }
-                if rest.law_failed() {
+                if rest.law_failed() || crate::stop::cut_short() {
                     return;
                 }
                 continue;
@@ -181,12 +198,16 @@ pub(super) fn rapids_in_stock(
                     it.chain(round.map(|r| r.nearest_on(a, b))).chain(ends).any(|c| {
                         samples(c).any(|(q, rho)| {
                             let tip = low + cutter.lift_at(rho);
-                            (in_stock(q) && tip < rest.surface_before(q, i)) || in_bar(q, tip, i)
+                            let read = if in_stock(q) { tip < rest.surface_before(q, i) } else { past(q, i, tip, f64::INFINITY) };
+                            read || in_bar(q, tip, i)
                         })
                     })
                 });
             let bad = marched
                 || (!above && super::rapids_capsule::uncut_in_capsule(rest, cutter, a, b, low, d, i))
+                || (!above
+                    && !crate::stop::cut_short()
+                    && sliced.as_ref().is_some_and(|s| s.uncut_in_capsule(rest, cutter, a, b, (low, f64::INFINITY, d), i)))
                 || (!crate::stop::cut_short() && rest.hidden_along(a, b, low, d, i));
             if rest.law_failed() || crate::stop::cut_short() {
                 return; // #9318: a read that the job's stop ended is no verdict

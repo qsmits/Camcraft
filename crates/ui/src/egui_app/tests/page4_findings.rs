@@ -26,7 +26,7 @@ fn two_operations() -> ShellUi {
 }
 
 fn type_a_plunge_feed(state: &mut crate::state::State, feed: f64) {
-    if let OpParams::Contour { plunge_feed, .. } = &mut *state.op_ui.by_user() {
+    if let OpParams::Contour { plunge_feed, .. } = &mut state.op_ui.params {
         *plunge_feed = feed;
     }
 }
@@ -281,7 +281,7 @@ fn a_rest_pocket_row_is_there_as_long_as_the_page_holds_the_edit() {
     st.doc_version += 1;
     open(st, UiTarget::Operation("P1".into()));
     let rest = RestParams { source: Default::default(), previous_tool_diameter: 8.0, previous_corner_radius: 0.0, previous_stock_to_leave: 0.0, allowance: 0.0 };
-    if let OpParams::Pocket { strategy, rest: r, .. } = &mut *st.op_ui.by_user() {
+    if let OpParams::Pocket { strategy, rest: r, .. } = &mut st.op_ui.params {
         (*strategy, *r) = (PocketStrategy::Adaptive, Some(rest));
     }
     let adaptive = |st: &crate::state::State| collect(st).iter().any(|r| r.cause == camcraft_app::operation::POCKET_ADAPTIVE_RETIRED);

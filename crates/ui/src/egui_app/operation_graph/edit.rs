@@ -17,7 +17,7 @@
 use egui::{Id, RichText, Ui};
 
 use camcraft_app::machining2d::PassStart;
-use camcraft_app::operation::{OpParams, origins};
+use camcraft_app::operation::OpParams;
 use camcraft_app::operation::stage_edit::{self, Param, Value};
 use camcraft_app::operation::stage_ports::Port;
 use camcraft_app::units::Unit;
@@ -32,14 +32,6 @@ pub(crate) fn refusal_text(err: &impl core::fmt::Display) -> String {
     format!("parameters not updated: {err}")
 }
 
-/// What the user typed in a row.
-pub(crate) enum Typed {
-    /// Another value: the parameters with it.
-    Other(Box<OpParams>),
-    /// The number that stood there, by its name in the file.
-    Again(String),
-}
-
 /// What the rows of one frame can edit: the operation as stored, and the
 /// one edit that the user committed in this frame (already checked).
 pub(crate) struct EditCx<'a> {
@@ -51,8 +43,6 @@ pub(crate) struct EditCx<'a> {
     pub(crate) params: &'a OpParams,
     pub(crate) unit: Unit,
     pub(crate) commit: Option<OpParams>,
-    /// The number that he typed over itself, by its name in the file.
-    pub(crate) again: Option<String>,
 }
 
 /// The egui id that keeps the refusal of one row.
@@ -126,22 +116,13 @@ fn field(ui: &mut Ui, unit: Unit, p: Param, value: Value) -> Option<Value> {
 pub(crate) fn row(ui: &mut Ui, cx: &mut EditCx<'_>, port: &Port, p: Param) -> bool {
     let Some(value) = stage_edit::read(cx.params, p) else { return false };
     let (op, unit) = (cx.operation, cx.unit);
-    let (typed, committed) = ui
+    let committed = ui
         .horizontal(|ui| {
             let label = ui.add(egui::Label::new(port.label()).selectable(false)).on_hover_text(port.tip());
             // The field takes the label as its accessible name (#1119).
-            super::super::layout::named_by(ui, label.id, |ui| numeric::typed_while(ui, |ui| field(ui, unit, p, value)))
+            super::super::layout::named_by(ui, label.id, |ui| field(ui, unit, p, value))
         })
         .inner;
-    let other = match value {
-        Value::Feed(v) => Some(Value::Feed(v + 1.0)),
-        Value::Length(v) => Some(Value::Length(v + 1.0)),
-        _ => None,
-    };
-    if let Some(other) = other.filter(|_| typed && committed.is_none()) {
-        // Which number it is: the one that another value in this row changes.
-        cx.again = stage_edit::write(cx.params, p, other).and_then(|other| origins::differing(cx.params, &other).pop());
-    }
     if let Some(next) = committed.and_then(|v| stage_edit::write(cx.params, p, v)) {
         match (cx.check)(&next) {
             Ok(()) => {

@@ -62,13 +62,7 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
         if setup_stock::effective(world, &user) != Some(StockSource::FromPrevious) {
             continue;
         }
-        let mut origins = vec![stands_on(world, &user)];
-        for cut in &cuts {
-            let from = simulated_from(world, &user, cut);
-            if !origins.contains(&from) {
-                origins.push(from);
-            }
-        }
+        let origins = origins(world, &user, &cuts);
         for origin in &origins {
             for mid in between(world, origin, &user) {
                 if named.contains(&mid) || !setup_stock::has_declared_stock(world, Some(&mid)) {
@@ -82,6 +76,25 @@ pub(crate) fn program_problems(world: &World) -> Vec<String> {
         }
     }
     out
+}
+
+/// The setups on whose stock the piece in `user` can start: where its carry
+/// starts, and where the simulation starts it with each list of `cuts`.
+fn origins(world: &World, user: &str, cuts: &[Vec<String>; 2]) -> Vec<String> {
+    let mut origins = vec![stands_on(world, user)];
+    for cut in cuts {
+        let from = simulated_from(world, user, cut);
+        if !origins.contains(&from) {
+            origins.push(from);
+        }
+    }
+    origins
+}
+
+/// The setups that the stock passes on its way into `user`, which takes it from
+/// the setup before (#9399): each one between an origin of it and `user`.
+pub(crate) fn passed(world: &World, user: &str, cuts: &[Vec<String>; 2]) -> Vec<String> {
+    origins(world, user, cuts).iter().flat_map(|origin| between(world, origin, user)).collect()
 }
 
 /// The line of a block of `mid` that is not in the stock carried from `origin`

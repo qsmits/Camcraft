@@ -45,7 +45,7 @@ pub(crate) struct SideSlot {
 
 /// Whether the open operation is a 2D Chamfer on Side Auto.
 fn auto_chamfer(state: &State) -> bool {
-    !state.op_ui.name.is_empty() && matches!(state.op_ui.params(), OpParams::Chamfer2D { side: Side::Auto, .. })
+    !state.op_ui.name.is_empty() && matches!(&state.op_ui.params, OpParams::Chamfer2D { side: Side::Auto, .. })
 }
 
 /// The verdict to draw for the rings `drawn`: only when they are the open
@@ -61,7 +61,7 @@ fn verdict(state: &State, drawn: &[GeoSel]) -> Option<bool> {
         if !matches!(&op.src, SrcRef::Selection(items) if items.as_slice() == drawn) {
             return None;
         }
-        operation::contour_auto_side(&state.world, op.setup.as_deref(), &op.src, state.op_ui.params())
+        operation::contour_auto_side(&state.world, op.setup.as_deref(), &op.src, &state.op_ui.params)
     })
     .flatten()
 }
@@ -176,7 +176,7 @@ fn current(state: &State) -> Option<Arc<Vec<Stroke3>>> {
         let e = model::find_by_name(&state.world, &state.op_ui.name)?;
         e.entity_view(&state.world)
             .try_get::<&Operation>(|op| match &op.src {
-                SrcRef::Selection(items) => operation::selection_side::region(&state.world, op.setup.as_deref(), items, state.op_ui.params()),
+                SrcRef::Selection(items) => operation::selection_side::region(&state.world, op.setup.as_deref(), items, &state.op_ui.params),
                 _ => None,
             })
             .flatten()

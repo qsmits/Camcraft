@@ -202,14 +202,6 @@ impl AddQuickOp {
         tool: &str,
         params: OpParams,
     ) -> Result<Self, CommandError> {
-        Self::stating(world, recipe, place, operation, tool, params, &[])
-    }
-
-    /// The same, where the user gave the numbers `given` (their names in the file).
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn stating(
-        world: &World, recipe: SketchRecipe, place: &RecipePlacement, operation: &str, tool: &str, params: OpParams, given: &[String],
-    ) -> Result<Self, CommandError> {
         if !matches!(params, OpParams::Contour { .. }) {
             return Err(CommandError::Invalid("a quick op makes a 2D Contour; give 2D Contour parameters".to_owned()));
         }
@@ -221,7 +213,7 @@ impl AddQuickOp {
         profile.apply(world);
         let op = CreateOperation::new(world, operation, tool, SrcRef::Entity(name.clone()), params);
         profile.invert(world);
-        let op = op?.stating(given);
+        let op = op?;
         let label = format!("Quick op: {} {name}", recipe.shape());
         let batch = BatchCommand::new(label, vec![Box::new(profile), Box::new(op)]);
         Ok(AddQuickOp { profile: name, operation: operation.to_owned(), batch })

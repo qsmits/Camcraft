@@ -142,7 +142,12 @@ fn a_member_with_copy_1_off_does_not_hide_the_block() {
         // #9281: a member is judged at each copy, so its path from before the
         // folder is out of date and holds the post.
         assert!(!d.fresh(off), "copy 1 of {off} off");
-        d.generate(off);
+        // #9431: Setup2 is in the hold of Setup1, so copy 2 of its folder shows a block to the operation of Setup1 too.
+        for setup in cuts {
+            let name = format!("In{setup}");
+            assert!(!d.fresh(&name), "{name}: copy 1 of {off} off");
+            d.generate(&name);
+        }
         rest_of_it(&mut d, Some(30.0), 28.0);
         held(&format!("copy 1 of {off} off"), &d, "Setup1", "Setup3");
     }

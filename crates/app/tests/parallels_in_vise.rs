@@ -5,6 +5,8 @@
 //! Provenance: our own fixtures over plain vise practice.
 //! Gate map: covers app::accessory, app::commands::accessory, app::vise_grip,
 //! app::posting, app::project.
+//! The rows of #9447 and the pins of #9461 ride in `rows` and `pins` below
+//! (the 400-line law).
 
 use flecs_ecs::prelude::World;
 
@@ -18,11 +20,17 @@ use camcraft_app::geo2d::Point2;
 use camcraft_app::geometry::{Point3, quat_conjugate, quat_rotate_point};
 use camcraft_app::operation::{Height, OpParams, SrcRef};
 use camcraft_app::schema::Location;
+use camcraft_app::seat_check::{self, Level};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::catalog;
 use camcraft_app::vise::{self, ViseParams};
 use camcraft_app::world::new_world;
 use camcraft_app::{fixture, model, posting, project};
+
+#[path = "parallels_in_vise/rows.rs"]
+mod rows;
+#[path = "parallels_in_vise/pins.rs"]
+mod pins;
 
 const FIXED: &str = "6 in";
 const CENTRED: &str = "125 mm self-centering";
@@ -36,6 +44,10 @@ struct Job {
     world: World,
     h: History,
     vise: String,
+    /// The top Z of the job's stock. Every job's stock is `TALL` tall, so its
+    /// bottom is `top - TALL`. The drill of `through_hole` reads it as its R
+    /// plane and its entry.
+    top: f64,
 }
 
 /// The stock `dx` x `dy` with its middle at `mid`, and vise `size` there.
@@ -51,7 +63,7 @@ fn job(size: &str, (dx, dy): (f64, f64), mid: (f64, f64), place: VisePlacement) 
     let cmd = InsertVise::new(&world, &p, None, place).expect("vise");
     let vise = cmd.name().to_owned();
     h.execute(&world, cmd);
-    Job { world, h, vise }
+    Job { world, h, vise, top: TALL }
 }
 
 impl Job {
@@ -127,9 +139,9 @@ impl Job {
         let params = OpParams::Drill {
             break_through: Some(0.5),
             break_through_from: Default::default(),
-            clearance_z: Height::fixed(TALL + 10.0),
-            retract_z: Some(Height::fixed(TALL + 4.0)),
-            top_z: Height::fixed(TALL),
+            clearance_z: Height::fixed(self.top + 10.0),
+            retract_z: Some(Height::fixed(self.top + 4.0)),
+            top_z: Height::fixed(self.top),
             bottom_z: None,
             cycle: CycleChoice::Drill,
             peck: 0.0,
@@ -139,8 +151,8 @@ impl Job {
             holes: vec![Hole {
                 xy: Point2::new(mid.0 + d.x, mid.1 + d.y),
                 radius: 3.0,
-                entry_z: TALL,
-                floor_z: 0.0,
+                entry_z: self.top,
+                floor_z: self.top - TALL,
                 through: true,
                 stepped: false,
             }],
@@ -231,12 +243,21 @@ fn a_saved_pair_stays_where_it_is_and_a_new_fit_puts_it_right() {
     let saved = project::save_text(&j.world).expect("save");
     let world = new_world();
     project::open(&world, &saved).expect("open");
-    let mut j = Job { world, h: History::default(), vise: j.vise };
+    let mut j = Job { world, h: History::default(), vise: j.vise, top: j.top };
     assert_eq!(j.pose(&pair), old, "an open moves nothing");
     j.h.execute(&j.world, DeleteFixture::new(&j.world, &pair).expect("delete"));
     let again = j.fitted(5.0);
     assert_eq!((j.pose(&j.vise), j.pose(&again)), (vise, good), "a second fit gives the right place and leaves the vise");
     j.through_hole((0.0, 0.0), 0.0).expect("clear of the pair");
+}
+
+/// The holds of #9447: a pair whose bar stands in a jaw, in words.
+fn jaw_holds(world: &World) -> Vec<String> {
+    seat_check::findings(world)
+        .into_iter()
+        .filter(|f| f.level == Level::Hold && f.what.contains("in a jaw"))
+        .map(|f| f.what)
+        .collect()
 }
 
 #[test]

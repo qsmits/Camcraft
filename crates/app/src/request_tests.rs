@@ -92,8 +92,8 @@ pub(super) fn all_24_samples() -> Vec<Request> {
             stepdown: 1.0,
             stepover: 8.0,
             climb: true,
-            feed: 500.0,
-            plunge_feed: 100.0,
+            feed: Some(500.0),
+            plunge_feed: Some(100.0),
         },
     ]
 }
@@ -213,8 +213,8 @@ fn all_24_variants_reject_unknown_and_missing_fields_and_accept_explicit_nulls()
             stepdown: 1.0,
             stepover: 8.0,
             climb: true,
-            feed: 500.0,
-            plunge_feed: 100.0,
+            feed: None,
+            plunge_feed: None,
         },
     ];
     for req in &explicit_nulls {
@@ -254,7 +254,6 @@ fn probe_3_refused_undo_returns_err_and_keeps_stack_and_revision() {
     let mut s = seeded_session();
     let op_e = crate::model::spawn(s.world(), "LegacyFace");
     op_e.entity_view(s.world()).set(Operation {
-        origins: Default::default(),
         tool: "EM-1000-4FL".into(),
         src: SrcRef::Stock,
         params: OpParams::Face {

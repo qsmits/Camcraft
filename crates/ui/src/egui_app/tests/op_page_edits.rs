@@ -222,7 +222,7 @@ fn an_agent_gets_the_number_that_the_page_shows() {
 fn an_agent_neither_skips_nor_drops_the_edits() {
     let mut h = passes();
     let path = temp("refused");
-    if let OpParams::Contour { stock_to_leave, stepdown, .. } = &mut *h.state_mut().state.op_ui.by_user() {
+    if let OpParams::Contour { stock_to_leave, stepdown, .. } = &mut h.state_mut().state.op_ui.params {
         *stock_to_leave = 0.7;
         *stepdown = -1.0;
     }
@@ -343,7 +343,7 @@ fn the_action_bar_carries_the_four_verbs() {
     harness.get_by_label("Delete operation").click();
     harness.run();
     assert!(
-        matches!(harness.state().pending.back(), Some(crate::state::CommandKind::DeleteOperation(n)) if n == "Op"),
+        matches!(harness.state().pending.back().map(|c| c.act()), Some(crate::state::CommandKind::DeleteOperation(n)) if n == "Op"),
         "Delete rides its command"
     );
 }

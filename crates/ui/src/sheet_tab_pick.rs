@@ -70,7 +70,7 @@ pub fn toggle(state: &mut State) {
 
 /// Is the open page a sheet profile with tabs, shown in the pane?
 fn page_open(state: &State) -> bool {
-    takes(state.op_ui.params())
+    takes(&state.op_ui.params)
         && !state.op_ui.name.is_empty()
         && state.panels_open.properties
         && state.properties_shown
@@ -95,7 +95,7 @@ pub(crate) fn view(state: &State) -> Option<Result<SheetTabView, String>> {
     if !page_open(state) {
         return None;
     }
-    let key = (state.op_ui.name.clone(), state.op_ui.params().clone(), state.doc_version);
+    let key = (state.op_ui.name.clone(), state.op_ui.params.clone(), state.doc_version);
     MEMO.with(|memo| {
         let mut memo = memo.borrow_mut();
         if let Some((old, view)) = memo.as_ref()
@@ -190,7 +190,7 @@ pub fn take(state: &mut State, at: [f64; 2], reach: f64) {
         return;
     };
     let label = op.params.kind().info().label;
-    if !state.page_is_stored(&op) {
+    if !state.page_is_stored() {
         state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick tabs"));
         return;
     }
@@ -208,8 +208,9 @@ pub fn take(state: &mut State, at: [f64; 2], reach: f64) {
         (TabPickAction::Suppressed, None) => format!("{label}: automatic tab {} suppressed ({place})", done.number),
         (TabPickAction::Placed, _) => format!("{label}: tab {} placed ({place})", done.number),
     };
+    let page = state.picked_on(&name, &op, &done.params);
     state.op_ui.queued_params(done.params.clone());
-    state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said, what: "tabs", new_source: None }));
+    state.pending.push_back(CommandKind::PickedHole(Picked { name, params: done.params, said, what: "tabs", new_source: None, page }));
 }
 
 #[cfg(test)]

@@ -11,21 +11,9 @@ use serde_json::{Value, json};
 use crate::script::Env;
 use crate::wcs_origin_watch::OriginWatch;
 
-/// Run one tool by name; its answer names the origins that it carried, and the operations
-/// whose speed and feed went with the change (`moved`).
+/// Run one tool by name; its answer names the origins that it carried.
 pub(super) fn call(env: &mut Env, name: &str, args: &Value, headless: bool) -> Result<Value, String> {
-    watched(env, |env| {
-        let step = env.session.history().top_id();
-        let mut value = super::tools::dispatch(env, name, args, headless)?;
-        let history = env.session.history();
-        if history.top_id() != step
-            && !history.followed().is_empty()
-            && let Some(out) = value.as_object_mut()
-        {
-            out.insert("moved".into(), json!(history.followed()));
-        }
-        Ok(value)
-    })
+    watched(env, |env| super::tools::dispatch(env, name, args, headless))
 }
 
 /// Run `call` on `env` and name in its answer the origins it carried.

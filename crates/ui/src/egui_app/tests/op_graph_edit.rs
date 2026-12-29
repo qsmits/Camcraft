@@ -170,31 +170,3 @@ fn stage_outputs_and_wires_stay_read_only_rows() {
     assert!(h.query_by_role_and_label(Role::SpinButton, "Depth range").is_none(), "no field on a wire");
     assert!(h.query_by_role_and_label(Role::SpinButton, "Tool").is_none(), "tool choice is not in this slice");
 }
-
-/// The number that stands in the row, typed over itself, is the user's: one undo step that
-/// moves no number. Typed once more, there is nothing to do.
-#[test]
-fn the_number_that_stands_typed_in_the_graph_is_the_users() {
-    use camcraft_app::operation::origins::{Number, Origin};
-    for (label, number) in [("Feed", Number::Feed), ("Plunge feed", Number::Plunge), ("Stepover", Number::Stepover), ("Stepdown", Number::Stepdown)] {
-        let mut st = state();
-        let e = camcraft_app::model::find_by_name(&st.world, "Op").expect("Op");
-        let mut op = live(&st);
-        op.origins.set(number, Origin::Given);
-        e.entity_view(&st.world).set(op.clone());
-        st.doc_version += 1;
-        st.sync_ops_ui();
-        let mut h = graph(st);
-        for first in [true, false] {
-            let steps = h.state().history.done_len();
-            let text = h.get_by_role_and_label(Role::SpinButton, label).value().unwrap_or_default();
-            type_into(&mut h, label, text.split_whitespace().next().unwrap_or_default());
-            h.state_mut().drain_actions();
-            h.state_mut().sync_ops_ui();
-            h.run_steps(2);
-            let now = live(h.state());
-            assert_eq!((now.origins.of(number), &now.params, now.stamp), (Origin::Typed, &op.params, op.stamp), "{label}");
-            assert_eq!(h.state().history.done_len() - steps, usize::from(first), "{label}");
-        }
-    }
-}

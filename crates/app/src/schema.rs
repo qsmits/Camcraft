@@ -638,7 +638,7 @@ pub struct FixtureDef {
     /// strap clamp, a soft jaw); `None` - not one.
     pub accessory: Option<crate::accessory::Accessory>,
     /// #744: the editable 2D profile. #8329: the user's word that the gap under this fixture is right. #8305: the user's word that the part hangs in the jaws.
-    pub profile: Option<crate::fixture_profile::FixtureProfile>, pub gap_word: Option<crate::fixture_stack::GapWord>, pub hangs: Option<crate::seat_check::Hang>,
+    pub profile: Option<crate::fixture_profile::FixtureProfile>, pub gap_word: Option<crate::fixture_stack::GapWord>, pub hangs: Option<crate::seat_check::Hang>, /** What CamCraft placed: a vise that still stands so goes with a changed stock (`vise_print`). The last field (`seat_check_seen`). */ pub fitted: Option<crate::vise_print::Fit>,
 }
 
 /// The document's active setup, stored as a flecs singleton like `Units`:
@@ -680,9 +680,9 @@ pub struct Operation {
     /// generates, and un-suppressing restores it as it was.
     pub suppressed: bool,
     /// Optional per-operation spindle speed override in rpm (#5172).
-    /// `None` uses the mounted tool's speed.
+    /// `None` uses the mounted tool's `Tool::rpm` (byte-identical to
+    /// existing documents).
     pub spindle_rpm: Option<f64>,
-    pub origins: crate::operation::origins::NumberOrigins, // typed, or the tool's
 }
 
 /// Why the last generation of an operation failed (#4480). Written only by

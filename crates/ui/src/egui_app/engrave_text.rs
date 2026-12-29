@@ -34,7 +34,7 @@ pub(super) fn op_setup(state: &State, live: Option<&Operation>) -> Option<String
 
 /// The text form of operation `target`, under its Source row.
 pub(super) fn text_group(ui: &mut Ui, state: &mut State, target: &str, live: Option<&Operation>) {
-    if !offers_text(state.op_ui.params()) {
+    if !offers_text(&state.op_ui.params) {
         return;
     }
     let src = (state.op_ui.src_kind == 1).then(|| state.op_ui.src_name.clone());

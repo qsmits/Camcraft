@@ -78,7 +78,7 @@ pub fn shape_of(state: &State, picks: &[GeoSel]) -> PickShape {
     if let Some((_, s)) = state.boundary_view.shapes.iter().find(|(k, _)| *k == key) {
         return s.clone();
     }
-    operation::boundary_pick_shape(&state.world, setup_of(state).as_deref(), picks, state.op_ui.params())
+    operation::boundary_pick_shape(&state.world, setup_of(state).as_deref(), picks, &state.op_ui.params)
 }
 
 /// Fill the shape cache for every entry of the draft (the page calls it
@@ -377,7 +377,7 @@ pub fn refresh_preview(state: &mut State) {
         state.boundary_view.preview = None;
         return;
     };
-    op.params = state.op_ui.params().clone();
+    op.params = state.op_ui.params.clone();
     op.area = state.op_ui.area.clone();
     let key = key_of(state.doc_version, &(&op.params, &op.area, &op.src));
     if state.boundary_view.preview.as_ref().is_some_and(|p| p.key == key) {

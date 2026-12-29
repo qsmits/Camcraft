@@ -31,6 +31,9 @@ use camcraft_app::tools::catalog;
 use camcraft_app::verify::Warning;
 use flecs_ecs::prelude::World;
 
+#[path = "clearance_in_stock/drill_9585.rs"]
+mod drill_9585;
+
 /// The stock's top, the part's top and the plane under test.
 const STOCK_TOP: f64 = 10.0;
 const PART_TOP: f64 = 5.0;

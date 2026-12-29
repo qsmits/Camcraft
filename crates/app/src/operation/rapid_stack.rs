@@ -7,6 +7,7 @@ use crate::verify::{self, StandingStock, VerifyContext, Warning};
 
 use super::drill_prior::PriorCell;
 use super::material::FOOTPRINT_SAMPLES;
+use super::rapid_clip::ClippedBlocks;
 
 /// The raw stock that [`judge`] reads, in the frame of the path.
 pub(super) struct RawStock<'a> {
@@ -38,8 +39,12 @@ pub(super) struct TrueStock {
     /// An earlier setup has cut the carried stock: two of the parts can stand
     /// nearer to each other than their uncut blocks could.
     cut_before: bool,
+    /// How much longer each shift can be meant than it is (#9402).
+    stretch: f64,
     /// What the operations ahead cut at each copy in the same way.
     cuts: Option<crate::rest::SharedCuts>,
+    /// The blocks that stand where the setup declares a stock of another size.
+    pub(super) behind: ClippedBlocks,
 }
 
 /// The most copies, and the most blocks near a path, that are read one by one.
@@ -53,12 +58,12 @@ impl TrueStock {
         let cover = if boxed { None } else { super::round_cover::of(world, setup, src) };
         let carried = boxed.then(|| Carried::of(world, op_name, setup)).flatten();
         let places = crate::rest::places(world, op_name);
-        let too_many = places.len() > MOST_COPIES;
+        let (too_many, stretch) = (places.len() > MOST_COPIES, crate::rest::pitch_stretch(world));
         if places == [[0.0; 3]] || too_many {
-            return Self { carried, cover, boxed, places: Vec::new(), too_many, cut_before: false, cuts: None };
+            return Self { carried, cover, boxed, places: Vec::new(), too_many, cut_before: false, stretch, cuts: None, behind: ClippedBlocks::NONE };
         }
         let cut_before = boxed && crate::rest::cut_before(world, op_name, setup);
-        Self { carried, cover, boxed, places, too_many, cut_before, cuts: crate::rest::SharedCuts::of(world, op_name, setup).ok() }
+        Self { carried, cover, boxed, places, too_many, cut_before, stretch, cuts: crate::rest::SharedCuts::of(world, op_name, setup).ok(), behind: ClippedBlocks::NONE }
     }
 
     /// The raw solid is a box round what stands (#8770): that box is read.
@@ -73,7 +78,7 @@ impl TrueStock {
             let p = frame.to_local(Point3::new(c[0], c[1], c[2]));
             [p.x - zero.x, p.y - zero.y, p.z - zero.z]
         };
-        Self { carried: self.carried.as_ref().map(|c| c.in_plane(frame)), cover: self.cover.as_ref().map(|c| frame.local_facets(c)), boxed: self.boxed, places: self.places.iter().map(turned).collect(), too_many: self.too_many, cut_before: self.cut_before, cuts: None }
+        Self { carried: self.carried.as_ref().map(|c| c.in_plane(frame)), cover: self.cover.as_ref().map(|c| frame.local_facets(c)), boxed: self.boxed, places: self.places.iter().map(turned).collect(), too_many: self.too_many, cut_before: self.cut_before, stretch: self.stretch, cuts: None, behind: self.behind.in_plane(frame) }
     }
 
     /// How the places see the blocks: the shift of each place from each block.
@@ -108,7 +113,7 @@ impl TrueStock {
         if self.too_many {
             return None;
         }
-        let shifts = self.shifts(|v| true_shape && !self.cut_before && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v))));
+        let shifts = self.shifts(|v| true_shape && !self.cut_before && self.behind.shared(v) && solids.iter().any(|a| solids.iter().any(|b| share_a_point(a, b, v, self.stretch))));
         let mut out = Vec::new();
         for f in cover.map_or_else(|| solids.to_vec(), |c| vec![c]) {
             let own = Span::of(f.iter().flat_map(|t| [t.a, t.b, t.c]));
@@ -125,8 +130,13 @@ impl TrueStock {
 }
 
 /// Is a point found that is in the solid `a` and in `b` moved by `v`? `false`
-/// is no proof that there is none.
-pub(super) fn share_a_point(a: &[Triangle], b: &[Triangle], v: [f64; 3]) -> bool {
+/// is no proof that there is none. Two that would be clear of each other with a
+/// shift that is `stretch` times as long stand beside each other (#9402).
+pub(super) fn share_a_point(a: &[Triangle], b: &[Triangle], v: [f64; 3], stretch: f64) -> bool {
+    [stretch, 1.0].iter().all(|by| meet_in_a_point(a, b, v.map(|x| x * by)))
+}
+
+fn meet_in_a_point(a: &[Triangle], b: &[Triangle], v: [f64; 3]) -> bool {
     let ends = |f: &[Triangle]| crate::setup_align::bounds(f.iter().flat_map(|t| [t.a, t.b, t.c]));
     let (Some(p), Some(q)) = (ends(a), ends(b)) else { return false };
     let lo = [p.min.x.max(q.min.x + v[0]), p.min.y.max(q.min.y + v[1]), p.min.z.max(q.min.z + v[2])];
@@ -307,6 +317,8 @@ pub(super) fn judge(
     let cx = &VerifyContext { model_excess: raw.excess, stock_top_z, ..cx.clone() };
     let solid = stock.filter(|_| raw.known);
     let mut suspects = verify::rapid_stack_suspects(path, cx, solid);
+    // #9056: the leaning rapids, on the same reading of the stock at the first place.
+    let leaning = verify::leaning_stack_suspects(path, cx);
     let TrueStock { carried, boxed, places, too_many, .. } = raw.carried;
     if places.is_empty() && !too_many {
         if let Some(carried) = carried {
@@ -347,7 +359,7 @@ pub(super) fn judge(
             suspects = unproved(&suspects);
         }
     }
-    if suspects.is_empty() {
+    if suspects.is_empty() && leaning.is_empty() {
         return;
     }
     // The setup's own grid starts at the top of the carried stock. A block that
@@ -365,4 +377,5 @@ pub(super) fn judge(
     };
     let standing = StandingStock { solid, outline: outline.as_ref(), facets: stock, prior: columns.as_ref() };
     verify::rapid_stack_hits(path, cx, bodies, &suspects, &standing, warns);
+    verify::leaning_stack_hits(path, cx, bodies, &leaning, &standing, warns);
 }

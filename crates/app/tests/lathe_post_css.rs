@@ -210,9 +210,7 @@ fn a_turning_op_on_mild_steel_gets_the_table_vc_and_feed_per_rev() {
 fn applying_the_turning_suggestion_is_one_undo_and_posts_g96_and_the_table_feed() {
     let (world, mut h) = faced(insert(), Some(12000.0));
     let before = (tool(&world), feeds(&world));
-    let own = ApplyCuttingData::own(&world, "F1").err().map(|e| e.to_string()).unwrap_or_default();
-    assert!(own.contains("takes its surface speed from") && own.contains("save the suggestion in the tool"), "{own}");
-    h.execute(&world, ApplyCuttingData::in_tool(&world, "F1").expect("a suggestion"));
+    h.execute(&world, ApplyCuttingData::new(&world, "F1").expect("a suggestion"));
     let t = tool(&world);
     assert_eq!(t.rpm, 4509.0);
     assert_eq!(t.turning, Some(TurningData { vc: 170.0, feed_per_rev: 0.2, max_rpm: None }));

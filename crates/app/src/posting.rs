@@ -541,6 +541,9 @@ mod swing_chain;
 // #5455: where the swing clauses measure from.
 #[path = "posting_swing_pivot.rs"]
 pub mod swing_pivot;
+// #9837: a tilt about a line that the WCS origin is not on.
+#[path = "posting_pivot_line.rs"]
+pub mod pivot_line;
 #[path = "posting_section_mode.rs"]
 mod section_mode;
 // #1973: the fixture track reads how the post runs an op's section.
@@ -571,7 +574,7 @@ pub use sim_clause_impl::{sim_clause, SimClause, NOT_JUDGED, NO_PART};
 #[path = "posting_refusal.rs"]
 pub mod refusal;
 pub use refusal::Refusal; #[path = "posting_refusal_json.rs"] mod refusal_json; pub(crate) use refusal_json::{shown_findings, warning_json}; // I4: its JSON.
-pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind}; pub(crate) use gate_kind::{gate_finding_of, of_one_file, warning_finding};
+pub use gate_kind::{gate_finding, GateProblemKind, GateReport, PostWarningKind}; pub(crate) use gate_kind::{gate_finding_of, warning_finding};
 
 /// Post every operation of the document, in tree order, to one NC
 /// file. Every refusal names its reason; nothing partial is ever
@@ -680,7 +683,7 @@ fn post_script_body_with(
 ) -> Result<Posted, Refusal> {
     // The one mount, its records and the blocking checks (#2074: shared
     // with the MCP document preview, so the two cannot disagree).
-    let preview::Gated { mount, records, not_judged, setup: mount_setup, mesh_judged } = preview::gate(world, cps, label, post, extra)?;
+    let preview::Gated { mount, records, not_judged, setup: mount_setup, mesh_judged, one_piece } = preview::gate(world, cps, label, post, extra)?;
     let machine = mount.machine;
     let id = document_program_id_for_setups(world, 1, &mount.setups)?;
     let opts = program_options_for_script(world, cps, post, mount_setup.as_deref(), extra)?;
@@ -700,7 +703,7 @@ fn post_script_body_with(
     let lines = out.program.lines().count();
     let line_pos = viewer_map(&records, &out);
     let bake = wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &mount.setups, post, Some(cps));
-    let (warnings, warning_kinds) = gate_kind::of_one_file(world, &mount.setups, offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, mesh_judged); // #8467: the fixtures the real faces judged, named with their recorded mesh error.
+    let (warnings, warning_kinds) = gate_kind::posted_warnings(offer::post_mismatch_warning(&machine.1, post, cps), out.notices, bake, crate::chip_pair::warning_texts(world, None), crate::seat_check::said(world, &mount.setups), crate::fixture_clearance::warnings_for_setups(world, &mount.setups), mesh_judged, [crate::tool_body::drill_chuck::texts(world, None), crate::setup_stock_copy::texts(world, None), crate::operation::empty_block::texts(world, None), one_piece]); // #8467: the fixtures the real faces judged, named with their recorded mesh error.
     Ok(Posted {
         bundle_files: Vec::new(),
         controller_review: None,
@@ -882,12 +885,12 @@ pub fn verification_report(world: &World) -> GateReport {
     verification_report_by(world, &crate::setup_workholding::mounted_voices(world))
 }
 
-/// [`verification_report`] with the workholding clause (#1174) judged
-/// for the post scripts that will actually run: `voice` names the
-/// dialect of the script each operation's setup context posts through
+/// [`verification_report`] with the workholding clause (#1174) and the
+/// rotary line clause (#9837) judged for the post scripts that will
+/// actually run: `voice` says what the manifest declares of the script each operation's setup context posts through
 /// (an explicit script: the same for every op).
 #[must_use]
-pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> post::dialect::WorkVoice) -> GateReport {
+pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> post::dialect::ScriptVoice) -> GateReport {
     use GateProblemKind as K;
     let mut gate = GateReport::default();
 
@@ -932,7 +935,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::PostOptions, crate::setup_post_options::program_problems(world));
     // #1031/#1174: the work spindle over a setup's workholding maximum,
     // by name - judged for the post dialect each op runs through.
-    gate.add(K::WorkholdingRpm, crate::setup_workholding::program_problems_by(world, voice));
+    gate.add(K::WorkholdingRpm, crate::setup_workholding::program_problems_by(world, &|declared| voice(declared).work));
     // #3070: a sheet job's allowance floor and clamp plane, by name.
     gate.add(K::SheetJob, crate::sheet_job::program_problems(world));
     // #3406 / #4486: a part-in-spindle setup - its collet's rating, a tool
@@ -944,7 +947,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::CarriedStock, crate::setup_stock_stated::program_problems(world)); // #9217: a stated block that the simulation does not have.
     gate.add(K::CarriedStock, crate::setup_stock_open::program_problems(world)); // #9328: a stock from an open mesh.
     gate.add(K::CopiedStock, crate::setup_stock_copy::program_problems(world)); // #8078: a copy its source outgrew
-    gate.add(K::ProposedStock, crate::stock_proposal::program_problems(world)); // a stock that nobody stated
+    gate.add(K::ProposedStock, crate::stock_proposal::program_problems(world)); gate.one_piece = crate::stock_one_piece::Reading::of(world); gate.add(K::OnePieceTwoMaterials, gate.one_piece.problems()); // a stock that nobody stated; #9632
     // The limit check (M2.3 D), each op against the machine its own
     // setup mounts (#388): one block per machine, the program's order.
     gate.add(K::MachineLimits, mounts::machine_problems(world));
@@ -957,6 +960,8 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     gate.add(K::IndexSwing, index_swing::index_swing_problems(world));
     // #5455: a swing about a WCS origin nobody placed on the pivot: refused.
     gate.add(K::SwingPivot, swing_pivot::not_stated(world));
+    // #9837: ... and a tilt about a pivot that the setup states elsewhere.
+    gate.add(K::SwingPivot, pivot_line::problems(world, &|declared| voice(declared).tip_control));
     // #1107: ... and the work it sweeps clears the face the rotary
     // stands on and the fixed fixtures over its length.
     let standing = swing_standing::standing_problems(world);
@@ -1016,7 +1021,7 @@ pub fn verification_report_by(world: &World, voice: &dyn Fn(Option<&str>) -> pos
     .flatten()
     .fold(not_judged, |all, line| Some(all.map_or(line.clone(), |all| format!("{all}; {line}"))));
     gate.warnings = plasma.warnings; // #7148: and a speed outside the belt range; #8143: a chip over the table. Warned, not refused.
-    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)).chain(crate::tool_body::drill_chuck::warnings(world)).chain(crate::posting_mesh_judged::warnings(&gate.mesh_judged)).chain(crate::setup_stock_copy::warnings(world)).chain(crate::operation::empty_block::warnings(world))); // #8467: and a fixture the real faces judged. Warned, not refused.
+    gate.warnings.extend(belt_range::warnings(world).into_iter().chain(crate::chip_pair::warnings(world)).chain(crate::tool_body::drill_chuck::warnings(world)).chain(crate::posting_mesh_judged::warnings(&gate.mesh_judged)).chain(crate::setup_stock_copy::warnings(world)).chain(crate::operation::empty_block::warnings(world)).chain(gate.one_piece.warnings(None))); // #8467: and a fixture the real faces judged. Warned, not refused.
     crate::seat_check::judge(world, &mut gate); review::judge_plan(world, &mut gate); // #8305, #8551: these can hold the post
     gate.not_judged = not_judged;
     #[cfg(test)]

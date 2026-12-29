@@ -1,5 +1,5 @@
 //! #8143: the speed that posts and the feed beside it - Apply writes one row,
-//! a typed feed keeps its feed per tooth and is judged, the stamp and the chip check follow the
+//! a typed feed stays and is judged, the stamp and the chip check follow the
 //! posted speed, a drill follows the material's feed. A submodule of
 //! `stock_material_in_force`.
 //! Provenance: our own tests over our own commands.
@@ -32,7 +32,7 @@ fn apply_suggestion_writes_the_row_in_force_speed_and_feed_together() {
 }
 
 #[test]
-fn a_typed_operation_feed_keeps_its_feed_per_tooth_through_material_changes() {
+fn a_typed_operation_feed_stays_through_material_changes() {
     let tool = Tool { cutting: vec![STEEL_ROW, ALU_ROW], tool_material: Some(ToolMaterial::Carbide), ..catalog_tool("EM-0600-4FL") };
     let (w, mut h) = doc_with("EM", tool, "2D Pocket", "Pocket1");
     let mut p = op_of(&w, "Pocket1").params;
@@ -40,12 +40,11 @@ fn a_typed_operation_feed_keeps_its_feed_per_tooth_through_material_changes() {
         *feed = 333.0;
     }
     h.execute(&w, camcraft_app::commands::EditOperationParams::new(&w, "Pocket1", p).expect("typed feed"));
-    // Typed at the tool's own S9500: at S1500 of steel. It does not go up by itself.
-    for (m, want) in [(Some(WorkMaterial::MildSteel), 52.0), (Some(WorkMaterial::Aluminium6061), 52.0), (Some(WorkMaterial::MildSteel), 52.0), (None, 52.0)] {
-        h.execute(&w, SetStockMaterial::new(&w, m).expect("stock material"));
+    for m in [WorkMaterial::MildSteel, WorkMaterial::Aluminium6061, WorkMaterial::MildSteel] {
+        h.execute(&w, SetStockMaterial::new(&w, Some(m)).expect("stock material"));
         let feed = cutting::feed_of(&op_of(&w, "Pocket1").params);
         eprintln!("{m:?}: feed {feed:?}");
-        assert_eq!(feed, Some(want), "{m:?}: the feed per tooth of the typed feed");
+        assert_eq!(feed, Some(333.0), "{m:?}: the typed feed stays");
     }
 }
 
@@ -80,10 +79,10 @@ fn a_row_speed_edit_stales_the_operation_and_a_feed_typed_for_another_speed_is_r
     let edited = cutting_rows::with_row_speed(&t, Some(WorkMaterial::MildSteel), 1200.0, None);
     h.execute(&w, camcraft_app::commands::ChangeTool::new(&w, "EM", edited).expect("row edit"));
     assert_eq!(status(&w), OpStatus::Stale, "a posted speed that moved reads out of date");
-    // The pair the post would write: the feed per tooth of F2000 at S1500, over the table.
+    // The pair the post would write: feed 2000 at the row's speed over the table's chip load.
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));
     let said = camcraft_app::chip_pair::problems(&w);
-    assert!(said.iter().any(|p| p.starts_with("Face1: feed 1600 at 1200 rpm") && p.contains("mm/tooth")), "{said:?}");
+    assert!(said.iter().any(|p| p.starts_with("Face1: feed 2000 at 1200 rpm") && p.contains("mm/tooth")), "{said:?}");
 }
 
 /// A generated Face on the 4 mm two-flute cutter with a steel and an aluminium row (v3 probes N1 and N8a).
@@ -107,7 +106,7 @@ fn status_of(w: &World, n: &str) -> camcraft_app::operation::OpStatus {
 }
 
 #[test]
-fn a_document_material_change_keeps_a_typed_feed_per_tooth_and_is_stale_and_checked() {
+fn a_document_material_change_keeps_a_typed_feed_and_is_stale_and_checked() {
     use camcraft_app::operation::OpStatus;
     let (w, mut h) = face_world(2000.0);
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Aluminium6061)).expect("alu document"));
@@ -117,12 +116,12 @@ fn a_document_material_change_keeps_a_typed_feed_per_tooth_and_is_stale_and_chec
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel document"));
     let (t, op) = (read(&w, "EM"), op_of(&w, "Face1"));
     eprintln!("document steel: tool.rpm {}, posted {}, status {:?}", t.rpm, camcraft_app::posting::posted_rpm_in(&w, &op, &t), status_of(&w, "Face1"));
-    assert_eq!(cutting::feed_of(&op.params), Some(250.0), "typed at S12000, and S1500 runs");
+    assert_eq!(cutting::feed_of(&op.params), Some(2000.0), "the typed feed stays");
     assert_eq!(status_of(&w, "Face1"), OpStatus::Stale, "the posted speed moved with no tool.rpm difference: the stamp follows it");
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));
     // No machine is mounted: the post is judged all the same.
     let gate = camcraft_app::posting::verification_gate(&w);
-    assert!(gate.iter().any(|p| p.starts_with("Face1: feed 250 at 1500 rpm") && p.contains("mm/tooth")), "{gate:?}");
+    assert!(gate.iter().any(|p| p.starts_with("Face1: feed 2000 at 1500 rpm") && p.contains("mm/tooth")), "{gate:?}");
 }
 
 #[test]
@@ -141,17 +140,7 @@ fn a_row_speed_edit_on_the_document_material_is_stale_and_checked() {
     assert_eq!(status_of(&w, "Face1"), OpStatus::Stale);
     h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));
     let gate = camcraft_app::posting::verification_gate(&w);
-    // The stated F1200 of S12000 went to F150 with the steel row, and to F15 with the typing error.
-    assert_eq!((cutting::feed_of(&op.params), gate.iter().any(|p| p.contains("mm/tooth"))), (Some(15.0), false), "{gate:?}");
-    // F150 typed for that speed is the pair that the check is for.
-    let mut p = op.params;
-    if let OpParams::Face { feed, .. } = &mut p {
-        *feed = 150.0;
-    }
-    h.execute(&w, camcraft_app::commands::EditOperationParams::new(&w, "Face1", p).expect("typed"));
-    h.execute(&w, GenerateOperation::new(&w, "Face1").expect("regenerate"));
-    let gate = camcraft_app::posting::verification_gate(&w);
-    assert!(gate.iter().any(|p| p.starts_with("Face1: feed 150 at 150 rpm")), "{gate:?}");
+    assert!(gate.iter().any(|p| p.starts_with("Face1: plunge feed 300 at 150 rpm")), "{gate:?}");
 }
 
 #[test]
@@ -173,21 +162,18 @@ fn a_drill_follows_the_materials_feed_and_a_typed_drill_feed_is_judged_per_revol
     h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel stock"));
     eprintln!("drill feeds on steel {:?}", feeds(&w));
     assert_eq!(feeds(&w), (120.0, 120.0), "the untyped drill feed and plunge follow the row");
-    // A typed feed is judged at the posted speed (v3 probe N3b: 0.47 mm/rev).
+    // A typed feed stays, and is judged at the posted speed (v3 probe N3b: 0.47 mm/rev).
     let mut p = op_of(&w, "Drill1").params;
     if let OpParams::Drill { feed, plunge_feed, .. } = &mut p {
         (*feed, *plunge_feed) = (650.0, 650.0);
     }
     h.execute(&w, camcraft_app::commands::EditOperationParams::new(&w, "Drill1", p).expect("typed"));
-    assert_eq!(feeds(&w), (650.0, 650.0), "typed");
+    h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::Aluminium6061)).expect("alu again"));
+    h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel again"));
+    assert_eq!(feeds(&w), (650.0, 650.0), "the typed drill feed stays");
     let (t, op) = (read(&w, "DR"), op_of(&w, "Drill1"));
     let said = camcraft_app::chip_pair::problem(&w, "Drill1", &op, &t, camcraft_app::posting::posted_rpm_in(&w, &op, &t));
     assert!(said.as_deref().is_some_and(|m| m.starts_with("Drill1: plunge feed 650 at 1500 rpm") && m.contains("mm/rev")), "{said:?}");
-    // A change of material holds it to what the drill states: the post refuses more.
-    h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::Aluminium6061)).expect("alu again"));
-    assert_eq!(feeds(&w), (650.0, 650.0), "the aluminium row states 700");
-    h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel again"));
-    assert_eq!(feeds(&w), (120.0, 120.0), "the steel row states 120");
 }
 
 #[test]
@@ -203,11 +189,11 @@ fn a_speed_written_with_an_unknown_row_stored_changes_that_row_alone() {
 }
 
 #[test]
-fn a_typed_drill_plunge_feed_keeps_its_feed_per_revolution_and_the_refusal_names_the_tools_own_speed() {
+fn a_typed_drill_plunge_feed_stays_and_the_refusal_names_the_tools_own_speed() {
     let (w, mut h) = doc_with("DR", Tool { cutting: vec![STEEL_ROW], ..drill() }, "Drill", "Drill1");
     let mut p = op_of(&w, "Drill1").params;
-    if let OpParams::Drill { plunge_feed, .. } = &mut p {
-        *plunge_feed = 100.0; // typed; nobody typed the feed
+    if let OpParams::Drill { feed, plunge_feed, .. } = &mut p {
+        (*feed, *plunge_feed) = (630.0, 100.0); // the Unknown row's feed, and a typed plunge
     }
     h.execute(&w, camcraft_app::commands::EditOperationParams::new(&w, "Drill1", p).expect("op"));
     h.execute(&w, SetStockMaterial::new(&w, Some(WorkMaterial::MildSteel)).expect("steel stock"));
@@ -216,8 +202,7 @@ fn a_typed_drill_plunge_feed_keeps_its_feed_per_revolution_and_the_refusal_names
         other => panic!("not a drill: {other:?}"),
     };
     eprintln!("drill (feed, plunge) after steel: {pair:?}");
-    // S6600 to S1500: the typed 100 is 22.7, rounded down.
-    assert_eq!(pair, (120.0, 22.0), "the seeded feed follows the row; the typed plunge keeps its feed per revolution");
+    assert_eq!(pair, (120.0, 100.0), "the seeded feed follows the row; the typed plunge stays");
     // A rowless tool's pair names the tool's own speed, not a row.
     let rowless = Tool { tool_material: Some(ToolMaterial::Carbide), ..catalog_tool("EM-0600-4FL") };
     let (w, mut h) = doc_with("EM", rowless, "2D Pocket", "Pocket1");

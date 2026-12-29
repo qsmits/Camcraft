@@ -94,7 +94,7 @@ fn enter_commits_the_value_and_moves_to_the_next_field_of_its_group() {
         _ => f64::NAN,
     };
     assert!((draft - 750.0).abs() < 1e-9, "Enter commits the typed feed to the draft ({draft})");
-    assert!(is_field(&h, "187.0"), "and moves to the plunge feed, a quarter of it now: {:?}", focused(&h));
+    assert!(is_field(&h, "200.0"), "and moves to the plunge feed: {:?}", focused(&h));
     let live = model::find_by_name(&h.state().world, "Op").and_then(|e| model::operation_of(&h.state().world, &e)).map(|o| o.params);
     assert!(matches!(live, Some(OpParams::Pocket { feed, .. }) if feed == 800.0), "the document waits for Apply's command");
     assert!(h.state().pending.is_empty(), "the focus move queues no command");

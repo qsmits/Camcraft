@@ -49,7 +49,10 @@ pub enum WorkVoice {
 /// # Errors
 /// A script that does not load is a clean refusal, as everywhere.
 pub fn work_voice(cps: &str) -> Result<WorkVoice, PostError> {
-    let mut s = Script::load(cps)?;
+    work_voice_from(&mut Script::load(cps)?)
+}
+
+fn work_voice_from(s: &mut Script) -> Result<WorkVoice, PostError> {
     let mask = s.number_global("capabilities")?.unwrap_or(0.0);
     if !mask.is_finite() || mask < 0.0 {
         return Ok(WorkVoice::Undeclared);
@@ -64,6 +67,36 @@ pub fn work_voice(cps: &str) -> Result<WorkVoice, PostError> {
     } else {
         WorkVoice::Undeclared
     })
+}
+
+/// What the program gate asks of the script that posts a setup, read in
+/// one load of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScriptVoice {
+    /// The spindle a plain section turns (#1174).
+    pub work: WorkVoice,
+    /// Whether the manifest declares `toolTipControl = true` (#9837): on a
+    /// machine whose `rtcp` is true the script writes each tilted section
+    /// under tool centre point control (G43.4), so the control finds the
+    /// tip wherever the rotary's line is. A script that declares nothing
+    /// turns the program about the work offset, or is read as if it did.
+    pub tip_control: bool,
+}
+
+impl ScriptVoice {
+    /// A script that cannot be read: the stricter reading of each fact.
+    pub const UNREADABLE: Self = Self { work: WorkVoice::Undeclared, tip_control: false };
+}
+
+/// The [`ScriptVoice`] the script's manifest declares.
+///
+/// # Errors
+/// A script that does not load is a clean refusal, as everywhere.
+pub fn script_voice(cps: &str) -> Result<ScriptVoice, PostError> {
+    let mut s = Script::load(cps)?;
+    let work = work_voice_from(&mut s)?;
+    let tip = s.eval_src("typeof toolTipControl !== \"undefined\" && toolTipControl === true")?;
+    Ok(ScriptVoice { work, tip_control: tip.as_boolean() == Some(true) })
 }
 
 /// The machine kinds a script's manifest states it serves (#1266):
@@ -230,6 +263,44 @@ mod tests {
         assert_eq!(shipped(include_str!("../../../../assets/posts/tormach-lathe.cps")), WorkVoice::WorkSpindle);
         assert_eq!(shipped(include_str!("../../../../assets/posts/doosan-puma-lathe.cps")), WorkVoice::WorkSpindle);
         assert_eq!(shipped(include_str!("../../../../assets/posts/fanuc.cps")), WorkVoice::ToolSpindle);
+    }
+
+    #[test]
+    fn tool_tip_control_is_read_only_from_a_stated_true() {
+        for (text, want) in [
+            ("toolTipControl = true;", true),
+            ("toolTipControl = false;", false),
+            ("toolTipControl = \"true\";", false),
+            ("toolTipControl = 1;", false),
+            ("// toolTipControl = true; G43.4\ncapabilities = 1;", false),
+        ] {
+            assert_eq!(script_voice(text).expect("loads").tip_control, want, "{text}");
+        }
+        assert_eq!(script_voice("capabilities = 1;").expect("loads").work, WorkVoice::ToolSpindle);
+        assert!(script_voice("toolTipControl = ;").is_err(), "a script that does not parse refuses");
+    }
+
+    /// #9837: a shipped post declares tool tip control exactly when it
+    /// writes the G43.4 block - the declaration lets a program through.
+    #[test]
+    fn each_shipped_post_declares_tool_tip_control_exactly_when_it_writes_it() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/posts");
+        let mut declared = Vec::new();
+        for entry in std::fs::read_dir(dir).expect("the shipped posts") {
+            let path = entry.expect("entry").path();
+            if path.extension().is_none_or(|e| e != "cps") {
+                continue;
+            }
+            let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let cps = std::fs::read_to_string(&path).expect("text");
+            let tip = script_voice(&cps).expect("a shipped post loads").tip_control;
+            assert_eq!(tip, cps.contains("block([\"G43.4\""), "{name}");
+            if tip {
+                declared.push(name);
+            }
+        }
+        declared.sort();
+        assert_eq!(declared, ["doosan-dnm", "fanuc"]);
     }
 
     #[test]

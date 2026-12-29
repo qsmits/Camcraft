@@ -85,7 +85,7 @@ fn mark_z(state: &State) -> Option<f64> {
         .map(|o| (o.setup, o.src))?;
     // A per-frame display read: the sketch Z span may come from the frame memo.
     operation::display_heights(|| {
-        operation::region_z(&state.world, src.0.as_deref(), Some(&src.1), state.op_ui.params())
+        operation::region_z(&state.world, src.0.as_deref(), Some(&src.1), &state.op_ui.params)
     })
 }
 

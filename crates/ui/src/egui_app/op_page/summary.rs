@@ -22,7 +22,7 @@ pub(super) mod kinds;
 
 /// The tool, the feed and the coolant.
 pub(super) fn contour_tool(state: &State) -> String {
-    let OpParams::Contour { feed, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Contour { feed, .. } = &state.op_ui.params else { return String::new() };
     tool_line(state, *feed)
 }
 
@@ -56,7 +56,7 @@ fn source_text(state: &State, default: &str) -> String {
 
 /// The picks, the side and the direction.
 pub(super) fn contour_geometry(state: &State) -> String {
-    let OpParams::Contour { side, climb, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Contour { side, climb, .. } = &state.op_ui.params else { return String::new() };
     let picks = source_text(state, "whole stock contour (default)");
     let side = match side {
         Side::Auto => "Auto",
@@ -91,19 +91,19 @@ fn program_z(state: &State, tilt: Option<Tilt>, heights: &[(&str, &Height)]) -> 
 
 /// The heights, as a program Z.
 pub(super) fn contour_heights(state: &State) -> String {
-    let OpParams::Contour { clearance_z, top_z, bottom_z, tilt, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Contour { clearance_z, top_z, bottom_z, tilt, .. } = &state.op_ui.params else { return String::new() };
     program_z(state, *tilt, &[("Clearance", clearance_z), ("Top", top_z), ("Bottom", bottom_z)])
 }
 
 /// The Face's tool, feed and coolant.
 pub(super) fn face_tool(state: &State) -> String {
-    let OpParams::Face { feed, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Face { feed, .. } = &state.op_ui.params else { return String::new() };
     tool_line(state, *feed)
 }
 
 /// What the Face cuts, and its start and exit (automatic or picked).
 pub(super) fn face_geometry(state: &State) -> String {
-    let OpParams::Face { picks, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Face { picks, .. } = &state.op_ui.params else { return String::new() };
     let word = |set: bool| if set { "picked" } else { "automatic" };
     let area = source_text(state, "whole stock top (default)");
     format!("{area}{DOT}start {}{DOT}exit {}", word(!picks.start.is_empty()), word(!picks.exit.is_empty()))
@@ -112,7 +112,7 @@ pub(super) fn face_geometry(state: &State) -> String {
 /// The Face's heights as program Z: the cut level, the first level when it
 /// stages down, and the clearance.
 pub(super) fn face_heights(state: &State) -> String {
-    let OpParams::Face { clearance_z, cut_z, top_z, stepdown, tilt, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Face { clearance_z, cut_z, top_z, stepdown, tilt, .. } = &state.op_ui.params else { return String::new() };
     match top_z {
         Some(top) => program_z(state, *tilt, &[("Clearance", clearance_z), ("From", top), ("Cut", cut_z)]),
         // It stages from the top of the stock.
@@ -123,7 +123,7 @@ pub(super) fn face_heights(state: &State) -> String {
 
 /// The Face's stepover, its levels and the holes rule.
 pub(super) fn face_passes(state: &State) -> String {
-    let OpParams::Face { stepover, stepdown, holes, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Face { stepover, stepdown, holes, .. } = &state.op_ui.params else { return String::new() };
     let u = state.units();
     let len = |v: f64| units::len(v, u, 3);
     let levels = stepdown.map_or_else(|| "one level".to_owned(), |d| format!("levels of {}", len(d)));
@@ -137,7 +137,7 @@ pub(super) fn face_passes(state: &State) -> String {
 
 /// The stock that stays, the tabs and the finish.
 pub(super) fn contour_passes(state: &State) -> String {
-    let OpParams::Contour { stock_to_leave, tab_count, finish, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Contour { stock_to_leave, tab_count, finish, .. } = &state.op_ui.params else { return String::new() };
     let u = state.units();
     let len = |v: f64| units::len(v, u, 3);
     let tabs = match tab_count {
@@ -151,7 +151,7 @@ pub(super) fn contour_passes(state: &State) -> String {
 
 /// The lead and the entry.
 pub(super) fn contour_leads(state: &State) -> String {
-    let OpParams::Contour { lead, entry, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Contour { lead, entry, .. } = &state.op_ui.params else { return String::new() };
     let u = state.units();
     let len = |v: f64| units::len(v, u, 3);
     let lead = match lead {
@@ -166,7 +166,7 @@ pub(super) fn contour_leads(state: &State) -> String {
 
 /// The tolerance and the cutter compensation.
 pub(super) fn contour_accuracy(state: &State) -> String {
-    let OpParams::Contour { tolerance, links, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Contour { tolerance, links, .. } = &state.op_ui.params else { return String::new() };
     let u = state.units();
     let len = |v: f64| units::len(v, u, 3);
     format!("tol {}{DOT}{}", len(*tolerance), super::super::approach_page::compensation_name(links.approach.compensation))
@@ -174,27 +174,27 @@ pub(super) fn contour_accuracy(state: &State) -> String {
 
 /// The Pocket's tool, feed and coolant.
 pub(super) fn pocket_tool(state: &State) -> String {
-    let OpParams::Pocket { feed, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Pocket { feed, .. } = &state.op_ui.params else { return String::new() };
     tool_line(state, *feed)
 }
 
 /// What the Pocket clears, and its direction.
 pub(super) fn pocket_geometry(state: &State) -> String {
-    let OpParams::Pocket { climb, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Pocket { climb, .. } = &state.op_ui.params else { return String::new() };
     let dir = if *climb { "Climb" } else { "Conventional" };
     format!("{}{DOT}{dir}", source_text(state, "whole stock (default)"))
 }
 
 /// The Pocket's heights as program Z.
 pub(super) fn pocket_heights(state: &State) -> String {
-    let OpParams::Pocket { clearance_z, top_z, bottom_z, tilt, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Pocket { clearance_z, top_z, bottom_z, tilt, .. } = &state.op_ui.params else { return String::new() };
     program_z(state, *tilt, &[("Clearance", clearance_z), ("Top", top_z), ("Bottom", bottom_z)])
 }
 
 /// The Pocket's radial step, its strategy, the depth per pass and the
 /// stock it leaves.
 pub(super) fn pocket_passes(state: &State) -> String {
-    let OpParams::Pocket { stepover, optimal_load, strategy, stepdown, stock_to_leave, rest, .. } = state.op_ui.params() else {
+    let OpParams::Pocket { stepover, optimal_load, strategy, stepdown, stock_to_leave, rest, .. } = &state.op_ui.params else {
         return String::new();
     };
     let u = state.units();
@@ -214,19 +214,19 @@ pub(super) fn pocket_passes(state: &State) -> String {
 
 /// The Pocket's entry; the planner places the start.
 pub(super) fn pocket_leads(state: &State) -> String {
-    let OpParams::Pocket { entry, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Pocket { entry, .. } = &state.op_ui.params else { return String::new() };
     format!("{} entry{DOT}start automatic", super::super::lead_page::entry_name(*entry))
 }
 
 /// The Drill's tool, the feed that posts and the coolant.
 pub(super) fn drill_tool(state: &State) -> String {
-    let OpParams::Drill { plunge_feed, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Drill { plunge_feed, .. } = &state.op_ui.params else { return String::new() };
     tool_line(state, says::posted_feed(state, *plunge_feed))
 }
 
 /// How many holes the Drill cuts, and its order.
 pub(super) fn drill_geometry(state: &State) -> String {
-    let OpParams::Drill { holes, cross, picks, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Drill { holes, cross, picks, .. } = &state.op_ui.params else { return String::new() };
     let n = holes.len() + cross.len();
     let holes = match n {
         0 => "no holes".to_owned(),
@@ -240,7 +240,7 @@ pub(super) fn drill_geometry(state: &State) -> String {
 /// The Drill's heights as program Z; with no override each hole stops at
 /// its own floor.
 pub(super) fn drill_heights(state: &State) -> String {
-    let OpParams::Drill { clearance_z, top_z, bottom_z, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Drill { clearance_z, top_z, bottom_z, .. } = &state.op_ui.params else { return String::new() };
     match bottom_z {
         Some(b) => program_z(state, None, &[("Clearance", clearance_z), ("Feed height", top_z), ("Bottom", b)]),
         None => format!("{}{DOT}to each hole's floor", program_z(state, None, &[("Clearance", clearance_z), ("Feed height", top_z)])),
@@ -249,7 +249,7 @@ pub(super) fn drill_heights(state: &State) -> String {
 
 /// The Drill's cycle by name; Auto says what it picks, as generation does.
 pub(super) fn drill_passes(state: &State) -> String {
-    let OpParams::Drill { cycle, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Drill { cycle, .. } = &state.op_ui.params else { return String::new() };
     if !matches!(cycle, camcraft_app::drilling::CycleChoice::Auto) {
         let name = crate::operations::cycle_names().get(crate::operations::cycle_index(cycle)).copied().unwrap_or("");
         return format!("Cycle {name}");
@@ -262,27 +262,27 @@ pub(super) fn drill_passes(state: &State) -> String {
 
 /// The 2D Adaptive's tool, feed and coolant.
 pub(super) fn adaptive_tool(state: &State) -> String {
-    let OpParams::Adaptive2D { feed, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Adaptive2D { feed, .. } = &state.op_ui.params else { return String::new() };
     tool_line(state, *feed)
 }
 
 /// What the 2D Adaptive clears, and its direction.
 pub(super) fn adaptive_geometry(state: &State) -> String {
-    let OpParams::Adaptive2D { climb, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Adaptive2D { climb, .. } = &state.op_ui.params else { return String::new() };
     let dir = if *climb { "Climb" } else { "Conventional" };
     format!("{}{DOT}{dir}", source_text(state, "whole stock (default)"))
 }
 
 /// The 2D Adaptive's heights as program Z.
 pub(super) fn adaptive_heights(state: &State) -> String {
-    let OpParams::Adaptive2D { clearance_z, top_z, bottom_z, tilt, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Adaptive2D { clearance_z, top_z, bottom_z, tilt, .. } = &state.op_ui.params else { return String::new() };
     program_z(state, *tilt, &[("Clearance", clearance_z), ("Top", top_z), ("Bottom", bottom_z)])
 }
 
 /// The 2D Adaptive's method, its load, the depth per pass and the stock it
 /// leaves.
 pub(super) fn adaptive_passes(state: &State) -> String {
-    let OpParams::Adaptive2D { method, optimal_load, stepdown, stock_to_leave, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Adaptive2D { method, optimal_load, stepdown, stock_to_leave, .. } = &state.op_ui.params else { return String::new() };
     let u = state.units();
     let len = |v: f64| units::len(v, u, 3);
     let method = match method {
@@ -294,7 +294,7 @@ pub(super) fn adaptive_passes(state: &State) -> String {
 
 /// The 2D Adaptive's entry, and its start (automatic or picked).
 pub(super) fn adaptive_leads(state: &State) -> String {
-    let OpParams::Adaptive2D { entry, picks, .. } = state.op_ui.params() else { return String::new() };
+    let OpParams::Adaptive2D { entry, picks, .. } = &state.op_ui.params else { return String::new() };
     let start = if picks.start.is_empty() { "automatic" } else { "picked" };
     format!("{} entry{DOT}start {start}", super::super::lead_page::entry_name(*entry))
 }

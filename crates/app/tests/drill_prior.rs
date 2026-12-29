@@ -17,6 +17,9 @@
 //! (stored_solid, #6853).
 
 mod common;
+// #9716: a neck in stock over the flutes, in a path of short moves.
+#[path = "drill_prior/neck_short_moves_9716.rs"]
+mod neck_short_moves_9716;
 // #2443: Auto reads the depth in material over the stock the program
 // ahead leaves.
 #[path = "drill_prior/auto_material.rs"]
@@ -30,9 +33,18 @@ mod r_plane_after_face;
 // #9001: a hole-to-hole rapid beside the block, the tip outside the stock.
 #[path = "drill_prior/low_hop_beside_9001.rs"]
 mod low_hop_beside_9001;
+// #9059: the same rapid with a boring bar that has a nose radius.
+#[path = "drill_prior/low_hop_bar_9059.rs"]
+mod low_hop_bar_9059;
 // #8959: the holder and the shank on a hole-to-hole rapid below the stock top.
 #[path = "drill_prior/low_hop_stack_8959.rs"]
 mod low_hop_stack_8959;
+// #9056: a leaning link whose tip rides over the stock and whose holder does not.
+#[path = "drill_prior/leaning_link_9056.rs"]
+mod leaning_link_9056;
+
+#[path = "drill_prior/half_turn_9729.rs"]
+mod half_turn_9729;
 
 #[path = "drill_prior/slot_stack_9000.rs"]
 mod slot_stack_9000;
@@ -51,6 +63,9 @@ mod declared_step_9214;
 #[path = "drill_prior/declared_shells_9245.rs"]
 mod declared_shells_9245;
 // #9140: a block that a setup in the middle of the carry declares.
+#[path = "drill_prior/declared_open_9399.rs"]
+mod declared_open_9399;
+
 #[path = "drill_prior/declared_between_9140.rs"]
 mod declared_between_9140;
 // #9226: that block, where the simulation carries the stock past an old copy.
@@ -59,9 +74,27 @@ mod old_copy_between_9226;
 // #9001: a low hop beside a carried stock that does not fill its bounds.
 #[path = "drill_prior/low_hop_carried_9001.rs"]
 mod low_hop_carried_9001;
+// #9351: a holder just under the highest edge of a tilted stock.
+#[path = "drill_prior/tilted_carry_9351.rs"]
+mod tilted_carry_9351;
 // #9336: a low rapid into a round that an earlier setup cut, at its rim.
 #[path = "drill_prior/carried_round_9336.rs"]
 mod carried_round_9336;
+// #9365: a side of the carried stock that an earlier setup faced.
+#[path = "drill_prior/faced_side_9365.rs"]
+mod faced_side_9365;
+// #9392: the same, where cusps or a slope stand at that side.
+#[path = "drill_prior/cusped_side_9392.rs"]
+mod cusped_side_9392;
+// #9373: a low rapid through a rib of a carried model that no grid column shows.
+#[path = "drill_prior/carried_rib_9373.rs"]
+mod carried_rib_9373;
+// #9406, #9415: a strip that a cut leaves of a post, and a post with a sloped top.
+#[path = "drill_prior/carried_strip_9406.rs"]
+mod carried_strip_9406;
+// #9539: a lateral rapid at copy 3 through a wall of a carried model stock.
+#[path = "drill_prior/lateral_wall_copies_9539.rs"]
+mod lateral_wall_copies_9539;
 // #7436: a drill on a stock-only setup reads the stock through an earlier Face.
 #[path = "drill_prior/r_plane_stock_source.rs"]
 mod r_plane_stock_source;
@@ -96,6 +129,17 @@ mod round_cutter_9289;
 // #9335: the same beside a round that lies on its side.
 #[path = "drill_prior/lying_round_cutter_9335.rs"]
 mod lying_round_cutter_9335;
+// #9400: the first traverse over a round.
+#[path = "drill_prior/first_traverse_round_9400.rs"]
+mod first_traverse_round_9400;
+// #9412: an operation on the uncut round that the setup before leaves.
+#[path = "drill_prior/carried_round_source_9412.rs"]
+mod carried_round_source_9412;
+#[path = "drill_prior/standing_round_9404.rs"]
+mod standing_round_9404;
+// #9418: a leaned contour leaves round the stock that the operations ahead left.
+#[path = "drill_prior/leaning_leave_9418.rs"]
+mod leaning_leave_9418;
 mod thread_support;
 
 use flecs_ecs::prelude::World;

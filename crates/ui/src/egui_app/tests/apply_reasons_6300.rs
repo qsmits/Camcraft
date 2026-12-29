@@ -21,12 +21,12 @@ fn a_refused_draft_shows_the_word_and_the_reason_is_an_issues_row() {
     // Unchanged: no row.
     assert!(collect(&st).iter().all(|r| !r.cause.contains("Apply will be refused")), "{:?}", collect(&st));
     // A usable edit: no row.
-    if let OpParams::Face { stepover, .. } = &mut *st.op_ui.by_user() {
+    if let OpParams::Face { stepover, .. } = &mut st.op_ui.params {
         *stepover = 2.0;
     }
     assert!(collect(&st).iter().all(|r| !r.cause.contains("Apply will be refused")));
     // A value that the door refuses.
-    if let OpParams::Face { plunge_feed, .. } = &mut *st.op_ui.by_user() {
+    if let OpParams::Face { plunge_feed, .. } = &mut st.op_ui.params {
         *plunge_feed = -5.0;
     }
     let rows = collect(&st);
@@ -57,8 +57,7 @@ fn assert_refusal(st: &State, name: &str, field: &str) -> IssueRow {
 }
 
 fn set_plunge_feed(st: &mut State, value: f64) {
-    let mut typing = st.op_ui.by_user();
-    let OpParams::Face { plunge_feed, .. } = &mut *typing else {
+    let OpParams::Face { plunge_feed, .. } = &mut st.op_ui.params else {
         panic!("expected a Face draft");
     };
     *plunge_feed = value;
@@ -101,7 +100,7 @@ fn consecutive_refusals_follow_the_open_operation_and_current_reason() {
     let mut st = opened(face());
     let entity = model::find_by_name(&st.world, "Op").expect("first operation");
     let operation = model::operation_of(&st.world, &entity).expect("first operation");
-    st.run(CommandKind::PasteOperation { name: "Copy".into(), operation, needs_review: Vec::new() });
+    st.run(CommandKind::PasteOperation { name: "Copy".into(), operation, needs_review: Vec::new(), open: Default::default() });
     open_operation(&mut st, "Op");
     set_plunge_feed(&mut st, -5.0);
     assert_refusal(&st, "Op", "plunge feed");
@@ -116,12 +115,10 @@ fn consecutive_refusals_follow_the_open_operation_and_current_reason() {
     issues_card::apply(&mut st, Fix::Open("Copy".into()));
     st.drain_actions();
     st.sync_ops_ui();
-    let mut typing = st.op_ui.by_user();
-    let OpParams::Face { feed, .. } = &mut *typing else {
+    let OpParams::Face { feed, .. } = &mut st.op_ui.params else {
         panic!("expected the copied Face draft");
     };
     *feed = -5.0;
-    drop(typing);
     assert_refusal(&st, "Copy", "feed");
     st.discard_page_edits();
     open_operation(&mut st, "Op");

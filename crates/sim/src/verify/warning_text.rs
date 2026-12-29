@@ -292,6 +292,11 @@ impl core::fmt::Display for Warning {
                 "rest Adaptive leaves {area_mm2:.2} mm2 of rest material near move {at} where no pass holds the optimal \
                  load: a finishing pass takes it (the post is not held)"
             ),
+            Warning::CarvesRoundRecess { at } => write!(
+                f,
+                "the V-Carve goes round a shape that is lower than the picked face, from move {at}: it cuts the face and not \
+                 the shape - to carve the shape, pick its edges and not the face (the post is not held)"
+            ),
         }
     }
 }

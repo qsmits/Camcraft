@@ -176,13 +176,9 @@ fn a_spindle_override_steps_a_file_with_both_keys_above_v94_and_round_trips_all_
     assert!(approach.predrilled_only, "the strict choice is read back");
     assert_eq!(approach.retract_feed, Some(RETRACT_FEED), "the retract feed is read back");
     assert_eq!(op.spindle_rpm, Some(5400.0), "the override is read back");
-    // The override off again: the file returns to the pre-drilled only step. The feeds
-    // that went down with the speed do not go up by themselves; undo gives them back.
+    // The override off again: the file returns to the pre-drilled only step.
     h.execute(&world, EditOperationParams::with_spindle_rpm(&world, "P1", None).expect("clear"));
-    assert_eq!(version(&project::save_text(&world).expect("save strict again")), 94);
-    h.undo(&world);
-    h.undo(&world);
-    assert_eq!(project::save_text(&world).expect("save strict once more"), strict);
+    assert_eq!(project::save_text(&world).expect("save strict again"), strict);
 }
 
 /// v92 was the number of this step before #4719 took v93. No release wrote

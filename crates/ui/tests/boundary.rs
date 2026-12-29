@@ -54,7 +54,7 @@ fn face_world() -> State {
     let e = model::find_by_name(&state.world, "Face1").expect("op");
     let op = model::operation_of(&state.world, &e).expect("op");
     state.op_ui = OpUi::from_op("Face1", &op);
-    state.ui_target = UiTarget::Operation("Face1".into());
+    state.show(UiTarget::Operation("Face1".into()));
     state
 }
 
@@ -83,7 +83,7 @@ fn apply_commits_the_boundary_draft_as_one_undoable_edit() {
 #[test]
 fn an_untouched_boundary_queues_the_plain_parameter_edit() {
     let mut state = face_world();
-    if let OpParams::Face { stepover, .. } = &mut *state.op_ui.by_user() {
+    if let OpParams::Face { stepover, .. } = &mut state.op_ui.params {
         *stepover = 2.0;
     }
     state.apply_operation_params("Face1");

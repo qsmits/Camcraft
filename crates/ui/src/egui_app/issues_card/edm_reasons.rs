@@ -22,7 +22,7 @@ pub(crate) fn rows(state: &State) -> Vec<IssueRow> {
     if n != state.op_ui.name {
         return Vec::new();
     }
-    match state.op_ui.params() {
+    match &state.op_ui.params {
         OpParams::WireContour(w) => camcraft_app::operation::wire_comp::refusal(w).map(|why| failed(&n, format!("{n}: {why}"))).into_iter().collect(),
         OpParams::SinkerBurn(p) => sinker_rows(state, &n, p),
         OpParams::SinkerSideBurn(s) => sinker_rows(state, &n, &s.burn),

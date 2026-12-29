@@ -4,6 +4,9 @@
 
 use super::*;
 
+#[path = "traverse_over_others_9377.rs"]
+mod traverse_over_others;
+
 /// The holes are at Y-32, 9 mm clear of the first block, and at Y-52 at copy 2. Copy 3 of the slot stands on a block that reaches from
 /// Y-60 to Y-20 and is cut from Y-50 to Y-30 only. The holder is 14 mm wide: it meets that block at each of the two places.
 fn past(setup: &'static str, slot: &'static [u32], drill: &'static [u32]) -> Between {
@@ -126,7 +129,7 @@ fn slot_row() -> Doc {
 }
 
 /// "Slot" in Setup1, in a folder of the kind.
-fn slot_in(kind: &PatternKind) -> Doc {
+pub(super) fn slot_in(kind: &PatternKind) -> Doc {
     let mut d = Doc::new(30.0, None);
     d.activate("Setup1");
     let mut slot = super::super::super::super::declared_over_9073::channel();
@@ -139,7 +142,7 @@ fn slot_in(kind: &PatternKind) -> Doc {
     d
 }
 
-fn is_hit(d: &Doc, op: &str) -> bool {
+pub(super) fn is_hit(d: &Doc, op: &str) -> bool {
     let path = model::toolpath_of(&d.world, &model::find_by_name(&d.world, op).expect("op")).expect("path");
     path.warnings.iter().any(|w| matches!(w, Warning::ShankHit { .. } | Warning::RapidInStock { .. }))
 }

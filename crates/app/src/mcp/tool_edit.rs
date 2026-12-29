@@ -99,24 +99,14 @@ pub(super) fn edit_tool(env: &mut Env, a: &Map<String, Value>) -> Result<Value, 
     if let Some(path) = super::nested_keys::in_lists(&checked, &back, &reads) {
         return Err(format!("bad tool patch: unknown field {path} - a tool definition has no field \"{path}\""));
     }
-    // A speed without a feed keeps the feed per tooth; both together stand as stated.
-    let gives = |key: &str| patch.get(key).is_some_and(|v| !v.is_null());
-    let alone = gives("rpm") && !gives("feed");
-    let world = env.session.world();
-    let cmd = if alone { ChangeTool::speed_alone(world, name, next, false) } else { ChangeTool::new(world, name, next) }.map_err(|e| e.to_string())?;
+    let cmd = ChangeTool::new(env.session.world(), name, next).map_err(|e| e.to_string())?;
     let note = cmd.hold_note(); // #6878: the hold's line, as the reply's note
     if !cmd.unchanged() {
         // #7569: an edit that lands on the tool as it is adds no history entry.
         env.session.execute(cmd);
     }
     let now = model::tool_of(env.session.world(), &entity).map(|t| project::tool_to_json(&t));
-    let mut out = json!({ "tool": name, "definition": now, "note": note });
-    // No operation goes up with its tool: each one that the tool gives more is named.
-    let kept = crate::operation::feed_hold::left_behind(env.session.world(), |_, op| op.tool == name);
-    if !kept.is_empty() {
-        out["kept"] = json!(kept);
-    }
-    Ok(out)
+    Ok(json!({ "tool": name, "definition": now, "note": note }))
 }
 
 /// #3369: a form mill read from a definition or a patch, its outline

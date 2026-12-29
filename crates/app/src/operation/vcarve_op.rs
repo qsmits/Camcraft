@@ -8,12 +8,13 @@
 
 use crate::cl::Toolpath;
 use crate::geo2d::Region;
+use crate::geometry::Triangle;
 use crate::machining2d::{self, GenError, VCarveParams};
 use crate::tools::{Tool, ToolKind};
 
 use super::kinds::Carried;
 use super::material::{Material, section};
-use super::types::{Height, OpParams};
+use super::types::{Height, OpParams, SrcRef};
 use super::ResolvedHeights;
 
 #[path = "vcarve_stock.rs"]
@@ -61,12 +62,16 @@ pub(super) fn whole_outline(material: &Material, z: f64) -> Result<Region, GenEr
 
 /// Generate the V-carve of `region` with `tool`. The tool must be a
 /// cone (the V-bit), and its flute must cover the depth the cone cuts.
+/// `facets` are the source in the frame of `region`: a carve of picks that
+/// goes round a shape lower than the picked face says so (#9123).
 ///
 /// # Errors
 /// A tool that is not a V-bit, a flute shorter than the cut, a missing
 /// height, and each refusal of the kernel, by name.
 pub(super) fn carve(
     region: &Region,
+    src: &SrcRef,
+    facets: &[Triangle],
     tool: &Tool,
     tool_name: &str,
     hl: &ResolvedHeights,
@@ -109,5 +114,9 @@ pub(super) fn carve(
             )));
         }
     }
-    machining2d::v_carve(region, &p)
+    let mut path = machining2d::v_carve(region, &p)?;
+    if matches!(src, SrcRef::Selection(_)) && machining2d::has_recess(region, facets, p.top_z) {
+        path.notes.push(machining2d::RECESS_NOTE.to_owned());
+    }
+    Ok(path)
 }

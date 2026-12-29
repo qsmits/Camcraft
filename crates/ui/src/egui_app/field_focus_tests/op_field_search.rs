@@ -18,7 +18,7 @@ type H = Harness<'static, State>;
 
 fn retype(state: &mut State, ty: OpType) {
     let k = KindInfo::ALL.iter().position(|k| k.ty == ty).expect("the kind");
-    *state.op_ui.by_user() = crate::operations::retype(&state.op_ui.params, k);
+    state.op_ui.params = crate::operations::retype(&state.op_ui.params, k);
 }
 
 fn open(ty: OpType, tab: usize) -> H {

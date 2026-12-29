@@ -97,6 +97,11 @@ little clearance refuses the post by name.
     100000 mm, and a call that changes nothing, are refused.
     `get_rotary_stack` reads the figure back as `stated_wcs_from_pivot`.
 
+  A post with no tool tip control turns the program about the work offset.
+  It refuses by name a tilted operation of a setup whose WCS origin is off
+  the rotary's line (`WCS origin off the rotary line`): put the WCS origin
+  on the line, or correct the figure. An offset along the line only posts.
+
   The check of the swept work against the mounting face and fixed fixtures
   (below) uses the same pivot. The post refuses a setup that states
   nothing (`rotary pivot not stated`): a reading about the WCS origin can

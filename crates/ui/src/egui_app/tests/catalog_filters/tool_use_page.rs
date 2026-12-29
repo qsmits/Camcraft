@@ -77,15 +77,13 @@ fn page() -> H {
 }
 
 fn edit(h: &mut H, edit: Edit) {
-    if matches!(edit, Edit::Typed) {
-        type_in(h, LEAVE, "0.25");
-        assert!(!h.state().state.has_page_edits(), "only in the field");
-        return;
-    }
-    let mut typing = st(h).op_ui.by_user();
-    match (edit, &mut *typing) {
+    match (edit, &mut st(h).op_ui.params) {
         (Edit::Good, OpParams::Contour { stock_to_leave, .. }) => *stock_to_leave = 0.25,
         (Edit::Refused, OpParams::Contour { stepdown, .. }) => *stepdown = 0.0,
+        (Edit::Typed, _) => {
+            type_in(h, LEAVE, "0.25");
+            assert!(!h.state().state.has_page_edits(), "only in the field");
+        }
         (_, other) => panic!("a contour, not {other:?}"),
     }
 }
@@ -278,7 +276,7 @@ fn a_refused_spindle_speed_makes_no_tool_and_no_operation() {
             assert!(h.state().state.tool_library.is_some(), "a page without edits opens it: {}", status(&h));
         }
         let (n, tools) = (done(&h), h.state().state.tool_names());
-        st(&mut h).put_speed_in_draft(Some(-5.0));
+        st(&mut h).op_ui.spindle_rpm = Some(-5.0);
         if opened_before {
             select(&mut h, DRILL);
             press(&mut h, &new_drill());
@@ -300,7 +298,7 @@ fn a_good_spindle_speed_is_the_undo_step_before_the_new_operation() {
     let mut h = page();
     run_cmd(Cmd::Create(kind(OpType::Drill)), st(&mut h));
     h.run_steps(5);
-    st(&mut h).put_speed_in_draft(Some(4321.0));
+    st(&mut h).op_ui.spindle_rpm = Some(4321.0);
     select(&mut h, DRILL);
     press(&mut h, &new_drill());
     h.run_steps(5);

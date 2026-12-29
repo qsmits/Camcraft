@@ -3,10 +3,6 @@
 //! material that picks a tool's cutting-data row for that setup - the
 //! stock's, else the document's, else none (the `Unknown` row).
 //!
-//! The stock is the one place that states the material. A setup that takes over the stock of
-//! an earlier setup has the material of that stock ([`source_setup`]); the material of the
-//! document speaks for a project of before, and the first pick writes it on the stock.
-//!
 //! Provenance: our own design; the read/land split follows
 //! `stock_source_only` (#1094). Only `SetStockMaterial`, the project
 //! loader and the stock's delete/undo land it.
@@ -47,44 +43,6 @@ pub fn in_force_line(world: &World, setup: Option<&str>) -> String {
     }
     crate::cutting::material_of(world)
         .map_or_else(|| "Not stated".to_owned(), |m| format!("{} (document)", m.label()))
-}
-
-/// The setup whose stock `setup` works on: the first one, where each takes over what the one
-/// before it leaves. One block has one material.
-#[must_use]
-pub fn source_setup(world: &World, setup: Option<&str>) -> Option<String> {
-    let mut at = crate::setup::effective(world, setup)?;
-    for _ in 0..crate::setup::names(world).len() {
-        if crate::setup_stock::effective(world, &at) != Some(crate::setup_stock::StockSource::FromPrevious) {
-            break;
-        }
-        at = crate::setup_stock::previous(world, &at)?;
-    }
-    Some(at)
-}
-
-/// The stocks that are the block of `setup`: its own, and those of the setups that take it
-/// over. Each keeps the word in the file, so an older build posts the same.
-#[must_use]
-pub fn stocks_of(world: &World, setup: Option<&str>) -> Vec<String> {
-    let Some(source) = source_setup(world, setup) else { return vec![crate::setup::stock_entity_name(world, setup)] };
-    let mut out: Vec<String> = Vec::new();
-    for name in crate::setup::names(world) {
-        let stock = crate::setup::stock_entity_name(world, Some(&name));
-        if source_setup(world, Some(&name)).as_deref() == Some(source.as_str()) && !out.contains(&stock) {
-            out.push(stock);
-        }
-    }
-    // The source first.
-    let first = crate::setup::stock_entity_name(world, Some(&source));
-    out.sort_by_key(|s| *s != first);
-    out
-}
-
-/// The setups that take over a stock, each with the setup that the stock comes from.
-#[must_use]
-pub(crate) fn takers(world: &World) -> Vec<(String, String)> {
-    crate::setup::names(world).into_iter().filter_map(|name| source_setup(world, Some(&name)).filter(|s| *s != name).map(|s| (name, s))).collect()
 }
 
 /// Write (or, `None`, clear) the stock entity's material. A stock that

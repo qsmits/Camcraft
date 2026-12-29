@@ -65,11 +65,12 @@ mod grid;
 #[path = "stock_sim_incoming.rs"]
 mod incoming;
 pub use grid::{stock_bounds, stock_box_xy, stock_grid};
+pub(crate) use grid::resolved_stock;
 
 // The plan both the verdict and the field eye walk (#2528 split).
 #[path = "stock_sim_plan.rs"]
 mod plan;
-pub(crate) use plan::{Cut, bull_corner, cut_of, pilot_pass, plan_left_standing, plan_ops, plan_program, plan_program_until_ungenerated, taper_tip, Planned};
+pub(crate) use plan::{Cut, MOST_PLACED_COPIES, MOST_PLACED_MOVES, Planned, active_folder_of, bull_corner, cut_of, pilot_pass, plan_left_standing, plan_ops, plan_placed_ops, plan_program, plan_program_until_ungenerated, taper_tip};
 
 /// Simulate the whole document's program: the operations in posting
 /// order (through [`crate::posting::program_ops`] - so what the sim
@@ -139,7 +140,7 @@ fn simulate_program(
     // earlier setups left, carried through the transform between them
     // (`carry`); two setups holding it alike keep the M3.2 A clip. The
     // verdict is read in the frame of the setup the program ends in.
-    let mut walked = carry::walk(world, &planned, Vec::new(), None, for_post)?;
+    let mut walked = carry::walk(world, &planned, Vec::new(), (None, TiltRead::Exact), for_post, f64::INFINITY)?;
     let model_facets = if walked.spanned {
         crate::setup_align::parts_facets_in(world, walked.frame.as_deref())
     } else {

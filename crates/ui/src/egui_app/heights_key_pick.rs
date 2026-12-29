@@ -26,7 +26,7 @@ pub(crate) const RGB: [f32; 3] = crate::egui_app::theme::LineInks::DARK_GROUND.p
 /// over its whole source, or a pick list that is empty. `value` writes a setup Z as the
 /// key's other rows do.
 pub(crate) fn row(state: &State, setup: Option<&str>, value: impl Fn(f64) -> String) -> Option<Row> {
-    let params = state.op_ui.params();
+    let params = &state.op_ui.params;
     // An empty pick list names nothing yet: no row, as for a whole source.
     if !matches!(params, OpParams::Face { .. }) || state.op_ui.src_kind != 2 || state.op_ui.geo.is_empty() {
         return None;

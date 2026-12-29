@@ -2,6 +2,12 @@
 //! Gate map (M4.4): covers camcraft_geometry::sketch_chains.
 
 mod common;
+// #9556: the open chains and the lost geometry of a drawing, by place.
+#[path = "sketch_chains/faults.rs"]
+mod faults;
+// #9580: the closed chains inside a broken outline.
+#[path = "sketch_chains/surround.rs"]
+mod surround;
 
 use camcraft_geometry::drawing::{Entity2D as Primitive, Unit, Units};
 use camcraft_geometry::geo2d::Point2;

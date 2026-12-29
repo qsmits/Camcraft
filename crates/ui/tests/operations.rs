@@ -273,7 +273,7 @@ fn selecting_an_operation_mirrors_it_into_the_draft() {
     assert_eq!(state.op_ui.name, "Face1");
     assert_eq!(state.op_ui.tool, "EM-0400-2FL");
     assert_eq!(state.op_ui.src_kind, 0, "stock source reads as Stock");
-    assert_eq!(*state.op_ui.params(), face_params());
+    assert_eq!(state.op_ui.params, face_params());
 
     // With nothing selected there is no new-operation form to fall back
     // to (M9.1): the page shows its empty state and the draft holds the
@@ -340,7 +340,7 @@ fn a_work_offset_reference_survives_apply_undo_and_the_draft() {
     state.pending.push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
     state.sync_ops_ui();
-    let cut = match state.op_ui.params() {
+    let cut = match &state.op_ui.params {
         OpParams::Face { cut_z, .. } => *cut_z,
         _ => panic!("still a Face"),
     };
@@ -370,8 +370,7 @@ fn retargeting_a_tool_and_bad_params() {
         src: None,
     });
     state.drain_actions();
-    // The feed was stated when Face1 was made: the line says what became of it.
-    assert_eq!(state.status, "Face1: F1200 kept, not raised to F1900 (0.050 mm/tooth) \u{b7} the tool gives feed 1800, plunge feed 450 mm/min (type it)");
+    assert_eq!(state.status, "links updated for Face1");
     assert_eq!(status(&state, "Face1"), OpStatus::Stale);
     state.pending.push_back(CommandKind::Select(Some("Face1".into())));
     state.drain_actions();
@@ -379,8 +378,7 @@ fn retargeting_a_tool_and_bad_params() {
     assert_eq!(state.op_ui.tool, "EM-0600-4FL", "the draft follows the world");
 
     // Degenerate parameters are refused at construction: status explains,
-    // and the operation keeps the numbers that the new tool brought (#8143).
-    let before = stored_params(&state, "Face1");
+    // and the operation keeps its exact previous values and stamp.
     let junk = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 0.0,
@@ -393,10 +391,13 @@ fn retargeting_a_tool_and_bad_params() {
         climb: true,
         picks: Default::default(),
     };
-    state.pending.push_back(CommandKind::EditOperationParams { name: "Face1".into(), params: junk });
+    state.pending.push_back(CommandKind::EditOperationParams {
+        name: "Face1".into(),
+        params: junk,
+    });
     state.drain_actions();
     assert!(state.status.starts_with("parameters not updated"), "{:?}", state.status);
-    assert_eq!(stored_params(&state, "Face1"), before, "world unchanged");
+    assert_eq!(stored_params(&state, "Face1"), face_params(), "world unchanged");
 }
 
 #[test]
@@ -454,95 +455,15 @@ fn refusals_are_tagged_to_their_pane_and_cleared_by_the_next_command() {
 }
 
 #[test]
-fn pane_target_routes_then_falls_back_to_selection() {
-    let mut state = State::new();
-    stock_and_tool(&mut state);
-    create_face(&mut state);
-
-    // Selection alone routes the pane (the fallback).
-    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
-    state.drain_actions();
-    assert_eq!(state.pane_target(), UiTarget::Operation("Face1".into()));
-
-    // An explicit target wins over the selection...
-    state.ui_target = UiTarget::Tool("EM-0400-2FL".into());
-    assert_eq!(state.pane_target(), UiTarget::Tool("EM-0400-2FL".into()));
-
-    // ...and a target whose entity disappears stops holding the pane by
-    // itself: the fallback (the selected operation) takes over.
-    state.pending.push_back(CommandKind::DeleteTool("EM-0400-2FL".into()));
-    state.drain_actions();
-    assert_eq!(state.pane_target(), UiTarget::Operation("Face1".into()));
-
-    // The stock page is a target even with no stock yet: creating it is
-    // what that page is for.
-    state.pending.push_back(CommandKind::DeleteByName(STOCK_NAME.into()));
-    state.drain_actions();
-    state.ui_target = UiTarget::Stock;
-    assert_eq!(state.pane_target(), UiTarget::Stock);
-}
-
-#[test]
-fn the_empty_tool_target_is_a_destination_not_a_ghost() {
-    // CAM > Tool Library (and the Tools group) point at the tool page
-    // without naming a tool - like Stock, the page doubles as the catalog
-    // / new-draft form, so an empty name must resolve. A *named* tool that
-    // no longer exists must not: the pane falls back instead of editing a
-    // ghost.
-    let mut state = State::new();
-    stock_and_tool(&mut state);
-    create_face(&mut state);
-    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
-    state.drain_actions();
-
-    state.ui_target = UiTarget::Tool(String::new());
-    assert_eq!(state.pane_target(), UiTarget::Tool(String::new()));
-
-    state.ui_target = UiTarget::Tool("ghost".into());
-    assert_eq!(state.pane_target(), UiTarget::Operation("Face1".into()));
-}
-
-#[test]
 fn targeting_an_operation_mirrors_the_draft_without_selection() {
     let mut state = State::new();
     stock_and_tool(&mut state);
     create_face(&mut state);
-    state.ui_target = UiTarget::Operation("Face1".into());
+    state.show(UiTarget::Operation("Face1".into()));
     state.sync_ops_ui();
     assert_eq!(state.op_ui.name, "Face1");
     assert_eq!(state.op_ui.tool, "EM-0400-2FL");
-    assert_eq!(*state.op_ui.params(), face_params());
-}
-
-#[test]
-fn the_page_falls_from_target_and_selection_to_the_empty_state() {
-    let mut state = State::new();
-    stock_and_tool(&mut state);
-    create_face(&mut state);
-    state.pending.push_back(CommandKind::Select(Some("Face1".into())));
-    state.drain_actions();
-    state.sync_ops_ui();
-    assert_eq!(state.op_ui.name, "Face1");
-    assert!(
-        matches!(&state.pane_target(), UiTarget::Operation(n) if n == "Face1"),
-        "selection resolves the page: {:?}",
-        state.pane_target()
-    );
-    // An explicit target wins over the selection...
-    state.ui_target = UiTarget::Operation("Face1".into());
-    state.pending.push_back(CommandKind::Select(None));
-    state.drain_actions();
-    assert!(
-        matches!(&state.pane_target(), UiTarget::Operation(n) if n == "Face1"),
-        "the target still resolves: {:?}",
-        state.pane_target()
-    );
-    // ...and with target and selection both gone (M9.1) the page falls to
-    // its empty state - no ghost form re-prices itself, no name prefills.
-    state.ui_target = UiTarget::None;
-    state.sync_ops_ui();
-    assert_eq!(state.pane_target(), UiTarget::None);
-    assert_eq!(state.op_ui.name, "Face1", "the draft keeps its last mirror");
+    assert_eq!(state.op_ui.params, face_params());
 }
 
 #[test]
@@ -583,7 +504,7 @@ fn part_and_target(state: &mut State) {
         &state.world,
         ImportModel::from_mesh("part", cube(Point3::ZERO, Point3::new(10.0, 10.0, 5.0))),
     );
-    state.ui_target = UiTarget::Operation("Face1".into());
+    state.show(UiTarget::Operation("Face1".into()));
     state.sync_ops_ui();
 }
 
@@ -725,7 +646,7 @@ fn apply_reports_queued_then_updated_on_drain() {
     create_face(&mut state);
     part_and_target(&mut state);
     // Spinbox typing is what this mirrors: the draft differs from live.
-    *state.op_ui.by_user() = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
+    state.op_ui.params = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -853,7 +774,7 @@ fn stitched_rows_say_which_ring() {
     let runs: Vec<u64> =
         feature::chains(&f).into_iter().filter(|c| !c.closed).map(|c| c.id).collect();
     assert_eq!(runs.len(), 2, "the creased rim arrives as two open runs");
-    state.ui_target = UiTarget::Operation("Face1".into());
+    state.show(UiTarget::Operation("Face1".into()));
     state.sync_ops_ui();
 
     for (i, id) in runs.iter().enumerate() {
@@ -996,7 +917,7 @@ fn generate_flushes_a_dirty_draft_before_generating() {
     // Spinbox typing the frame has not Applied: the panel shows a new cut
     // height while the operation still holds the old one. Generating under
     // that draft used to cut the old numbers silently.
-    *state.op_ui.by_user() = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
+    state.op_ui.params = OpParams::Face { floor_stock: 0.0, holes: Default::default(), blend_turns: false, blend_radius: None,
         tilt: None,
         stepover: 3.0,
         clearance_z: Height::fixed(25.0),
@@ -1055,10 +976,10 @@ fn the_draft_never_invents_a_name() {
     // is the ribbon quick-add's number loop (pinned in the egui_app unit
     // tests), and the draft either mirrors a real operation or holds its
     // last mirror - it never conjures a ghost name past the taken ones.
-    state.ui_target = UiTarget::Operation("Face1".into());
+    state.show(UiTarget::Operation("Face1".into()));
     state.sync_ops_ui();
     assert_eq!(state.op_ui.name, "Face1");
-    state.ui_target = UiTarget::None;
+    state.show(UiTarget::None);
     state.sync_ops_ui();
     assert_eq!(state.op_ui.name, "Face1", "an untargeted draft is held, not renamed");
     assert!(model::find_by_name(&state.world, "Operation1").is_none(), "no ghost op in the model");
@@ -1076,7 +997,7 @@ fn geometry_notes_report_through_the_panel_seam() {
     state.drain_actions();
     state.sync_ops_ui();
     assert_eq!(state.op_ui.src_kind, 2, "the pick reached the draft");
-    let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, state.op_ui.params());
+    let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, &state.op_ui.params);
     assert!(
         notes.iter().any(|n| n.contains("extended to the stock boundary")),
         "the pane would draw: {notes:?}"
@@ -1091,7 +1012,7 @@ fn geometry_notes_report_through_the_panel_seam() {
     state.history.execute(&state.world, DeleteEntity::new(&state.world, "part").expect("delete")); // #5860: the GUI
     state.doc_version += 1; // delete refuses a picked model, so the command itself takes it away
     state.sync_ops_ui();
-    let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, state.op_ui.params());
+    let notes = operation::selection_notes(&state.world, None, &state.op_ui.geo, &state.op_ui.params);
     assert!(notes.is_empty(), "stale picks say nothing: {notes:?}");
 }
 

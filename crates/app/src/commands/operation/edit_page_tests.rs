@@ -72,9 +72,7 @@ fn a_coolant_or_a_speed_keeps_the_stamp_and_a_parameter_drops_it() {
     e.entity_view(&world).set(Operation { stamp, ..live(&world) });
     let next = |edit: PageEdit| EditOperationPage::new(&world, "Slot1", &edit).unwrap_or_else(|e| panic!("{e}")).next;
     assert!(next(PageEdit { coolant: Some(CoolantMode::Mist), ..PageEdit::default() }).stamp.is_some());
-    assert!(next(PageEdit { spindle_rpm: Some(Some(30000.0)), ..PageEdit::default() }).stamp.is_some());
-    // A lower speed takes the feeds along, so the path is another one.
-    assert!(next(PageEdit { spindle_rpm: Some(Some(4000.0)), ..PageEdit::default() }).stamp.is_none());
+    assert!(next(PageEdit { spindle_rpm: Some(Some(4000.0)), ..PageEdit::default() }).stamp.is_some());
     assert!(next(PageEdit { params: Some(slot(7.0)), ..PageEdit::default() }).stamp.is_none());
 }
 

@@ -88,18 +88,19 @@ pub(super) fn note(under: f64, tab_height: f64, bottom_z: f64, unit: Unit) -> Op
     })
 }
 
-/// How many cuts `path` has where it carries tabs, and 0 where it carries none:
-/// a cut along a level the contour kernel
+/// `None` where `path` carries no tab. Else `Some(n)`: a cut along a level the contour kernel
 /// tabs, under `bottom_z + tab_height` (its `is_tabbed`; `cp` carries the
 /// height [`under`] raised), or a loop the kernel holds whole at those
-/// levels ([`TABS_HELD_NOTE`]). Read on a contour's closed loops alone,
-/// before any open run joins them.
-pub(super) fn cuts_tabs(path: &Toolpath, cp: &ContourParams) -> usize {
+/// levels ([`TABS_HELD_NOTE`]); `n` is how many cuts the path has. `n` is 0 where the loops
+/// that it holds whole are all that it has: the lift (#8648) then has no cut of a closed
+/// loop, and the first cut of an open run that joins the path is not one (#9462). Read on a
+/// contour's closed loops alone, before any open run joins them.
+pub(super) fn cuts_tabs(path: &Toolpath, cp: &ContourParams) -> Option<usize> {
     let top = cp.bottom_z + cp.tab_height;
     let tabs = cp.tab_count > 0
         && (path.moves.iter().any(|m| m.kind == MoveKind::Feed && m.from.z.max(m.to.z) < top - Z_TOL)
             || path.notes.iter().any(|n| n.ends_with(TABS_HELD_NOTE)));
-    if tabs { path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count().max(1) } else { 0 }
+    tabs.then(|| path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count())
 }
 
 /// The note of a contour that was asked for tabs and cuts none: no closed
@@ -150,7 +151,7 @@ mod tests {
         use crate::operation::{OpType, seed_params};
         let mut params = seed_params(OpType::Contour.ordinal());
         assert_eq!(held(&params), None, "no tabs");
-        let OpParams::Contour { tab_count, tab_height, plunge_feed, .. } = &mut params else { return };
+        let OpParams::Contour { tab_count, tab_height, plunge_feed, .. } = &mut params else { panic!("a contour") };
         (*tab_count, *tab_height, *plunge_feed) = (2, 1.5, 300.0);
         let hl = ResolvedHeights { clearance: 25.0, top: Some(0.0), bottom: Some(-10.0), face_top: None, retract: Some(2.0) };
         let stock = Some((Point3::new(0.0, 0.0, -8.0), Point3::new(9.0, 9.0, 0.0)));
@@ -179,5 +180,64 @@ mod tests {
             assert_eq!(held_turned(Some((cuts, Some(7.0))), &path, turn), Some((turned, Some(7.0))), "{cuts}");
         }
         assert_eq!(held_turned(None, &path, turn), None);
+    }
+
+    /// #9462 (MONOTONE): the count of the cuts is that of #8657 for each path that cuts, and the only
+    /// change is a path of held loops with no cut at all: it still carries tabs (the note stays),
+    /// and it has no cut of a closed loop, so the first cut of an open run is not one.
+    #[test]
+    fn no_path_that_cuts_beside_a_tab_loses_its_lift() {
+        use crate::links::Links;
+        use crate::operation::{OpType, seed_params};
+        let at = |z: f64| Point3::new(0.0, 0.0, z);
+        let go = |kind, z: f64| Move::new(kind, at(z), at(z), None);
+        // The count of #8657.
+        let before = |path: &Toolpath, cp: &ContourParams| {
+            let top = cp.bottom_z + cp.tab_height;
+            let tabs = cp.tab_count > 0
+                && (path.moves.iter().any(|m| m.kind == MoveKind::Feed && m.from.z.max(m.to.z) < top - Z_TOL) || path.notes.iter().any(|n| n.ends_with(TABS_HELD_NOTE)));
+            if tabs { path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count().max(1) } else { 0 }
+        };
+        let cp = |tab_count| ContourParams {
+            tool_diameter: 4.0, stock_to_leave: 0.0, clearance_z: 30.0, retract_z: 22.0, top_z: 20.0, bottom_z: 10.0, stepdown: 5.0, feed: 800.0, plunge_feed: 200.0, climb: true,
+            side: crate::machining2d::Side::Outside, lead: crate::machining2d::Lead::None, tolerance: 0.01, tab_count, tab_width: 5.0, tab_height: 1.0,
+            entry: crate::machining3d::Entry3D::Plunge, helix_radius: 1.0, blend_turns: false, blend_radius: None, links: Links::PLANAR, picks: Default::default(), stock_footprint: None, stock_solid: None,
+        };
+        let held = || vec![format!("tabs: 4 tabs of 5.000 mm - no bridge fits; {TABS_HELD_NOTE}")];
+        let path = |moves: Vec<Move>, notes: Vec<String>| Toolpath { notes, ..Toolpath::new(moves) };
+        // The tab top is Z 11.
+        let low = |n: usize| (0..n).map(|_| go(MoveKind::Feed, 10.5)).collect::<Vec<_>>();
+        let rows = [
+            ("no move", 4, path(vec![], vec![]), None),
+            ("rapids only", 4, path(vec![go(MoveKind::Rapid, 25.0)], vec![]), None),
+            ("cuts above the tabs", 4, path(vec![go(MoveKind::Feed, 15.0)], vec![]), None),
+            ("no tabs asked for", 0, path(low(3), vec![]), None),
+            ("one cut under the tab top", 4, path(low(1), vec![]), Some(1)),
+            ("three cuts and a rapid", 4, path([low(2), vec![go(MoveKind::Rapid, 25.0)], low(1)].concat(), vec![]), Some(3)),
+            ("held loop, cuts above it", 4, path(vec![go(MoveKind::Feed, 15.0), go(MoveKind::Feed, 15.0)], held()), Some(2)),
+            ("held loops, no cut at all", 4, path(vec![go(MoveKind::Rapid, 25.0)], held()), Some(0)),
+            ("held note, tabs not asked for", 0, path(vec![], held()), None),
+        ];
+        let mut params = seed_params(OpType::Contour.ordinal());
+        let OpParams::Contour { tab_count, tab_height, plunge_feed, .. } = &mut params else { panic!("a contour") };
+        (*tab_count, *tab_height, *plunge_feed) = (4, 1.0, 300.0);
+        let hl = ResolvedHeights { clearance: 30.0, top: Some(20.0), bottom: Some(10.0), face_top: None, retract: Some(22.0) };
+        for (word, tabs, path, want) in rows {
+            let cp = cp(tabs);
+            let got = cuts_tabs(&path, &cp);
+            assert_eq!(got, want, "{word}");
+            let old = before(&path, &cp);
+            assert_eq!(got.is_some(), old > 0, "{word}: the note follows the tabs as before");
+            let cuts = path.moves.iter().filter(|m| m.kind != MoveKind::Rapid).count();
+            assert!(got.is_none() || got == Some(old) || cuts == 0, "{word}: only a path with no cut changes its count: {got:?}, {old}");
+            let mut lk = params.generation_links();
+            lk.approach.tab_lift_held = Some((got.unwrap_or(0), None));
+            let lift = lift_of(&params, &hl, &lk, None);
+            // Each path that cuts a tab has its lift, as before; a path with no cut has none.
+            assert_eq!(lift.is_some(), got.is_some_and(|n| n > 0), "{word}");
+            if got.is_some_and(|n| n > 0) {
+                assert_eq!(lift.map(|l| l.plane() > 0.0), Some(true));
+            }
+        }
     }
 }

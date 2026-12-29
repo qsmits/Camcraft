@@ -23,10 +23,10 @@ pub(crate) fn collect(state: &State, out: &mut Vec<IssueRow>) {
     let Some(live) = model::find_by_name(&state.world, &n).and_then(|e| model::operation_of(&state.world, &e)) else {
         return;
     };
-    if live.params == *state.op_ui.params() && live.area == state.op_ui.area {
+    if live.params == state.op_ui.params && live.area == state.op_ui.area {
         return;
     }
-    let Some(why) = crate::feedback::apply_refusal(Some(&live.params), state.op_ui.params()) else {
+    let Some(why) = crate::feedback::apply_refusal(Some(&live.params), &state.op_ui.params) else {
         return;
     };
     let core = why.trim_end_matches('.');

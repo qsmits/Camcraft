@@ -191,14 +191,14 @@ fn stating_the_material_seeds_tool_and_ops_in_one_undo_step() {
     assert_eq!(cmd.seeded(), (1, 1));
     h.execute(&w, cmd);
     assert_eq!((read(&w, "T").rpm, read(&w, "T").feed, op_feed(&w, "Slot1")), (3100.0, 410.0, 410.0));
-    // Another material moves the tool again, with a row or without one (#2015, its Unknown
-    // row), and the operation, whose feed nobody typed, goes with it.
+    // Another material with a row moves them again; one without runs the
+    // tool's Unknown row (#2015) and leaves the op's feed alone.
     h.execute(&w, SetWorkMaterial::new(&w, Some(WorkMaterial::Brass)).expect("brass"));
     assert_eq!((read(&w, "T").rpm, op_feed(&w, "Slot1")), (8200.0, 950.0));
     let none = SetWorkMaterial::new(&w, Some(WorkMaterial::Plastics)).expect("plastics");
-    assert_eq!(none.seeded(), (1, 1), "no row: the tool runs its Unknown row, and the feed goes to it");
+    assert_eq!(none.seeded(), (1, 0), "no row: the tool runs its Unknown row, the op keeps its feed");
     h.execute(&w, none);
-    assert_eq!((read(&w, "T").rpm, op_feed(&w, "Slot1")), (base().rpm, 800.0));
+    assert_eq!((read(&w, "T").rpm, op_feed(&w, "Slot1")), (base().rpm, 950.0));
     assert!(h.undo(&w) && h.undo(&w) && h.undo(&w));
     assert_eq!((read(&w, "T"), op_feed(&w, "Slot1")), before);
 }

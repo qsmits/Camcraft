@@ -119,20 +119,12 @@ pub(crate) fn body(ui: &mut Ui, state: &mut State, provider: &dyn StageProvider)
     let check = |p: &camcraft_app::operation::OpParams| {
         camcraft_app::commands::EditOperationParams::new(world, &name, p.clone()).map(|_| ()).map_err(|e| edit::refusal_text(&e))
     };
-    let cx = edit::EditCx { check: &check, operation: &name, params: &op.params, unit, commit: None, again: None };
+    let cx = edit::EditCx { check: &check, operation: &name, params: &op.params, unit, commit: None };
     // #8935: a number belongs to the operation that it was typed for.
     let id = super::pages::page_id::named(state, &name);
     let layout = &mut state.op_graph_layout;
-    match super::fields::owner::owned(ui, &id, &name, |ui| view::show(ui, &trace, layout, Some(cx))) {
-        Some(edit::Typed::Other(params)) => state.pending.push_back(CommandKind::EditOperationParams { name, params: *params }),
-        // The number that stood there is the user's now. One that he typed before is no edit.
-        Some(edit::Typed::Again(what)) if op.origins.gives(&what) => {
-            let mut origins = op.origins;
-            origins.state(&what);
-            let edit = camcraft_app::commands::PageEdit { origins: Some(origins), ..Default::default() };
-            state.pending.push_back(CommandKind::EditOperationPage { name, edit: Box::new(edit), count: 1 });
-        }
-        Some(edit::Typed::Again(_)) | None => {}
+    if let Some(params) = super::fields::owner::owned(ui, &id, &name, |ui| view::show(ui, &trace, layout, Some(cx))) {
+        state.pending.push_back(CommandKind::EditOperationParams { name, params });
     }
 }
 

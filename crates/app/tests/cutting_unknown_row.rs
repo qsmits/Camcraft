@@ -362,7 +362,7 @@ fn copper_round_trips_save_reopen_and_mcp_while_existing_materials_still_load() 
 
     let stock_res = call("set_stock_material", json!({ "material": "copper" })).expect("set stock copper");
     assert_eq!(stock_res["stock_material"], json!("copper"));
-    assert_eq!(stock_res["operations_seeded"], json!(2), "the row of the one tool, and the suggestion for the shipped one");
+    assert_eq!(stock_res["operations_seeded"], json!(1), "only the tool with a copper row seeds");
 
     let doc_res = call("set_work_material", json!({ "material": "copper" })).expect("set doc copper");
     assert_eq!(doc_res["work_material"], json!("copper"));

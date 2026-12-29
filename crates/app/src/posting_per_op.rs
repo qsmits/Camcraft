@@ -254,12 +254,12 @@ fn post_per_op_with(
     }
     drop(by_setup);
     // #1174: the workholding clause reads each op's own script's dialect
-    // (keyed by effective setup name, as `script` is); unreadable reads
-    // as undeclared - the stricter reading.
+    // (keyed by effective setup name, as `script` is), #9837 its tool tip
+    // control; unreadable takes the stricter reading.
     let voice = |declared: Option<&str>| {
         let setup = crate::setup::effective(world, declared).unwrap_or_default();
-        script(&setup).map_or(crate::post::dialect::WorkVoice::Undeclared, |(_, c)| {
-            crate::post::dialect::work_voice(&c).unwrap_or(crate::post::dialect::WorkVoice::Undeclared)
+        script(&setup).map_or(crate::post::dialect::ScriptVoice::UNREADABLE, |(_, c)| {
+            crate::post::dialect::script_voice(&c).unwrap_or(crate::post::dialect::ScriptVoice::UNREADABLE)
         })
     };
     let mut report = crate::posting::verification_report_by(world, &voice);
@@ -313,7 +313,7 @@ fn post_per_op_with(
         let line_pos = viewer_map(&records, &out);
         let bake = super::wcs_rotation_bake::bake_yaw_warnings_for_setups(world, &setups, post_ref.as_ref(), Some(&cps));
         let mismatch = super::post_mismatch_warning(&mount_machine.1, post_ref.as_ref(), &cps);
-        let (warnings, warning_kinds) = super::gate_kind::posted_warnings(mismatch, out.notices, bake, crate::chip_pair::warning_texts(world, Some(std::slice::from_ref(name))), crate::seat_check::said(world, &setups), crate::fixture_clearance::warnings_for_setups(world, &setups), crate::posting_mesh_judged::texts(world, &report, &setups), [crate::tool_body::drill_chuck::texts(world, Some(std::slice::from_ref(name))), crate::setup_stock_copy::texts(world, Some(std::slice::from_ref(name))), crate::operation::empty_block::texts(world, Some(std::slice::from_ref(name)))]);
+        let (warnings, warning_kinds) = super::gate_kind::posted_warnings(mismatch, out.notices, bake, crate::chip_pair::warning_texts(world, Some(std::slice::from_ref(name))), crate::seat_check::said(world, &setups), crate::fixture_clearance::warnings_for_setups(world, &setups), crate::posting_mesh_judged::texts(world, &report, &setups), [crate::tool_body::drill_chuck::texts(world, Some(std::slice::from_ref(name))), crate::setup_stock_copy::texts(world, Some(std::slice::from_ref(name))), crate::operation::empty_block::texts(world, Some(std::slice::from_ref(name))), report.one_piece.texts(Some(std::slice::from_ref(name)))]);
         files.push(PostedFile {
             path: dir.join(format!("{}.{ext}", file_stem(program, index, name))),
             op: name.clone(),

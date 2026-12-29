@@ -137,7 +137,7 @@ pub(super) fn dives_into(
 /// #7212: half a cell diagonal of the prior grid - how far past the
 /// tool's disc a column centre can be and still answer for a sample in
 /// the disc. A cell size that no number can read pads by nothing.
-fn law_pad(cell: f64) -> f64 {
+pub(super) fn law_pad(cell: f64) -> f64 {
     if cell.is_finite() && cell > 0.0 { cell * std::f64::consts::FRAC_1_SQRT_2 } else { 0.0 }
 }
 

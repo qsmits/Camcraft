@@ -11,7 +11,7 @@ use camcraft_ui_kit::contrast;
 
 /// Every painted text shape with its effective colour: the shape's
 /// override, else the first section's colour, else the fallback.
-pub(super) fn texts<S>(h: &Harness<'_, S>) -> Vec<(String, egui::Rect, egui::Color32)> {
+fn texts<S>(h: &Harness<'_, S>) -> Vec<(String, egui::Rect, egui::Color32)> {
     fn walk(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect, egui::Color32)>) {
         match shape {
             egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),

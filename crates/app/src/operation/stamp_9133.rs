@@ -125,7 +125,6 @@ mod tests {
                 after: Default::default(),
                 suppressed: false,
                 spindle_rpm: None,
-                origins: Default::default(),
             };
             if item {
                 op.area.do_not_touch.picks.push(GeoSel { entity: "clamp".into(), feature: FeatureSel::Face(0) });

@@ -33,12 +33,7 @@ fn two_files(tag: &str, cps: &str) -> World {
 }
 
 fn load(world: &World, machine: Machine) {
-    let mut history = History::default();
-    history.execute(world, LoadMachine::new(world, "test.mch".into(), Some(machine)).expect("sane"));
-    // The feeds that nobody typed go with the machine, so the paths are made again.
-    for (name, _) in model::named_entities(world).into_iter().filter(|(_, e)| model::is_operation(world, e)) {
-        history.execute(world, GenerateOperation::new(world, &name).expect("generate"));
-    }
+    History::default().execute(world, LoadMachine::new(world, "test.mch".into(), Some(machine)).expect("sane"));
 }
 
 /// A swallowed record: the reason alone for the window, `op`'s finding for a client.

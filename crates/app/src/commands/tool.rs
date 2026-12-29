@@ -368,12 +368,24 @@ impl ChangeTool {
 }
 
 impl Command for ChangeTool {
+    // #221: the number is the tool table's, not the geometry's - a
+    // ChangeTool (either way) keeps whatever number the tool has now.
     fn apply(&self, world: &World) {
-        self.put(world, &self.next);
+        if let Some(entity) = model::find_by_name(world, &self.name) {
+            let number = model::tool_number_of(world, &entity);
+            entity
+                .entity_view(world)
+                .set(ToolDef { tool: self.next.clone(), number });
+        }
     }
 
     fn invert(&self, world: &World) {
-        self.put(world, &self.prev);
+        if let Some(entity) = model::find_by_name(world, &self.name) {
+            let number = model::tool_number_of(world, &entity);
+            entity
+                .entity_view(world)
+                .set(ToolDef { tool: self.prev.clone(), number });
+        }
     }
 }
 

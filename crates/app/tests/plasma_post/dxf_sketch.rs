@@ -33,7 +33,7 @@ use camcraft_app::tools::torch_tool;
 use camcraft_app::world::new_world;
 use std::path::{Path, PathBuf};
 
-const TORCH: &str = "PT-KERF-150";
+pub(super) const TORCH: &str = "PT-KERF-150";
 
 fn tmp_dir(tag: &str) -> PathBuf {
     let mut p = std::env::temp_dir();
@@ -66,7 +66,7 @@ fn write_dxf(dir: &Path, name: &str, text: &str) -> PathBuf {
     path
 }
 
-fn setup_sketch_plasma_world(tag: &str, dxf: &str) -> (PathBuf, World, History) {
+pub(super) fn setup_sketch_plasma_world(tag: &str, dxf: &str) -> (PathBuf, World, History) {
     let dir = tmp_dir(tag);
     let world = new_world();
     let mut h = History::default();
@@ -81,7 +81,7 @@ fn setup_sketch_plasma_world(tag: &str, dxf: &str) -> (PathBuf, World, History) 
 }
 
 /// The plasma op of `plasma_profile.rs`, with its heights on the stock.
-fn stock_plasma_op() -> PlasmaOp {
+pub(super) fn stock_plasma_op() -> PlasmaOp {
     PlasmaOp {
         clearance_z: Height::of(HeightReference::TopOfStock, 20.0),
         top_z: Height::of(HeightReference::TopOfStock, 0.0),

@@ -56,34 +56,13 @@ On an operation's **Feeds** tab:
   through the tool's diameter: m/min in a millimetre document, surface
   feet per minute (SFM) in an inch one. The speed lives on the tool.
 - **Feed** and **Plunge feed** are separate numbers on the operation.
-- A new operation starts with the feed of its tool, and a quarter of it as the
-  plunge feed. When you type a lower feed, the plunge feed goes down to a quarter
-  of that feed. A plunge feed that you type stays.
-- On the open page, a number that you do not type follows the tool on the page
-  and the speed that you type. A typed speed keeps its surface speed with another
-  tool, and a typed feed its feed per tooth. You see each number before you apply
-  it. You can try tools: the first one gives your numbers back.
-- A number is yours when you type it, also when the same number is there
-  already.
-- State the material on the stock. A speed and a feed that you did not type follow
-  it, and they follow an edit of the tool and another machine too, up and down. The
-  message says what changed. Generate those operations again.
-- CamCraft never raises a speed or a feed that you typed. To raise one, type it or
-  click **Use suggestion**.
-- When a tool has no values for the material, the operation page and **Issues** say
-  it. A tool from the catalog runs the suggested values at once. Your own tool keeps
-  its general values until you click **Use suggestion**.
-- When a tool states a maximum chip load, a feed that CamCraft gives is never
-  over it. A feed that you type can be: the post names it, and refuses it when
-  it is more than twice the maximum.
 - **Climb milling** is a check box (see
   [Toolpath strategy](@/guide/fundamentals/toolpath-strategy.md)).
 - The **Cutting data** group holds the document's workpiece material, the
   tool's edge material (HSS or carbide) and flute count. With all three
   stated, **Suggested** shows a starting rpm and feed from
-  the formulas above. **Use suggestion** gives them to this operation only.
-  **Save in the tool** writes them in the tool, and the other operations of that
-  tool follow. Each click is one undo step.
+  the formulas above. Nothing changes until you click **Apply
+  suggestion**, and the apply is one undoable step.
 - `camcraft-tools speeds` refuses a tool diameter that is zero, negative,
   not finite or above 1000 mm, and a diameter so small that the spindle
   speed or the feed overflows. It prints no figure then. The refusal names

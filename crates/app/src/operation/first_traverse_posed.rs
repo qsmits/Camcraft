@@ -47,7 +47,7 @@ fn tilts(a: &AxisLimits) -> bool {
     a.axis.is_none_or(|d| d[0].abs() > 1e-9 || d[1].abs() > 1e-9)
 }
 
-fn multi_axis(params: &OpParams) -> bool {
+pub(super) fn multi_axis(params: &OpParams) -> bool {
     let info = params.kind().info();
     info.section == Section::MultiAxis || info.mode == verify::Mode::Rotary
 }
@@ -277,12 +277,15 @@ pub(super) fn declares_first(text: &str) -> bool {
 /// The height the post traverses X/Y at, in the path's frame: the higher
 /// of the clearance and the first move's own height (`traverseZ`). A
 /// rotary kind's first move is a radial pose, not that height, so it
-/// reads the clearance alone (the post never traverses under it).
+/// reads the clearance alone (the post never traverses under it). A Drill
+/// that opens with its cycle reads the clearance too (#9585).
 fn traverse_height(path: &Toolpath, params: &OpParams, clearance: f64) -> Option<f64> {
     let z = path.moves.first()?.from.z;
     let rotary = params.kind().info().mode == verify::Mode::Rotary;
+    let posted = super::first_traverse::posted_height(params, z, clearance);
     Some(match (clearance.is_finite(), rotary) {
         (true, true) => clearance,
+        (true, false) if posted < z => posted,
         (true, false) => clearance.max(z),
         (false, _) => z,
     })

@@ -1,9 +1,8 @@
 //! Per-operation flag edits: the op menu's Suppress row (#110) and the
-//! Feeds tab's spindle speed override (#5172) and suggestion, one undo unit each.
-//! Provenance: our own UI adapter for CamCraft's operation commands.
+//! Feeds tab's spindle speed override (#5172), one undo unit each.
+//! Provenance: our own UI adapter for CamCraft's EditOperationParams command.
 
-use camcraft_app::commands::{ApplyCuttingData, EditOperationParams};
-use camcraft_app::{model, units};
+use camcraft_app::commands::EditOperationParams;
 
 use super::{ErrorScope, State};
 
@@ -22,23 +21,6 @@ impl State {
                 };
             }
             Err(err) => self.refuse(ErrorScope::Operation, format!("suppression not changed: {err}")),
-        }
-    }
-
-    /// The suggestion for `name`: as the numbers of this operation alone, or in the row of its
-    /// tool (`in_tool`), where the other operations on that tool follow.
-    pub(super) fn run_suggestion(&mut self, name: &str, in_tool: bool) {
-        let command = if in_tool { ApplyCuttingData::in_tool(&self.world, name) } else { ApplyCuttingData::own(&self.world, name) };
-        match command {
-            Ok(command) => {
-                let (s, u) = (command.suggestion(), self.units());
-                let pair = format!("S{:.0} F{}", s.rpm, units::feed(s.feed, u));
-                let tool = model::find_by_name(&self.world, name).and_then(|e| model::operation_of(&self.world, &e)).map_or_else(String::new, |op| op.tool);
-                self.history.execute(&self.world, command);
-                self.doc_version += 1;
-                *self.status = if in_tool { format!("{pair} saved in {tool}{}", self.moved_tail()) } else { format!("{name} runs the suggestion {pair}. {tool} keeps its values") };
-            }
-            Err(err) => self.refuse(ErrorScope::Operation, format!("suggestion not used: {err}")),
         }
     }
 

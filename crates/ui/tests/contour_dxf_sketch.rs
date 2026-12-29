@@ -121,7 +121,7 @@ fn state_sketch_layer_pick_per_chain_override_and_generate_produces_ok_status() 
     assert!(!chips[0].missing);
     assert!(chips[0].label.contains("1 closed, 0 open"), "chip label: {}", chips[0].label);
 
-    let mut params = state.op_ui.params().clone();
+    let mut params = state.op_ui.params.clone();
     if let OpParams::Contour { chain_overrides, .. } = &mut params {
         chain_overrides.push(ChainOverride {
             entity: "plate".into(),

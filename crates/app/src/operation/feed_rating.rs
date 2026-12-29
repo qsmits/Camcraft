@@ -6,7 +6,7 @@
 //! the user lowered for that material, #2724) is the rating:
 //!
 //! - a new Drill or Thread op, and one given a new tool, takes that feed
-//!   (`operation::seed_for_tool`, `operation::numbers`,
+//!   (`cutting_rows::seed_feed_for_tool`, `cutting_rows::retargeted_params`,
 //!   inside the creating or retargeting command, one undo step);
 //! - a program whose Drill or Thread op feeds above it is refused at the
 //!   post by name ([`problems`]), in the per-move form of the machine's
@@ -16,8 +16,6 @@
 //! - a program op whose tool states no usable feed (zero, or not a
 //!   number) has no rating to judge against: the post names it in its
 //!   not-judged line ([`not_judged`], #2725), never a silent skip.
-//!
-//! The same clause names a feed under 1 mm/min that nobody typed ([`too_small`]).
 //!
 //! The rating stays the user's: raising the tool's feed (its maker allows
 //! more) or lowering the op's clears the refusal. Milling kinds are not
@@ -190,32 +188,7 @@ pub fn problems(world: &World) -> Vec<String> {
                 )
             })
         })
-        .chain(too_small(world, unit))
         .collect()
-}
-
-/// A post writes whole mm/min, so a feed under 1 becomes F0 or a higher feed. One
-/// that the program made, for a much lower speed, is named here; one that the user
-/// typed is his.
-fn too_small(world: &World, unit: Unit) -> Vec<String> {
-    let u = per_minute(unit);
-    let mut said = Vec::new();
-    for (name, e) in crate::posting::program_ops(world).unwrap_or_default() {
-        let Some(op) = model::operation_of(world, &e).filter(|op| !op.origins.is_empty()) else { continue };
-        let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else { continue };
-        if !crate::posting::spins_spindle(tool.kind) || super::chip_limit::of_a_lathe(tool.kind) || crate::posting::feed_depends_on_spindle(&op.params, Some(tool.kind)) {
-            continue;
-        }
-        for (what, v) in super::cut_feeds::feeds(&op.params) {
-            let made = super::numbers::is_given(&op, what);
-            // A drill runs its plunge feed alone.
-            let runs = !matches!(op.params, OpParams::Drill { .. }) || what == "plunge feed";
-            if made && runs && v > 0.0 && v < 1.0 {
-                said.push(format!("{name}: {what} {} {u} is under the 1 mm/min that a program states - type a higher feed, or raise the spindle speed", units::len(v, unit, 2)));
-            }
-        }
-    }
-    said
 }
 
 /// The head of [`not_judged`]'s line.

@@ -85,12 +85,6 @@ pub fn list_row_wrapped(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
     ui.add(Label::new(text).wrap())
 }
 
-/// A quiet line of text that a click follows to where its fact is set.
-pub fn quiet_link(ui: &mut Ui, text: impl Into<String>) -> Response {
-    let line = Label::new(egui::RichText::new(text).weak()).wrap().sense(egui::Sense::click());
-    ui.add(line).on_hover_cursor(egui::CursorIcon::PointingHand)
-}
-
 /// A read-out that the user cannot select (an echo of a derived value).
 pub fn readout(ui: &mut Ui, text: impl Into<WidgetText>) -> Response {
     ui.add(Label::new(text).selectable(false))

@@ -44,11 +44,6 @@ fn job((length, side, face_z): (f64, f64, f64), clearance: f64) -> World {
     let (world, mut h) = (new_world(), History::default());
     add_tool(&world, &mut h, "EM-0400-2FL");
     add_tool(&world, &mut h, "BN-0600");
-    // Before the paths: the feed of an operation follows an edit of its tool.
-    for tool in ["EM-0400-2FL", "BN-0600"] {
-        let slow = Tool { rpm: 8000.0, ..super::catalog_tool(tool) };
-        h.execute(&world, ChangeTool::new(&world, tool, slow).expect("a speed of the machine"));
-    }
     let stock = |h: &mut History, dx: f64, side: f64| {
         h.execute(&world, SetStock::new(&world, StockShape::Box { dx, dy: side, dz: side }, at(0.0, 0.0, -0.5 * side)).expect("stock"));
     };
@@ -61,6 +56,10 @@ fn job((length, side, face_z): (f64, f64, f64), clearance: f64) -> World {
         h.execute(&world, SetSetupMachine::builtin(&world, setup, "Tormach 770MX + microARC 4").expect("machine"));
         h.execute(&world, SetSetupWcsFromPivot::new(&world, setup, Some([0.0; 3])).expect("the pivot"));
         h.execute(&world, SetSetupWorkOffset::new(&world, setup, Some(i + 1)).expect("offset"));
+    }
+    for tool in ["EM-0400-2FL", "BN-0600"] {
+        let slow = Tool { rpm: 8000.0, ..super::catalog_tool(tool) };
+        h.execute(&world, ChangeTool::new(&world, tool, slow).expect("a speed of the machine"));
     }
     stock(&mut h, 32.0, 14.0);
     h.execute(&world, ImportModel::from_mesh("bar", Mesh::from_facets(laid())));

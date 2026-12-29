@@ -12,12 +12,6 @@ mod common;
 mod f0_narrow_band;
 #[path = "../neighbour_law.rs"]
 mod f0_neighbour_law;
-#[path = "../never_up.rs"]
-mod f0_never_up;
-#[path = "../number_doors.rs"]
-mod f0_number_doors;
-#[path = "../number_shares.rs"]
-mod f0_number_shares;
 #[path = "../obj_vertex_records.rs"]
 mod f0_obj_vertex_records;
 #[path = "../one_wcs.rs"]
@@ -34,8 +28,8 @@ mod f0_opframe_picks;
 mod f0_opframe_seam;
 #[path = "../orient_dropdowns.rs"]
 mod f0_orient_dropdowns;
-#[path = "../own_suggestion.rs"]
-mod f0_own_suggestion;
+#[path = "../parallels_in_soft_jaw.rs"]
+mod f0_parallels_in_soft_jaw;
 #[path = "../parallels_in_vise.rs"]
 mod f0_parallels_in_vise;
 #[path = "../part_off_saved_before_3452.rs"]
@@ -100,6 +94,8 @@ mod f0_points_align;
 mod f0_posed_contact;
 #[path = "../post_cycle_feed_spindle.rs"]
 mod f0_post_cycle_feed_spindle;
+#[path = "../post_feed_fraction.rs"]
+mod f0_post_feed_fraction;
 #[path = "../post_not_judged.rs"]
 mod f0_post_not_judged;
 #[path = "../post_script_options.rs"]

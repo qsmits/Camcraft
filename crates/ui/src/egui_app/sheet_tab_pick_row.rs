@@ -19,7 +19,7 @@ use super::super::pick_button::collect_button;
 /// Draw the row on the Passes tab of a sheet profile with tabs on; other
 /// tabs and kinds draw nothing and disarm the pick.
 pub(super) fn row(ui: &mut Ui, state: &mut State, tab: usize) {
-    let takes = crate::sheet_tab_pick::takes(state.op_ui.params());
+    let takes = crate::sheet_tab_pick::takes(&state.op_ui.params);
     // Leaving the Passes tab (or tabs, or the kind) stops the pick, so it
     // is never armed where its button is not drawn.
     if state.op_ui.picks.sheet_tabs && (!state.section_shown(SEC_PASSES) || !takes) {

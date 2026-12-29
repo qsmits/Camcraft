@@ -18,6 +18,15 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 
 /// A closed, outward box: 12 facets sharing 8 exact corners.
 fn cube(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
+    box_split(lo, hi, false)
+}
+
+/// The same box, each face split on the other diagonal.
+fn other_diagonal(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
+    box_split(lo, hi, true)
+}
+
+fn box_split(lo: [f64; 3], hi: [f64; 3], other: bool) -> Vec<Triangle> {
     let c = |i: usize| {
         p(
             if i & 1 == 0 { lo[0] } else { hi[0] },
@@ -27,7 +36,13 @@ fn cube(lo: [f64; 3], hi: [f64; 3]) -> Vec<Triangle> {
     };
     [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]
         .iter()
-        .flat_map(|q| [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))])
+        .flat_map(|q| {
+            if other {
+                [Triangle::new(c(q[0]), c(q[1]), c(q[3])), Triangle::new(c(q[1]), c(q[2]), c(q[3]))]
+            } else {
+                [Triangle::new(c(q[0]), c(q[1]), c(q[2])), Triangle::new(c(q[0]), c(q[2]), c(q[3]))]
+            }
+        })
         .collect()
 }
 
@@ -200,6 +215,54 @@ fn only_a_surface_with_nothing_behind_it_is_a_sheet() {
     let mirror = |q: Point3| p(-q.x, q.y, q.z);
     let beside: Vec<_> = a.iter().map(|t| Triangle::new(mirror(t.a), mirror(t.c), mirror(t.b))).collect();
     assert!(!has(&a) && !has(&flipped(&a)) && !has(&[a, beside].concat()));
+}
+
+/// #9146: a second copy of the long strap whose facets are not the same
+/// triangles. The pair test misses it; both sides of each facet are empty.
+#[test]
+fn a_second_copy_with_other_facets_is_a_sheet() {
+    let has = |t: &[Triangle]| FixtureMesh::build(t).expect("closed").has_sheet();
+    let lo = [-7.0, -50.0, 5.0];
+    let hi = [9.0, 50.0, 15.0];
+    let strap = cube(lo, hi);
+    let other = flipped(&other_diagonal(lo, hi));
+    assert!(has(&[strap.clone(), other].concat()), "the other diagonal");
+    let d = 0.001;
+    let (lo2, hi2) = (
+        [lo[0] + d, lo[1] + d, lo[2] + d],
+        [hi[0] - d, hi[1] - d, hi[2] - d],
+    );
+    let smaller = flipped(&cube(lo2, hi2));
+    assert!(has(&[strap, smaller].concat()), "0.001 mm smaller on each side");
+    // The sample stands 0.002 mm off the facet. A closed solid of 0.02 mm
+    // still has steel on one side, and so does one of 0.05 mm (#9068).
+    assert!(!has(&cube([0.0, 0.0, 0.0], [20.0, 20.0, 0.02])), "a solid 0.02 mm thick");
+    assert!(!has(&cube([0.0, 0.0, 0.0], [20.0, 20.0, 0.05])), "a solid 0.05 mm thick");
+}
+
+/// #9146: one facet does not decide for its shell. The steel over the strip
+/// beside the sharp edge of this wedge is 0.0008 mm, less than the sample
+/// reaches; and a sheet that stands on a plate has steel under its foot.
+#[test]
+fn a_shell_is_a_sheet_by_most_of_its_area() {
+    let has = |t: &[Triangle]| FixtureMesh::build(t).expect("closed").has_sheet();
+    let ring = [(0.0, 0.0), (0.003, 0.0), (20.0, 0.0), (20.0, 10.0)];
+    let at = |i: usize, y: f64| p(ring[i % 4].0, y, ring[i % 4].1);
+    let mut wedge = Vec::new();
+    for i in 0..4 {
+        let (a, b, c, d) = (at(i, 0.0), at(i + 1, 0.0), at(i + 1, 30.0), at(i, 30.0));
+        wedge.extend([Triangle::new(a, c, b), Triangle::new(a, d, c)]);
+    }
+    for i in 0..2 {
+        wedge.push(Triangle::new(at(3, 0.0), at(i, 0.0), at(i + 1, 0.0)));
+        wedge.push(Triangle::new(at(3, 30.0), at(i + 1, 30.0), at(i, 30.0)));
+    }
+    assert!(!has(&wedge) && !has(&flipped(&wedge)), "a sound wedge");
+    let (lo, hi) = ([-7.0, -50.0, 5.0], [9.0, 50.0, 15.0]);
+    let sheet = [cube(lo, hi), flipped(&other_diagonal(lo, hi))].concat();
+    let plate = cube([-60.0, -60.0, -10.0], [60.0, 60.0, 5.0]);
+    assert!(!has(&plate), "a sound plate");
+    assert!(has(&[plate, sheet].concat()), "a sheet that stands on a plate");
 }
 
 #[test]

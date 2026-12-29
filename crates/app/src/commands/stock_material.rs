@@ -14,113 +14,61 @@
 
 use flecs_ecs::prelude::World;
 
-use crate::commands::operation::{follow_material, said};
-use crate::commands::{Command, CommandError, Move};
+use crate::commands::{Command, CommandError, EditOperationParams};
+use crate::cutting_rows;
 use crate::model;
-use crate::operation::numbers::Cut;
 use crate::setup;
 use crate::stock_material;
 use crate::tools::WorkMaterial;
 
-#[derive(Clone)]
 pub struct SetStockMaterial {
-    /// The stock entity that the active setup works on, at construction.
+    /// The stock entity, resolved from the active setup at construction.
     stock_name: String,
-    /// Each stock that is the same block, with the material that it stated.
-    stocks: Vec<(String, Option<WorkMaterial>)>,
+    prev: Option<WorkMaterial>,
     next: Option<WorkMaterial>,
-    /// How many operations have other numbers in the material (`commands::follow` moves them).
-    moved: usize,
-    kept: Vec<(String, String)>,
-    /// The operations with a speed or a feed that the user typed: the label, "S2400 F600".
-    typed: Vec<(String, String)>,
+    ops: Vec<EditOperationParams>,
 }
 
 impl SetStockMaterial {
     /// Refused by name when the active setup has no stock yet, or the
     /// stock already states `next`.
     pub fn new(world: &World, next: Option<WorkMaterial>) -> Result<Self, CommandError> {
-        let active = setup::active(world);
-        let stock = |name: &str| model::find_by_name(world, name).filter(|e| model::is_stock(world, e));
-        let mut names = stock_material::stocks_of(world, active.as_deref());
-        let stock_name = names.first().cloned().unwrap_or_default();
-        if stock(&stock_name).is_none() {
-            return Err(CommandError::Invalid(format!("no stock '{stock_name}' - set the stock first")));
-        }
-        names.retain(|n| stock(n).is_some());
-        let stocks: Vec<_> = names.into_iter().map(|n| (n.clone(), stock(&n).and_then(|e| stock_material::of_entity(world, &e)))).collect();
-        if stocks.iter().all(|(_, m)| *m == next) {
+        Self::of(world, setup::active(world).as_deref(), next)
+    }
+
+    /// The same for the stock of `setup`, whichever setup is active (#9632).
+    pub fn of(world: &World, setup: Option<&str>, next: Option<WorkMaterial>) -> Result<Self, CommandError> {
+        let stock_name = setup::stock_entity_name(world, setup);
+        let entity = model::find_by_name(world, &stock_name)
+            .filter(|e| model::is_stock(world, e))
+            .ok_or_else(|| CommandError::Invalid(format!("no stock '{stock_name}' - set the stock first")))?;
+        let prev = stock_material::of_entity(world, &entity);
+        if prev == next {
             return Err(CommandError::Invalid(format!("'{stock_name}' already states that workpiece material")));
         }
         let material = next.or_else(|| crate::cutting::material_of(world));
-        let (mut moved, mut kept, mut typed) = (0, Vec::new(), Vec::new());
+        let mut ops = Vec::new();
         for (name, e) in model::named_entities(world) {
-            let Some(op) = model::operation_of(world, &e) else { continue };
+            let Some(op) = model::stored_operation_of(world, &e) else { continue };
             // #8143: keyed on the stock entity, so setups that share a stock all follow it.
-            let its = setup::stock_entity_name(world, op.setup.as_deref());
-            if !stocks.iter().any(|(n, _)| *n == its) {
+            if setup::stock_entity_name(world, op.setup.as_deref()) != stock_name {
                 continue;
             }
             let Some(tool) = model::find_by_name(world, &op.tool).and_then(|t| model::tool_of(world, &t)) else {
                 continue;
             };
             let prev_in_force = stock_material::in_force(world, op.setup.as_deref());
-            let cut = Cut::of_op(world, &op, &op.tool, &tool);
-            let (moves, line) = follow_material(world, &name, &op, &Cut { material: prev_in_force, ..cut }, &Cut { material, ..cut })?;
-            moved += usize::from(moves);
-            typed.extend(super::follow::typed_pair(world, &name, &op, &tool));
-            kept.extend(line);
+            if let Some(params) = cutting_rows::reseeded_params(&op.params, &tool, prev_in_force, material, crate::cutting::material_of(world)).or_else(|| crate::turn_feed::on_material_change(&op, &tool, prev_in_force, material)) {
+                ops.push(EditOperationParams::by_rule(world, &name, params)?);
+            }
         }
-        Ok(Self { stock_name, stocks, next, moved, kept, typed })
+        Ok(Self { stock_name, prev, next, ops })
     }
 
     /// How many operations the material's rows re-seeded.
     #[must_use]
     pub fn seeded(&self) -> usize {
-        self.moved
-    }
-
-    /// What the operations kept, for the status line; what moved is in the history
-    /// (`History::followed`).
-    #[must_use]
-    pub fn said(&self) -> String {
-        said("", &self.kept)
-    }
-
-    /// Each operation that kept a number, and the words on it.
-    #[must_use]
-    pub fn kept(&self) -> &[(String, String)] {
-        &self.kept
-    }
-
-    /// What happened, for the user, after the command ran: which operations have other numbers,
-    /// whose path is old, and which of his own numbers stand or went down. `moved`:
-    /// `History::moves`.
-    #[must_use]
-    pub fn message(&self, moved: &[Move]) -> String {
-        let label = self.next.map_or_else(|| "no material".to_owned(), |m| m.label().to_lowercase());
-        let mut out = vec![if self.next.is_some() { format!("Stock is now {label}.") } else { "The stock has no material now.".to_owned() }];
-        let (his, others): (Vec<&Move>, Vec<&Move>) = moved.iter().partition(|m| m.typed_feed);
-        let many = |n: usize| if n == 1 { "1 operation has a new speed and feed.".to_owned() } else { format!("{n} operations have new speeds and feeds.") };
-        if !others.is_empty() {
-            out.push(many(others.len()));
-        }
-        out.extend(his.iter().take(2).map(|m| {
-            if let Some((a, b)) = &m.plunge {
-                format!("{}: the plunge feed went from F{a} to F{b}, and your F{} stays.", m.name, m.to.1)
-            } else if m.from.1 == m.to.1 { format!("{}: the speed went from S{} to S{}, and your F{} stays.", m.name, m.from.0, m.to.0, m.to.1) } else { format!("{}: your feed went from F{} to F{} for {label}.", m.name, m.from.1, m.to.1) }
-        }));
-        let old = moved.iter().filter(|m| m.had_path).count();
-        if old > 0 {
-            out.push(if old == 1 { "Generate it again.".to_owned() } else { "Generate them again.".to_owned() });
-        }
-        let stand: Vec<&(String, String)> = self.typed.iter().filter(|(name, _)| !moved.iter().any(|m| m.name == *name)).collect();
-        out.extend(stand.iter().take(2).map(|(name, pair)| format!("{name} keeps your {pair}. Check them for {label}.")));
-        let rest = his.len().saturating_sub(2) + stand.len().saturating_sub(2);
-        if rest > 0 {
-            out.push(format!("{rest} more with your own numbers: check them."));
-        }
-        out.join(" ")
+        self.ops.len()
     }
 
     /// The stock entity the material was stated on.
@@ -132,14 +80,16 @@ impl SetStockMaterial {
 
 impl Command for SetStockMaterial {
     fn apply(&self, world: &World) {
-        for (name, _) in &self.stocks {
-            stock_material::land(world, name, self.next);
+        stock_material::land(world, &self.stock_name, self.next);
+        for o in &self.ops {
+            o.apply(world);
         }
     }
 
     fn invert(&self, world: &World) {
-        for (name, prev) in &self.stocks {
-            stock_material::land(world, name, *prev);
+        for o in self.ops.iter().rev() {
+            o.invert(world);
         }
+        stock_material::land(world, &self.stock_name, self.prev);
     }
 }

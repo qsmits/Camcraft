@@ -125,7 +125,7 @@ fn answer(grid: Result<(), Shut>, credited: Option<f64>, r: f64, narrow: impl Fn
 /// centre, or `None` when none did. A point is full width only above
 /// `tip + radius * cot`; a flat drill (`cone: None`) is full width at
 /// the tip.
-fn drilled_radius(drills: &[DrillAhead], hole: &Hole, low: f64) -> Option<f64> {
+pub(super) fn drilled_radius(drills: &[DrillAhead], hole: &Hole, low: f64) -> Option<f64> {
     let mut best: Option<f64> = None;
     for d in drills {
         let cot = d.cone.unwrap_or(0.0).max(0.0);

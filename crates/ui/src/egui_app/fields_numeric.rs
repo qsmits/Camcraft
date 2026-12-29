@@ -99,19 +99,28 @@ pub(in crate::egui_app) fn take_text_commit(ui: &Ui) -> bool {
 /// Whether a number that was typed goes in while `draw` draws its field, also
 /// when it is the number that stood there.
 pub(in crate::egui_app) fn typed_in(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> bool {
-    typed_while(ui, draw).0
-}
-
-/// [`typed_in`], with what `draw` gives.
-pub(in crate::egui_app) fn typed_while<R>(ui: &mut Ui, draw: impl FnOnce(&mut Ui) -> R) -> (bool, R) {
     let before = take_text_commit(ui);
-    let out = draw(ui);
+    draw(ui);
     let typed = take_text_commit(ui);
     if before || typed {
         // Other readers of the flag still find it.
         ui.data_mut(|d| d.insert_temp(text_commit_key(), true));
     }
-    (typed, out)
+    typed
+}
+
+fn typed_number_key() -> Id {
+    Id::unique("numeric_typed_number")
+}
+
+/// Forget the number of an earlier text edit, before a draw that asks for it.
+pub(super) fn forget_typed_number(ui: &Ui) {
+    ui.data_mut(|d| d.remove::<f64>(typed_number_key()));
+}
+
+/// The number of the text edit that ended since [`forget_typed_number`].
+pub(super) fn typed_number(ui: &Ui) -> Option<f64> {
+    ui.data(|d| d.get_temp::<f64>(typed_number_key()))
 }
 
 /// Where a field keeps that its last text was no number.
@@ -218,8 +227,12 @@ fn add_owned<T: Numeric>(ui: &mut Ui, value: &mut T, range: RangeInclusive<T>, f
         } else if pending.is_some() || typed.is_some() {
             // The end of a text edit: its last text decides.
             let was_typed = typed.is_some();
-            let invalid = typed.is_some_and(|t| solidcraft_ui_kit::parse_number(&t).is_none());
+            let number = typed.and_then(|t| solidcraft_ui_kit::parse_number(&t));
+            let invalid = was_typed && number.is_none();
             commit &= !invalid;
+            if let Some(number) = number {
+                ui.data_mut(|d| d.insert_temp(typed_number_key(), number));
+            }
             ui.data_mut(|d| d.insert_temp(refusal, invalid));
             super::refused::ended(ui, id, invalid);
             if !invalid && was_typed {

@@ -56,14 +56,12 @@ fn state_line(w: &World, what: &str) -> String {
     line
 }
 
-/// An operation made as the app makes it: nobody typed a number of it.
 fn doc_with(name: &str, tool: Tool, kind: &str, op: &str) -> (World, History) {
     let w = new_world();
     let mut h = History::default();
-    h.execute(&w, AddTool::new(&w, name, tool.clone()).expect("tool"));
+    h.execute(&w, AddTool::new(&w, name, tool).expect("tool"));
     h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 60.0, dy: 60.0, dz: 20.0 }, Default::default()).expect("stock"));
-    let mut params = seed_params(KindInfo::ALL.iter().position(|k| k.label == kind).expect("kind"));
-    camcraft_app::operation::seed_for_tool(&w, &mut params, &tool);
+    let params = seed_params(KindInfo::ALL.iter().position(|k| k.label == kind).expect("kind"));
     h.execute(&w, CreateOperation::new(&w, op, name, SrcRef::Stock, params).expect("op"));
     (w, h)
 }

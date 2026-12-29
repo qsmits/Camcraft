@@ -123,14 +123,14 @@ fn tool_radius(state: &State) -> Option<f64> {
 /// region (so Inside is the identity) - `None` when a contour's Auto side
 /// cannot be read yet.
 fn native_inside(state: &State, fam: Family) -> Option<bool> {
-    match (state.op_ui.params(), fam) {
+    match (&state.op_ui.params, fam) {
         (OpParams::Contour { side: Side::Inside, .. }, _) => Some(true),
         (OpParams::Contour { side: Side::Outside, .. }, _) => Some(false),
         (OpParams::Contour { .. }, _) => {
             let setup = model::find_by_name(&state.world, &state.op_ui.name)
                 .and_then(|e| model::operation_of(&state.world, &e))
                 .and_then(|o| o.setup);
-            camcraft_app::operation::contour_auto_side(&state.world, setup.as_deref(), &state.op_ui.src(), state.op_ui.params())
+            camcraft_app::operation::contour_auto_side(&state.world, setup.as_deref(), &state.op_ui.src(), &state.op_ui.params)
         }
         // The finish's rings reach a radius past the silhouette.
         (_, Family::Finish) => Some(false),

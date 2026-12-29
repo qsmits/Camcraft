@@ -7,6 +7,9 @@ use camcraft_app::setup_stock::{StockSource, effective, effective_stock_aabb, st
 
 use super::*;
 
+#[path = "own_stock_same_hold_9431.rs"]
+mod own_stock_same_hold;
+
 /// "Drill1" in Setup1, and "Slot2" in a folder of its own in the setup `last`, with 3 copies. The block is 100 x 40 x 30.
 #[derive(Clone, Copy)]
 struct Later {
@@ -179,10 +182,10 @@ fn a_setup_with_the_same_block_on_the_way_does_not_hide_the_block() {
     assert!(is_hit(&d));
 }
 
-/// In the same hold and in a different one.
+/// In a different hold, so it is a new block. In the same hold nothing moves (#9431, `own_stock_same_hold`).
 #[test]
 fn a_later_setup_with_a_stock_of_its_own_shows_no_block() {
-    for (what, turn, dir) in TURNS {
+    for (what, turn, dir) in TURNS.into_iter().filter(|(_, turn, _)| *turn != [0.0; 3]) {
         let mut d = Later { turn, dir, own: true, on: &[1, 2], ..JOB }.doc();
         assert!(!is_hit(&d), "{what}");
         switch_of(&mut d, "Slot2", 3, true);
@@ -214,6 +217,25 @@ fn a_copy_of_a_later_setup_that_is_switched_on_makes_the_drill_stale() {
         assert!(post(&d).is_err(), "{what}: the old path is held");
         switch_of(&mut d, "Slot2", 3, false);
         assert!(d.fresh("Drill1"), "{what}: the block is gone again");
+    }
+}
+
+/// #9402: two pitches in inches are the width of the block (40 mm) or its height (30 mm), rounded. So copy 3 has a block of its own, along
+/// each of the two. The second pitch of a row is short by more than the rounding: one plate.
+#[test]
+fn a_rounded_pitch_of_a_later_setup_is_two_blocks_along_the_width_and_along_the_height() {
+    for (rows, block, plate) in [(&TURNS[..], 0.787, 0.7865), (&[ON_ITS_SIDE][..], 0.5905, 0.59)] {
+        for (what, turn, dir) in rows.iter().copied() {
+            for (inches, two) in [(block, true), (plate, false)] {
+                let mut d = Later { turn, dir, apart: inches * 25.4, on: &[1, 2], ..JOB }.doc();
+                assert!(d.fresh("Drill1") && !is_hit(&d), "{what}, {inches} in");
+                switch_of(&mut d, "Slot2", 3, true);
+                assert_eq!(d.fresh("Drill1"), !two, "{what}, {inches} in: does copy 3 show a block");
+                d.generate("Drill1");
+                // A block along the height stands over the first one, and not beside it, where the drill hops.
+                assert_eq!(is_hit(&d), two && turn != ON_ITS_SIDE.1, "{what}, {inches} in");
+            }
+        }
     }
 }
 

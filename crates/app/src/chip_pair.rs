@@ -28,31 +28,7 @@ use crate::tools::{Tool, ToolKind};
 
 pub mod feeds;
 
-use crate::operation::chip_limit::Maximum;
 use feeds::{Cut, PostedFeed};
-
-/// A pair over a limit: the factor, the full line, and whether the limit is the maximum chip
-/// load that the tool states (else the table's).
-struct Over {
-    factor: f64,
-    message: String,
-    of_tool: bool,
-}
-
-impl Over {
-    /// "chip load x1.20 of the Mild steel table".
-    fn share(&self, material: Option<crate::tools::WorkMaterial>, tool: &str) -> String {
-        if self.of_tool {
-            return format!("chip load x{:.2} of the maximum that {tool} states", self.factor);
-        }
-        format!("chip load x{:.2} of the {} table", self.factor, material.map_or("", crate::tools::WorkMaterial::label))
-    }
-
-    fn phrase(&self, material: Option<crate::tools::WorkMaterial>, tool: &str) -> String {
-        let share = self.share(material, tool);
-        if self.of_tool { share } else { format!("{share} for {tool}") }
-    }
-}
 
 /// The factor over the table's limit above which a pair refuses the post.
 pub const BLOCK_FACTOR: f64 = 2.0;
@@ -81,8 +57,25 @@ pub fn of_entity(world: &World, entity: &flecs_ecs::prelude::Entity) -> Option<F
     let name = crate::model::name_of(world, entity).unwrap_or_default();
     let feeds = crate::model::with_toolpath(world, entity, |t| feeds::posted_on(&op.params, Some(&t.path)))
         .unwrap_or_else(|| feeds::posted(&op.params));
-    let material = crate::stock_material::in_force(world, op.setup.as_deref());
-    judge(material, &name, &op, &tool, rpm, &feeds).map(|over| Finding { factor: over.factor, phrase: over.phrase(material, &op.tool), message: over.message })
+    let judged = judge(world, &name, &op, &tool, rpm, &feeds).map(|(factor, message)| {
+        let material = crate::stock_material::in_force(world, op.setup.as_deref()).map_or("", crate::tools::WorkMaterial::label);
+        Finding { factor, message, phrase: format!("chip load x{factor:.2} of the {material} table for {}", op.tool) }
+    });
+    // #9631: the feed per turn of an insert. A note, and never a refusal.
+    with_note(judged, crate::turn_feed::finding(world, &name, &op, &tool, rpm))
+}
+
+/// What the table says of an operation, with the note on it. The higher factor counts,
+/// so a pair that refuses the post still does, and no text is lost.
+fn with_note(judged: Option<Finding>, note: Option<Finding>) -> Option<Finding> {
+    match (judged, note) {
+        (Some(j), Some(n)) => Some(Finding {
+            factor: j.factor.max(n.factor),
+            message: format!("{}; {}", j.message, n.message),
+            phrase: format!("{}. {}", j.phrase, n.phrase),
+        }),
+        (judged, note) => judged.or(note),
+    }
 }
 
 /// The findings of every active operation of the program: (op name, finding).
@@ -124,59 +117,13 @@ pub fn warnings(world: &World) -> Vec<GateWarning> {
 /// The line for `op` (named `name`) at the posted `rpm` when its pair is over the limit, at any factor.
 #[must_use]
 pub fn problem(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64) -> Option<String> {
-    judge(crate::stock_material::in_force(world, op.setup.as_deref()), name, op, tool, rpm, &feeds::posted(&op.params)).map(|over| over.message)
+    judge(world, name, op, tool, rpm, &feeds::posted(&op.params)).map(|(_, m)| m)
 }
 
-/// What `op` has over a limit at `rpm` in `material`, one that a command is about to state;
-/// `None` inside the limits.
-#[must_use]
-pub(crate) fn phrase_in(material: Option<crate::tools::WorkMaterial>, op: &Operation, tool: &Tool, rpm: f64) -> Option<String> {
-    judge(material, "", op, tool, rpm, &feeds::posted(&op.params)).map(|over| over.share(material, &op.tool))
-}
-
-/// The worst of `feeds`, or `None` while each pair is inside the table and inside the
-/// maximum chip load of the tool. The table's finding stands as it is; the tool's own
-/// maximum can only add one, or a higher factor.
-fn judge(material: Option<crate::tools::WorkMaterial>, name: &str, op: &Operation, tool: &Tool, rpm: f64, feeds: &[PostedFeed]) -> Option<Over> {
-    let table = by_table(material, name, op, tool, rpm, feeds).map(|(factor, message)| Over { factor, message, of_tool: false });
-    let own = by_tool(name, op, tool, rpm, feeds);
-    match (table, own) {
-        (Some(table), Some(own)) => Some(if own.factor > table.factor { own } else { table }),
-        (table, own) => table.or(own),
-    }
-}
-
-/// The feeds against the maximum chip load that the tool states (#6137), also without a
-/// stated material.
-fn by_tool(name: &str, op: &Operation, tool: &Tool, rpm: f64, feeds: &[PostedFeed]) -> Option<Over> {
-    let Maximum::Stated(most, teeth) = crate::operation::chip_limit::of(tool) else { return None };
-    if !(rpm.is_finite() && rpm > 0.0) {
-        return None;
-    }
-    // A tap runs its pitch at each turn, also where the cycle is Auto, and no feed that the
-    // operation states.
-    let taps = crate::posting::feed_depends_on_spindle(&op.params, Some(tool.kind));
-    let others = if taps { vec![feeds::tapped(tool, rpm)] } else { feeds::untabled(&op.params) };
-    let (per, worst) = feeds
-        .iter()
-        .filter(|_| !taps)
-        .chain(&others)
-        .map(|f| (f.feed / (rpm * teeth), f))
-        .filter(|(per, _)| per.is_finite() && *per > most + 1e-9)
-        .max_by(|a, b| a.0.total_cmp(&b.0))?;
-    let (factor, what) = (per / most, worst.what);
-    let message = format!(
-        "{name}: {what} {:.0} at {rpm:.0} rpm is {per:.4} mm/tooth, over the maximum chip load {most:.4} that tool {} states (x{factor:.2}) - {}raise the maximum of the tool if its maker allows more",
-        worst.feed,
-        op.tool,
-        if taps { String::new() } else { format!("lower the {what}, or ") }
-    );
-    Some(Over { factor, message, of_tool: true })
-}
-
-/// The factor over the limit of the table and the line of the worst of `feeds`.
-fn by_table(material: Option<crate::tools::WorkMaterial>, name: &str, op: &Operation, tool: &Tool, rpm: f64, feeds: &[PostedFeed]) -> Option<(f64, String)> {
-    let material = material?;
+/// The factor over the limit and the line of the worst of `feeds`, or `None`
+/// while each pair is inside the table.
+fn judge(world: &World, name: &str, op: &Operation, tool: &Tool, rpm: f64, feeds: &[PostedFeed]) -> Option<(f64, String)> {
+    let material = crate::stock_material::in_force(world, op.setup.as_deref())?;
     let tm = tool.tool_material?;
     if !(rpm.is_finite() && rpm > 0.0) {
         return None;
@@ -224,4 +171,22 @@ fn by_table(material: Option<crate::tools::WorkMaterial>, name: &str, op: &Opera
             op.tool
         ),
     ))
+}
+
+#[cfg(test)]
+mod note_tests {
+    use super::{BLOCK_FACTOR, Finding, with_note};
+
+    /// #9631: a note beside a pair that refuses the post does not free it.
+    #[test]
+    fn a_note_never_hides_a_pair_that_refuses() {
+        let of = |factor: f64, text: &str| Some(Finding { factor, message: format!("{text}."), phrase: text.into() });
+        let both = with_note(of(3.0, "pair"), of(BLOCK_FACTOR, "note")).expect("both");
+        assert!(both.factor > BLOCK_FACTOR, "still refused");
+        assert_eq!((both.message.as_str(), both.phrase.as_str()), ("pair.; note.", "pair. note"));
+        assert_eq!(with_note(of(1.1, "pair"), of(1.8, "note")).map(|f| f.factor), Some(1.8));
+        assert_eq!(with_note(of(3.0, "pair"), None), of(3.0, "pair"));
+        assert_eq!(with_note(None, of(1.8, "note")), of(1.8, "note"));
+        assert_eq!(with_note(None, None), None);
+    }
 }

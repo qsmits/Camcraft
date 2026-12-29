@@ -95,7 +95,7 @@ pub struct PathDto {
     /// none - every cutting path. A touch lost on load would post as a
     /// plain feed through the part, so a touch that does not sit on
     /// its move is dropped AND the path's probe op re-generates (its
-    /// cache no longer matches: see `to_cache`).
+    /// cache no longer matches: see `cache_load::load`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub probes: Vec<super::touch_dto::ProbeTouchDto>,
     /// The declared edge breaks (#303, `crate::cl::EdgeBreak`): the
@@ -385,7 +385,7 @@ pub struct FixtureDto {
     pub gap_word: Option<serde_json::Value>,
     /// #8305: the word that the part hangs in the jaws; an older build ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hangs: Option<serde_json::Value>,
+    pub hangs: Option<serde_json::Value>, #[serde(default, skip_serializing_if = "Option::is_none")] pub fitted: Option<serde_json::Value>, // `FixtureDef::fitted`; absent: it stays where it is
 }
 
 /// An operation as files hold it: definition, the stamp the last generate
@@ -432,30 +432,30 @@ pub struct OperationDto {
     pub area: AreaDto,
     /// The op's coolant (#112), `off` / `flood` / `mist` /
     /// `through-tool`. Absent reads flood - every earlier file's post -
-    /// and flood writes no key: no version bump (the `area` precedent).
+    /// and flood writes no key, so older files round-trip byte for byte
+    /// with no version bump (the `area` precedent).
     #[serde(default, skip_serializing_if = "crate::operation::CoolantMode::is_default")]
     pub coolant: crate::operation::CoolantMode,
-    /// The op's after-action (#110); absent reads none, the coolant's law.
+    /// The op's after-action (#110), `optional-stop` / `program-stop` /
+    /// `go-home`; absent reads none (carry on), the coolant's law.
     #[serde(default, skip_serializing_if = "crate::operation::AfterOperation::is_default")]
     pub after: crate::operation::AfterOperation,
     /// Left out of the posted program (#110); absent reads false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suppressed: bool,
-    /// The operation's own spindle speed (#5172); absent: the tool's.
+    /// Optional per-operation spindle speed override in rpm (#5172);
+    /// absent uses the tool's rpm (byte-identical to earlier saves).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spindle_rpm: Option<f64>,
-    /// Which numbers were typed; absent: not remembered (no output moves: no version bump).
-    #[serde(default, skip_serializing_if = "crate::operation::origins_file::OriginsDto::is_empty")]
-    pub origins: crate::operation::origins_file::OriginsDto,
     /// Why the last generation failed (#4480); absent - no record, so no
     /// version bump (the `area` precedent).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<super::FailureDto>,
     /// #7729: the probe measurement results imported from a controller
-    /// log; absent - no import, so no version bump (the `area` and
-    /// `failure` precedent).
+    /// log; absent - no import, so no version bump (as `area`, `failure`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe_results: Option<super::ProbeResultsDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub open_feeds: Option<crate::open_feeds::OpenFeeds>, // #9636, as `failure`
 }
 
 impl MoveDto {
@@ -543,28 +543,6 @@ impl PathDto {
             skipped: t.path.skipped,
             lost: t.path.lost.clone(),
         }
-    }
-
-    pub(super) fn to_cache(&self) -> ToolpathCache {
-        let mut path = Toolpath::new(self.moves.iter().map(|m| m.to_move()).collect());
-        path.cycles = self.cycles.iter().copied().map(CycleDto::to_cycle).collect();
-        path.notes = self.notes.clone();
-        // A span that does not chain onto the loaded moves is not
-        // trusted (the dump refuses it by name too): the file's bytes
-        // are the law, the sanity door is the reader's.
-        path.comps = self
-            .comps
-            .iter()
-            .map(CompSpanDto::to_span)
-            .filter(|c| c.is_sane(&path.moves))
-            .collect();
-        path.probes = super::touch_dto::load(&self.probes, &path.moves);
-        path.threads = self.threads.iter().filter_map(|t| t.to_cycle(&path.moves)).collect();
-        path.breaks = super::break_dto::load(&self.breaks);
-        path.plasma = self.plasma.as_ref().and_then(|p| p.load(&path.moves));
-        path.skipped = self.skipped;
-        path.lost = self.lost.clone();
-        ToolpathCache::new(path, self.warnings.clone())
     }
 }
 

@@ -112,9 +112,9 @@ fn style() -> SnarlStyle {
 
 /// Draw `trace` in the editor at the positions of `layout`, and write the
 /// positions back (a dragged node keeps its place in the next frame).
-/// Returns what the user typed in this
+/// Returns the parameters of the edit that the user committed in this
 /// frame (already checked by the panel's command), if any.
-pub(crate) fn show(ui: &mut Ui, trace: &StageTrace, layout: &mut Layout, edit: Option<EditCx<'_>>) -> Option<edit::Typed> {
+pub(crate) fn show(ui: &mut Ui, trace: &StageTrace, layout: &mut Layout, edit: Option<EditCx<'_>>) -> Option<camcraft_app::operation::OpParams> {
     let (mut snarl, ids) = snarl_of(trace, layout.for_trace(trace));
     let mut view = StageView { to_global: None, edit };
     SnarlWidget::new().id_salt(EDITOR).style(style()).show(&mut snarl, &mut view, ui);
@@ -127,7 +127,7 @@ pub(crate) fn show(ui: &mut Ui, trace: &StageTrace, layout: &mut Layout, edit: O
             *slot = info.pos;
         }
     }
-    view.edit.and_then(|cx| cx.commit.map(|p| edit::Typed::Other(Box::new(p))).or(cx.again.map(edit::Typed::Again)))
+    view.edit.and_then(|cx| cx.commit)
 }
 
 /// The colour of a node's status line: red for a refusal, dim for "not

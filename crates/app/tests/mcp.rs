@@ -99,6 +99,7 @@ mod laser_profile;
 // #6462: Rotary Guided over MCP.
 #[path = "mcp/rotary_guided.rs"]
 mod rotary_guided;
+#[path = "mcp/pivot_off_line.rs"] mod pivot_off_line; // #9837: a tilt about a line that the WCS origin is not on
 // #7479: Rotary Offset's level end over MCP and in the file.
 #[path = "mcp/rotary_offset_level_exit.rs"]
 mod rotary_offset_level_exit;
@@ -171,6 +172,9 @@ mod multiaxis_deburr_rotary;
 // #6132: machine setup post mismatch warning, setup-free work offset, missing assets cause.
 #[path = "mcp/machine_setup_post.rs"]
 mod machine_setup_post;
+// #9770: load_machine with a path refuses a limit that is not a number.
+#[path = "mcp/machine_file_limits.rs"]
+mod machine_file_limits;
 #[path = "mcp/waterlines.rs"]
 mod waterlines;
 // #5639: the Deburr tilt cap and lean refused by name; their ranges listed.
@@ -208,6 +212,9 @@ mod nc_fixture_mesh;
 mod op_time;
 #[path = "mcp/probe_rect.rs"]
 mod probe_rect;
+// #8609: delete_profile over DeleteEntity.
+#[path = "mcp/profile_delete.rs"]
+mod profile_delete;
 
 use camcraft_app::mcp::{self, Server};
 
@@ -380,7 +387,7 @@ fn a_whole_job_over_the_tools() {
     assert_eq!(job["operations"][0]["status"], json!("never"), "undoing the first generation drops its cache: {job}");
     c.ok("undo", json!({}));
     let job = c.ok("get_job", json!({}));
-    assert_eq!(job["operations"][0]["params"]["face"]["feed"], json!(800.0));
+    assert_eq!(job["operations"][0]["params"]["face"]["feed"], json!(1200.0));
     c.ok("redo", json!({}));
     let job = c.ok("get_job", json!({}));
     assert_eq!(job["operations"][0]["params"]["face"]["feed"], json!(1000.0));
@@ -425,7 +432,7 @@ fn bad_input_is_a_tool_error_never_a_panic() {
     c.refused("add_tool", json!({ "definition": { "kind": "end_mill" } }));
     // None of the refusals reached the History: one undo per real change.
     let job = c.ok("get_job", json!({}));
-    assert_eq!(job["operations"][0]["params"]["face"]["stepover"], json!(2.0));
+    assert_eq!(job["operations"][0]["params"]["face"]["stepover"], json!(3.0));
     for _ in 0..3 {
         c.ok("undo", json!({}));
     }

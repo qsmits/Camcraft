@@ -14,9 +14,9 @@ use flecs_ecs::prelude::World;
 
 use camcraft_app::accessory::Accessory;
 use camcraft_app::commands::{
-    AccessoryPlacement, ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams,
-    GenerateOperation, History, ImportModel, InsertAccessory, InsertPlate, InsertVise, PlaceModVisePair, PlatePlacement,
-    SeatFixture, SetStock, SetVise, TagFixture, VisePlacement,
+    AccessoryPlacement, ActivateSetup, AddTool, AlignPartToSetup, CreateOperation, CreateSetup, EditOperationParams, GenerateOperation,
+    History, ImportModel, InsertAccessory, InsertPlate, InsertVise, PlaceModVisePair, PlatePlacement, SeatFixture, SetStock, SetVise,
+    TagFixture, VisePlacement,
 };
 use camcraft_app::geometry::{Mesh, Point3, Triangle, cube};
 use camcraft_app::links::Links;
@@ -32,6 +32,8 @@ use camcraft_app::vise::{self, ViseParams};
 use camcraft_app::world::new_world;
 use camcraft_app::{fixture, held_stock, model, model_fidelity, modvise, plate, posting, project};
 
+#[path = "carried_vise_seat/any_order.rs"]
+mod any_order;
 #[path = "carried_vise_seat/carriers.rs"]
 mod carriers;
 #[path = "carried_vise_seat/one_rule.rs"]

@@ -19,7 +19,7 @@ use super::pick_button::collect_button;
 /// draw nothing.
 pub(super) fn row(ui: &mut Ui, state: &mut State, tab: usize) {
     // A pick whose button is not drawn ends, with its line (`pick_home`).
-    if tab != SEC_GEO || !crate::hole_pick::takes(state.op_ui.params()) {
+    if tab != SEC_GEO || !crate::hole_pick::takes(&state.op_ui.params) {
         return;
     }
     let armed = state.op_ui.picks.holes;

@@ -48,8 +48,19 @@ pub(super) const PICKING_ON: &str = "Click the model to add or remove geometry";
 /// when a viewport click can edit the selection (the Geometry tab, or a
 /// pick row armed). A tab with no pick control draws nothing. The
 /// selection stays locked (`op_pick_locked`); only the line is gone.
-pub(super) fn pick_mode_line(ui: &mut Ui, state: &State) {
+pub(super) fn pick_mode_line(ui: &mut Ui, state: &mut State) {
     if crate::interact::op_pick_locked(state) {
+        return;
+    }
+    // A click for an operation of another setup is refused: the page says it before.
+    if let Some(why) = crate::pick_home::other_setup(state) {
+        super::error_text::error_text(ui, super::colorvision::text_inks(ui, &state.session_prefs).warn, &why);
+        // What the radio of the setup does; the operation stays open.
+        if let Some(setup) = crate::pick_home::setup_to_activate(state)
+            && super::layout::button(ui, format!("Make {setup} active")).on_hover_text("The picks in the view work then").clicked()
+        {
+            super::browser_pane::focus(state, &setup);
+        }
         return;
     }
     list_row(ui, RichText::new(PICKING_ON).strong());
@@ -79,7 +90,7 @@ fn origin_mode(state: &State) -> bool {
 fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, pal: &Tokens, origin_acts: bool) {
     // #7308: a kind whose picks are not what they look like says first
     // what to pick (Rotary Guided: edges along the part, not end loops).
-    super::rotary_guided_page::pick_row(ui, state.op_ui.params());
+    super::rotary_guided_page::pick_row(ui, &state.op_ui.params);
     // Viewport pick mode - transient view state: the mode itself is not
     // undoable; what a Face/Edge click changes is.
     list_row(ui, "Click selects:").on_hover_text(click_selects_hint());
@@ -147,7 +158,7 @@ fn body(ui: &mut Ui, state: &mut State, target: &str, live_setup: Option<&str>, 
         }
     }
     let (notes, refusal) = crate::frame_cost::time("ui/properties.op.picks.selection_account", || {
-        operation::selection_account(&state.world, live_setup, &state.op_ui.geo.clone(), &state.op_ui.params().clone())
+        operation::selection_account(&state.world, live_setup, &state.op_ui.geo.clone(), &state.op_ui.params.clone())
     });
     for note in notes {
         list_row(ui, RichText::new(note).weak());

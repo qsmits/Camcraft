@@ -61,26 +61,6 @@ pub fn hole_feed(p: &OpParams) -> Option<f64> {
     }
 }
 
-/// The suggestion `s` with the feed that a Drill can run while its tool stays as it is: the post
-/// refuses a feed over the one that the tool states (`operation::feed_rating`).
-#[must_use]
-pub fn held_to_tool(world: &World, op: &crate::schema::Operation, tool: &Tool, mut s: Suggestion) -> Suggestion {
-    let document = crate::cutting::material_of(world);
-    let top = crate::operation::feed_rating::rated_feed(tool, Some(s.material), document);
-    if let (Some(hole), Some(top)) = (&mut s.hole, top.filter(|top| *top < s.feed)) {
-        let u = crate::units::of(world);
-        s.notes.push(format!(
-            "feed {} held to the {} {} that {} states: \"Save in the tool\" gives it the whole feed",
-            crate::units::feed(s.feed, u),
-            crate::units::feed(top, u),
-            u.feed_suffix(),
-            op.tool
-        ));
-        (s.feed, hole.plunge_feed, s.fz) = (top, top, top / s.rpm);
-    }
-    s
-}
-
 /// The suggestion for a Drill operation, or the named reason it cannot be
 /// made.
 pub fn suggest(

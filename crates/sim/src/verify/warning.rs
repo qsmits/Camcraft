@@ -323,14 +323,19 @@ pub enum Warning {
     /// material near move `at` where no pass held the optimal load.
     /// Advisory: a finishing pass takes it; does not hold the post.
     RestMaterialLeft { at: usize, area_mm2: f64 },
+    /// #9123: a V-Carve of a picked face goes round a shape that is lower
+    /// than that face (an engraved letter, a pocket), from the first cut at
+    /// `at`, and does not cut the shape. Advisory: the pick is the user's
+    /// choice, and the ground round a hole can be the job.
+    CarvesRoundRecess { at: usize },
 }
 
 impl Warning {
     /// Whether this warning holds the post: every kind but the advisory
     /// readings - the scallop (M13.9), the probe search, the sinker
     /// order, the undersize drill, the strategy fallback, the flute
-    /// reach (#3525), the plunge depth (#3679) and the ramp limit
-    /// (#5447) - which name a risk
+    /// reach (#3525), the plunge depth (#3679), the ramp limit (#5447)
+    /// and the carve round a recess (#9123) - which name a risk
     /// the collision laws alone decide.
     #[must_use]
     pub fn blocks_post(&self) -> bool {
@@ -349,7 +354,8 @@ impl Warning {
                 | Warning::StandInDive { .. }
                 | Warning::EngagementExceeded { .. }
                 | Warning::GrooveThreadPattern { .. }
-                | Warning::RestMaterialLeft { .. })
+                | Warning::RestMaterialLeft { .. }
+                | Warning::CarvesRoundRecess { .. })
     }
 
     /// The envelope report's unjudged hidden half, as the warning that

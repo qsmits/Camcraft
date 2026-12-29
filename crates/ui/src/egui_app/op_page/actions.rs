@@ -51,7 +51,7 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
     // or which edited field the door will refuse (crate::feedback).
     // #6300: a refusal ahead is a state word; the reason is an Issues row.
     let params = live.map(|o| &o.params);
-    let ahead = edited && crate::feedback::apply_refusal(params, state.op_ui.params()).is_some();
+    let ahead = edited && crate::feedback::apply_refusal(params, &state.op_ui.params).is_some();
     if ahead && state.error_for(ErrorScope::Operation).is_none() {
         // Enabled, but the door will refuse: a safety line, not help.
         ui.colored_label(text_inks(ui, &state.session_prefs).warn, crate::feedback::APPLY_REFUSED);
@@ -69,7 +69,7 @@ pub(super) fn actions(ui: &mut Ui, state: &mut State, target: &str, live: Option
             }
             // A number in the field that is being typed is an edit too.
             let on = edited || super::super::fields::numeric::editing(ui);
-            let dark = crate::feedback::apply_hint(params, state.op_ui.params(), true).unwrap_or_default();
+            let dark = crate::feedback::apply_hint(params, &state.op_ui.params, true).unwrap_or_default();
             let hint = if ahead { crate::feedback::APPLY_REFUSED } else { apply.as_str() };
             if kit_button(ui, on, false, "Apply").on_hover_text(hint).on_disabled_hover_text(dark).clicked() {
                 picked = Some(Verb::Apply);

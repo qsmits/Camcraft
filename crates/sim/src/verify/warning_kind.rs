@@ -50,5 +50,6 @@ pub fn kind_and_move(w: &Warning) -> (&'static str, usize) {
         Warning::EngagementExceeded { at, .. } => ("engagement_exceeded", *at),
         Warning::GrooveThreadPattern { at } => ("groove_thread_pattern", *at),
         Warning::RestMaterialLeft { at, .. } => ("rest_material_left", *at),
+        Warning::CarvesRoundRecess { at } => ("carves_round_recess", *at),
     }
 }

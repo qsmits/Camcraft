@@ -23,7 +23,7 @@ pub(in crate::egui_app) fn cached(
     tool: Option<&Tool>,
     u: Unit,
 ) -> Option<Arc<TipLines>> {
-    let OpParams::Drill { cycle, bottom_z, holes, cross, break_through, break_through_from, .. } = state.op_ui.params() else {
+    let OpParams::Drill { cycle, bottom_z, holes, cross, break_through, break_through_from, .. } = &state.op_ui.params else {
         return None;
     };
     if tab != super::super::op_tabs::SEC_GEO {

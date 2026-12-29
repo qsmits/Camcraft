@@ -91,7 +91,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     });
     super::tilt_pick_row::hand_in(ui, state); // #6918
     if tab == SEC_PASSES
-        && matches!(state.op_ui.params(), OpParams::Drill { cycle: camcraft_app::drilling::CycleChoice::Auto, .. })
+        && matches!(state.op_ui.params, OpParams::Drill { cycle: camcraft_app::drilling::CycleChoice::Auto, .. })
     {
         // What Generate picks, by its own rule: the header asks the same.
         use super::holes_page::says::{AutoCycle, auto_cycle};
@@ -108,7 +108,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     // #5502: every reader of `side_note` sits under SEC_GEO, and a plan-B
     // page runs this once for each open group - read it for Geometry only.
     if tab == SEC_GEO
-        && let OpParams::Contour { side: Side::Auto, .. } | OpParams::Chamfer2D { side: Side::Auto, .. } = state.op_ui.params()
+        && let OpParams::Contour { side: Side::Auto, .. } | OpParams::Chamfer2D { side: Side::Auto, .. } = &state.op_ui.params
     {
         // The note describes the Source that the page shows, not the stored one.
         let shown_src = state.op_ui.src();
@@ -118,11 +118,11 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
                 &state.world,
                 o.setup.as_deref(),
                 &shown_src,
-                state.op_ui.params(),
+                &state.op_ui.params,
             )
         });
         side_note = Some(match resolved {
-            _ if matches!(state.op_ui.params(), OpParams::Chamfer2D { .. }) => chamfer_side_word(resolved).into(),
+            _ if matches!(&state.op_ui.params, OpParams::Chamfer2D { .. }) => chamfer_side_word(resolved).into(),
             Some(true) => {
                 "Auto -> Inside: the picked rings bound air, so the metal is outside them.".into()
             }
@@ -135,7 +135,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         stepover,
         rest,
         ..
-    } = state.op_ui.params()
+    } = &state.op_ui.params
     {
         let _s = crate::frame_cost::span("ui/properties.op.fields.pocket_auto_note");
         auto_note = Some(pocket_auto_note(&state.world, &nm, op.as_ref(), *stepover, rest.is_some()));
@@ -144,40 +144,40 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     // Which Trace-shape name the arm below renders: the engrave twin
     // IS Trace's field shape (M2.4 B), so they share one arm and only
     // the height-editor ids switch. Read before the match's borrow.
-    let engrave = matches!(state.op_ui.params(), OpParams::Engrave { .. });
+    let engrave = matches!(&state.op_ui.params, OpParams::Engrave { .. });
 
     // The picks' circle, through the same law generation runs, for the
     // draft's own source (the typed fields stay untouched beneath it).
     let draft_op = || camcraft_app::schema::Operation {
         tool: state.op_ui.tool.clone(),
         src: state.op_ui.src(),
-        params: state.op_ui.params().clone(),
+        params: state.op_ui.params.clone(),
         stamp: None,
         setup: op_ctx.clone(),
         area: Default::default(),
         coolant: Default::default(),
         after: Default::default(),
         suppressed: false,
-        spindle_rpm: None, origins: Default::default(),
+        spindle_rpm: None,
     };
     // #1504: the Slot's picks, through the same law generation runs.
-    let slot_fit = if matches!(state.op_ui.params(), OpParams::Slot { .. }) {
+    let slot_fit = if matches!(&state.op_ui.params, OpParams::Slot { .. }) {
         operation::slot_fit_of(&state.world, &draft_op())
     } else {
         None
     };
-    let circle_fit = if matches!(state.op_ui.params(), OpParams::Circular { .. }) {
+    let circle_fit = if matches!(&state.op_ui.params, OpParams::Circular { .. }) {
         let draft = camcraft_app::schema::Operation {
             tool: state.op_ui.tool.clone(),
             src: state.op_ui.src(),
-            params: state.op_ui.params().clone(),
+            params: state.op_ui.params.clone(),
             stamp: None,
             setup: op_ctx.clone(),
             area: Default::default(),
             coolant: Default::default(),
             after: Default::default(),
             suppressed: false,
-            spindle_rpm: None, origins: Default::default(),
+            spindle_rpm: None,
         };
         operation::circular_fit_of(&state.world, &draft)
     } else {
@@ -190,7 +190,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     let tool_name = state.op_ui.tool.clone();
     // #6386: the generator's own chain, only for a saved pocket that rests
     // from the previous operations; a draft that does not exist has none.
-    let rest_sources = match state.op_ui.params() {
+    let rest_sources = match &state.op_ui.params {
         OpParams::Pocket { rest: Some(r), .. }
             if tab == SEC_PASSES
                 && r.source == camcraft_app::machining2d::RestSource::PreviousOperations
@@ -203,7 +203,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     let draft_src = state.op_ui.src();
     if tab == SEC_PASSES
         && matches!(
-            state.op_ui.params(),
+            state.op_ui.params,
             OpParams::RotaryContour { .. }
                 | OpParams::RotaryParallel { .. }
                 | OpParams::RotaryOffset { .. }
@@ -211,10 +211,10 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
                 | OpParams::RotaryGuided { .. }
         )
     {
-        let axis = state.frame_cache.rotary_axis.read(&state.world, op_ctx.as_deref(), draft_src.clone(), state.op_ui.params());
+        let axis = state.frame_cache.rotary_axis.read(&state.world, op_ctx.as_deref(), draft_src.clone(), &state.op_ui.params);
         super::rotary_page::axis_readback(ui, u, axis);
     }
-    let picks = if matches!(state.op_ui.params(), OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }) { state.op_ui.geo.clone() } else { Vec::new() };
+    let picks = if matches!(state.op_ui.params, OpParams::Deburr { .. } | OpParams::MultiAxisDeburr { .. }) { state.op_ui.geo.clone() } else { Vec::new() };
     let spacing_note = super::finish3d_spacing_row::cached(state, u, tool.as_ref());
     let drill_tip = super::holes_page::summary::cached(state, tab, op_ctx.as_deref(), tool.as_ref(), u);
     let mut cx = Cx {
@@ -242,9 +242,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
         spacing_note: &spacing_note,
         session: state.session_prefs.clone(),
     };
-    typed_rows::take(ui); // of another page
-    let mut typing = state.op_ui.by_user();
-    let (world, params) = (&state.world, &mut *typing);
+    let (world, params) = (&state.world, &mut state.op_ui.params);
     super::mill2d_page::fields(ui, world, params, &mut cx);
     if tab == SEC_HEIGHTS
         && let OpParams::Face { floor_stock, .. }
@@ -278,8 +276,6 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
     super::rotary_guided_page::fields(ui, world, params, &mut cx);
     super::turning_page::fields(ui, world, params, &mut cx);
     super::turning_more_page::fields(ui, world, params, &mut cx);
-    typing.took(&typed_rows::take(ui));
-    drop(typing);
     super::hole_pick_row::row(ui, state, tab);
     sheet_tab_pick_row::row(ui, state, tab);
     let sync_toggle = cx.sync_toggle;
@@ -290,7 +286,7 @@ fn fields_at(ui: &mut Ui, state: &mut State, tab: usize) {
             &state.world,
             op_ctx.as_deref(),
             &state.op_ui.src(),
-            state.op_ui.params(),
+            &state.op_ui.params,
             op.as_ref().map(|_| nm.as_str()),
         )
     {

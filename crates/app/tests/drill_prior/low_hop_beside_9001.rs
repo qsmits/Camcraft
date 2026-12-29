@@ -26,15 +26,15 @@ use camcraft_app::tools::{Tool, catalog};
 use camcraft_app::verify::Warning;
 
 /// The stack over the 8 mm flute: (shank diameter, shank length, holder diameter).
-type Stack = (f64, f64, f64);
+pub(super) type Stack = (f64, f64, f64);
 /// The findings of the drill, its hole-to-hole rapid, and what the post says.
 type Found = (Vec<Warning>, usize, Result<(), String>);
-const HOLDER: Stack = (6.0, 4.0, 20.0);
+pub(super) const HOLDER: Stack = (6.0, 4.0, 20.0);
 const SHANK: Stack = (12.0, 30.0, 12.0);
 const NARROW: Stack = (6.0, 30.0, 6.0);
 
 /// The two wells, and the wall between them.
-const WELLS: [(&str, f64, f64); 2] = [("Slot1", -30.0, 26.0), ("Slot2", 30.0, 26.0)];
+pub(super) const WELLS: [(&str, f64, f64); 2] = [("Slot1", -30.0, 26.0), ("Slot2", 30.0, 26.0)];
 const WALL: (&str, f64, f64) = ("Slot3", 0.0, 40.0);
 
 pub(super) fn catalog_tool(name: &str) -> Tool {

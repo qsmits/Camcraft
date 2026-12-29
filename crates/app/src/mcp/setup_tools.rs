@@ -117,7 +117,7 @@ fn set_operation_setup(env: &mut Env, a: &Map<String, Value>) -> Result<Value, S
     };
     let cmd = SetOperationSetup::new(env.session.world(), op, target).map_err(cmd_err)?;
     env.session.execute(cmd);
-    let mut row = json!({ "operation": op, "setup": target, "status": Value::Null, "kept": crate::operation::feed_hold::left_behind(env.session.world(), |k, _| k == op) });
+    let mut row = json!({ "operation": op, "setup": target, "status": Value::Null });
     if let Some((_, e, s)) = inventory(env).into_iter().find(|(k, e, _)| k == op || model::operation_label(env.session.world(), k, e) == op) {
         super::do_not_touch::put_status(env.session.world(), &e, s, &mut row);
     }

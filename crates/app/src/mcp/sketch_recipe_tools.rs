@@ -95,9 +95,7 @@ fn add_quick_op(env: &mut Env, a: &Map<String, Value>) -> Result<Value, String> 
     if let Some(patch) = a.get("params") {
         params = patched(&params, patch)?;
     }
-    let given = a.get("params").map(crate::operation::origins::named).unwrap_or_default();
-    crate::operation::origins::hold_new(&mut params, &given);
-    let cmd = AddQuickOp::stating(env.session.world(), recipe(a)?, &placement(a)?, &operation, tool, params, &given).map_err(cmd_err)?;
+    let cmd = AddQuickOp::new(env.session.world(), recipe(a)?, &placement(a)?, &operation, tool, params).map_err(cmd_err)?;
     let profile = cmd.profile().to_owned();
     env.session.execute(cmd);
     let mut out = json!({ "operation": operation, "kind": "2D Contour", "status": "never" });

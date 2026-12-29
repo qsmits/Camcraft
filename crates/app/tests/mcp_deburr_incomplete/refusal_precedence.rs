@@ -101,7 +101,7 @@ fn set_operation_setup_reads_incomplete_with_the_exact_count_of_a_current_path()
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// A higher spindle rpm takes no typed feed along and keeps the stamp, so `edit_operation` answers the live word of get_job:
+/// A spindle rpm edit keeps the stamp, so `edit_operation` answers the live word of get_job:
 /// "unsafe" or "needs_review" for a refusal, "incomplete" with the count for a plain skip.
 #[test]
 fn edit_operation_spindle_rpm_answers_the_live_word_of_get_job() {
@@ -110,7 +110,7 @@ fn edit_operation_spindle_rpm_answers_the_live_word_of_get_job() {
         ("rpm-review", None, "needs_review"),
     ] {
         let (mut client, dir, skipped) = held_job(tag, warning);
-        let edited = client.ok("edit_operation", json!({ "name": "M1", "params": { "spindle_rpm": 12000.0 } }));
+        let edited = client.ok("edit_operation", json!({ "name": "M1", "params": { "spindle_rpm": 9000.0 } }));
         let job = client.ok("get_job", json!({}));
         assert_eq!(edited["status"], row(&job, "operations")["status"], "{edited} vs {job}");
         assert_eq!(edited["status"], word, "{edited}");
@@ -119,7 +119,7 @@ fn edit_operation_spindle_rpm_answers_the_live_word_of_get_job() {
     }
     let (mut client, dir, made) = generated("rpm-skip", "axis4");
     let skipped = row(&made, "generated")["skipped"].as_u64().expect("skipped stretches");
-    let edited = client.ok("edit_operation", json!({ "name": "M1", "params": { "spindle_rpm": 12000.0 } }));
+    let edited = client.ok("edit_operation", json!({ "name": "M1", "params": { "spindle_rpm": 9000.0 } }));
     let job = client.ok("get_job", json!({}));
     assert_eq!(edited["status"], row(&job, "operations")["status"], "{edited} vs {job}");
     assert_eq!(edited["status"], "incomplete", "{edited}");
