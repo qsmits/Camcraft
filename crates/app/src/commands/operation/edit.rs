@@ -324,6 +324,7 @@ pub struct ChangeOperationKind {
     name: String,
     prev: Operation,
     next: Operation,
+    open: open_feeds::OpenFeeds, // of the old kind (#9636); the new one has none
 }
 
 impl ChangeOperationKind {
@@ -389,7 +390,7 @@ impl ChangeOperationKind {
         };
         super::spindle_gate::kept_override_gate(world, &prev, &params)?;
         let next = Operation { params, stamp: None, area, ..prev.clone() };
-        Ok(ChangeOperationKind { name: name.to_string(), prev, next })
+        Ok(ChangeOperationKind { name: name.to_string(), prev, next, open: open_feeds::of(world, &entity) })
     }
 }
 
@@ -401,12 +402,14 @@ impl Command for ChangeOperationKind {
     fn apply(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.next.clone());
+            open_feeds::set(world, &entity, open_feeds::OpenFeeds::default());
         }
     }
 
     fn invert(&self, world: &World) {
         if let Some(entity) = model::find_by_name(world, &self.name) {
             entity.entity_view(world).set(self.prev.clone());
+            open_feeds::set(world, &entity, self.open);
         }
     }
 }

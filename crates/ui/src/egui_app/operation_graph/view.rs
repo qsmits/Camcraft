@@ -114,7 +114,7 @@ fn style() -> SnarlStyle {
 /// positions back (a dragged node keeps its place in the next frame).
 /// Returns the parameters of the edit that the user committed in this
 /// frame (already checked by the panel's command), if any.
-pub(crate) fn show(ui: &mut Ui, trace: &StageTrace, layout: &mut Layout, edit: Option<EditCx<'_>>) -> Option<(camcraft_app::operation::OpParams, camcraft_app::open_feeds::OpenFeeds)> {
+pub(crate) fn show(ui: &mut Ui, trace: &StageTrace, layout: &mut Layout, edit: Option<EditCx<'_>>) -> Option<camcraft_app::operation::OpParams> {
     let (mut snarl, ids) = snarl_of(trace, layout.for_trace(trace));
     let mut view = StageView { to_global: None, edit };
     SnarlWidget::new().id_salt(EDITOR).style(style()).show(&mut snarl, &mut view, ui);

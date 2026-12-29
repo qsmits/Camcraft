@@ -162,7 +162,9 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             for n in &s.notes {
                 hint(ui, n);
             }
-            let same = data_same && (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9;
+            // #9636: a feed that nobody gave can be the suggested one now; to take it gives it.
+            let open = model::find_by_name(&state.world, name).is_some_and(|e| camcraft_app::open_feeds::of(&state.world, &e).feed);
+            let same = !open && data_same && (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9;
             let why = if dirty {
                 Some("apply or revert the page's own edits first - a suggestion never overwrites typing")
             } else if same {

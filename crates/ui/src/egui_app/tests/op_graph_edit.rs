@@ -170,32 +170,3 @@ fn stage_outputs_and_wires_stay_read_only_rows() {
     assert!(h.query_by_role_and_label(Role::SpinButton, "Depth range").is_none(), "no field on a wire");
     assert!(h.query_by_role_and_label(Role::SpinButton, "Tool").is_none(), "tool choice is not in this slice");
 }
-
-/// #9636: the shown number typed again gives a feed that nobody gave; the other one keeps its mark.
-/// Without a mark the same number is no edit.
-#[test]
-fn the_shown_feed_typed_again_is_given() {
-    use camcraft_app::open_feeds::{self, OpenFeeds, pair, put};
-    let marked = OpenFeeds { feed: true, plunge_feed: true };
-    for open in [marked, OpenFeeds::default()] {
-        let mut st = state();
-        let e = camcraft_app::model::find_by_name(&st.world, "Op").expect("Op");
-        let mut op = live(&st);
-        let tool = camcraft_app::model::find_by_name(&st.world, &op.tool).expect("tool");
-        let slow = camcraft_app::tools::Tool { feed: 80.0, cutting: Vec::new(), ..camcraft_app::model::tool_of(&st.world, &tool).expect("tool") };
-        st.history.execute(&st.world, camcraft_app::commands::ChangeTool::new(&st.world, &op.tool, slow).expect("edit"));
-        put(&mut op.params, if open == marked { (1200.0, 300.0) } else { (80.0, 20.0) });
-        e.entity_view(&st.world).set(op);
-        open_feeds::set(&st.world, &e, open);
-        st.doc_version += 1;
-        st.sync_ops_ui();
-        let mut h = graph(st);
-        type_into(&mut h, "Feed", "80");
-        assert_eq!(h.state().pending.len(), usize::from(open == marked), "{open:?}");
-        h.state_mut().drain_actions();
-        let w = &h.state().world;
-        let stored = camcraft_app::model::stored_operation_of(w, &e).expect("Op").params;
-        let want = if open == marked { ((80.0, 300.0), OpenFeeds { feed: false, plunge_feed: true }) } else { ((80.0, 20.0), open) };
-        assert_eq!((pair(&stored), open_feeds::of(w, &e)), (Some(want.0), want.1));
-    }
-}

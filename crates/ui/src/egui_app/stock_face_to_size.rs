@@ -14,8 +14,7 @@ use camcraft_app::model;
 
 use crate::state::{CommandKind, State};
 
-use super::fields::numeric::typed_in;
-use super::fields::{combo_owned, num_feed_named, num_named};
+use super::fields::{combo_owned, feed_of_text, num_feed_named, num_named};
 use super::layout::prop_grid;
 
 /// The group title, pinned by the page tests.
@@ -142,15 +141,17 @@ pub(super) fn group_body(ui: &mut Ui, state: &mut State) {
         let (shown, _) = face_to_size_feeds(&state.world, &d.spec).unwrap_or_default();
         ui.label("Feed");
         let mut feed = shown;
-        if typed_in(ui, |ui| num_feed_named(ui, u, &mut feed, "Feed")) || feed != shown {
-            d.spec.set_feed(feed);
+        let typed = feed_of_text(ui, u, |ui| num_feed_named(ui, u, &mut feed, "Feed"));
+        if typed.is_some() || feed != shown {
+            d.spec.set_feed(typed.unwrap_or(feed));
         }
         ui.end_row();
         ui.label("Plunge feed");
         let (_, shown) = face_to_size_feeds(&state.world, &d.spec).unwrap_or_default();
         let mut plunge_feed = shown;
-        if typed_in(ui, |ui| num_feed_named(ui, u, &mut plunge_feed, "Plunge feed")) || plunge_feed != shown {
-            d.spec.set_plunge_feed(plunge_feed);
+        let typed = feed_of_text(ui, u, |ui| num_feed_named(ui, u, &mut plunge_feed, "Plunge feed"));
+        if typed.is_some() || plunge_feed != shown {
+            d.spec.set_plunge_feed(typed.unwrap_or(plunge_feed));
         }
         ui.end_row();
     });

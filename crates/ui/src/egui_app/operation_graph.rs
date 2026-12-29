@@ -28,7 +28,7 @@ use egui::{Pos2, RichText, Ui, Vec2};
 
 use camcraft_app::operation::stage_trace::{NoStages, StageProvider, StageTrace, stage_trace};
 
-use crate::state::State;
+use crate::state::{CommandKind, State};
 
 /// The pane's first line: what an edit does and what stays read-only.
 pub(crate) const NOTE: &str = "Edit a value to change the operation, as in Properties. Results and wires are read-only.";
@@ -114,18 +114,17 @@ pub(crate) fn body(ui: &mut Ui, state: &mut State, provider: &dyn StageProvider)
     });
     let op = camcraft_app::model::find_by_name(&state.world, &name).and_then(|e| camcraft_app::model::operation_of(&state.world, &e));
     let Some(op) = op else { return };
-    let open = camcraft_app::model::find_by_name(&state.world, &name).map(|e| camcraft_app::open_feeds::of(&state.world, &e)).unwrap_or_default();
     let unit = camcraft_app::units::of(&state.world);
     let world = &state.world;
     let check = |p: &camcraft_app::operation::OpParams| {
         camcraft_app::commands::EditOperationParams::new(world, &name, p.clone()).map(|_| ()).map_err(|e| edit::refusal_text(&e))
     };
-    let cx = edit::EditCx { check: &check, operation: &name, params: &op.params, unit, commit: None, open };
+    let cx = edit::EditCx { check: &check, operation: &name, params: &op.params, unit, commit: None };
     // #8935: a number belongs to the operation that it was typed for.
     let id = super::pages::page_id::named(state, &name);
     let layout = &mut state.op_graph_layout;
-    if let Some((params, given)) = super::fields::owner::owned(ui, &id, &name, |ui| view::show(ui, &trace, layout, Some(cx))) {
-        state.pending.push_back(state.graph_edit(name, params, given));
+    if let Some(params) = super::fields::owner::owned(ui, &id, &name, |ui| view::show(ui, &trace, layout, Some(cx))) {
+        state.pending.push_back(CommandKind::EditOperationParams { name, params });
     }
 }
 

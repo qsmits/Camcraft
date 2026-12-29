@@ -177,12 +177,18 @@ pub(crate) fn num_by(ui: &mut Ui, u: Unit, v: &mut f64, label: egui::Id) {
 
 /// Feed rates (mm/min stored, in/min shown): same lens, coarser text.
 pub(crate) fn num_feed(ui: &mut Ui, u: Unit, v: &mut f64) {
-    let typed = numeric::typed_number(ui, |ui| {
+    let typed = feed_of_text(ui, u, |ui| {
         num_prec(ui, u, v, 2, u.feed_suffix());
     });
-    if let Some(n) = typed {
-        super::feeds_page::typed_feed(ui, v, if u == Unit::Millimeters { n } else { units::from_display(n, u) });
+    if let Some(typed) = typed {
+        super::feeds_page::typed_feed(ui, v, typed);
     }
+}
+
+/// The feed (mm/min) of the text that a feed field takes while `draw` draws it, also when that
+/// text stood there: the field keeps its number then, and an inch text is a rounded one.
+pub(super) fn feed_of_text(ui: &mut Ui, u: Unit, draw: impl FnOnce(&mut Ui)) -> Option<f64> {
+    numeric::typed_number(ui, draw).map(|n| if u == Unit::Millimeters { n } else { units::from_display(n, u) })
 }
 
 fn plain_drag(ui: &mut Ui, v: &mut f64) -> egui::Response {
