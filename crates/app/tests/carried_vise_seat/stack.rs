@@ -6,7 +6,7 @@
 use super::*;
 use camcraft_app::commands::{MoveFixture, PlaceOnPlate};
 use camcraft_app::fixture_stack;
-use camcraft_app::plate::MountAt;
+use camcraft_app::plate::{MountAt, PlateParams};
 
 #[path = "stack_stays.rs"]
 mod stays;
@@ -20,9 +20,9 @@ fn base() -> f64 {
     low_vise(12.0).base_height
 }
 
-/// A plate of the size `label` with its top at `top`; its name.
-fn plate_in(j: &mut Job, label: &str, top: f64) -> String {
-    let params = plate::preset(label).expect("preset").params();
+/// A plate of 12 in with its top at `top`; its name.
+fn plate_in(j: &mut Job, width: f64, top: f64) -> String {
+    let params = PlateParams { width, ..plate::preset(SMALL).expect("preset").params() };
     let cmd = InsertPlate::new(&j.0, &params, Some("Setup2"), PlatePlacement::At(at(-150.0, -150.0, top))).expect("plate");
     let name = cmd.name().to_owned();
     j.1.execute(&j.0, cmd);
@@ -44,10 +44,10 @@ fn mesh(j: &mut Job, name: &str, boxes: &[(Point3, Point3)]) {
 
 /// The faced job with the vise at `z` on a plate, and a cut over its jaws.
 fn on_a_plate(sides: bool, z: f64) -> (Job, String, String) {
-    on_a(SMALL, sides, z)
+    on_a(12.0 * 25.4, sides, z)
 }
 
-fn on_a(label: &str, sides: bool, z: f64) -> (Job, String, String) {
+fn on_a(width: f64, sides: bool, z: f64) -> (Job, String, String) {
     let (world, mut h) = job(sides, Some(AlignPreset::FlipX));
     let p = low_vise(12.0).with_opening(53.72);
     let cmd = InsertVise::new(&world, &p, Some("Setup2"), VisePlacement::At(at(0.0, 26.86, z))).expect("vise");
@@ -55,14 +55,14 @@ fn on_a(label: &str, sides: bool, z: f64) -> (Job, String, String) {
     h.execute(&world, cmd);
     op(&world, &mut h, "Outline", part(), contour(27.0, 20.0));
     let mut j = (world, h);
-    let plate = plate_in(&mut j, label, z - base());
+    let plate = plate_in(&mut j, width, z - base());
     assert!(gaps(&j.0).is_empty(), "the vise stands on the plate: {:?}", gaps(&j.0));
     (j, vise, plate)
 }
 
 /// The vise bolted to the plate, which then went to the place that puts the vise at `to`.
 fn bolt(j: &mut Job, vise: &str, plate: &str, to: Point3) {
-    let rows = ('A'..='O').flat_map(|r| (1..=28).map(move |c| format!("{r}{c}")));
+    let rows = ('A'..='T').flat_map(|r| (1..=12).map(move |c| format!("{r}{c}")));
     let mut on = rows.filter_map(|h| PlaceOnPlate::new(&j.0, vise, plate, MountAt::Hole(h), 0.0).ok());
     let on = on.next().expect("a hole that takes it");
     j.1.execute(&j.0, on);
@@ -135,7 +135,7 @@ fn a_stack_goes_up_down_to_its_lowest_fixture_with_what_stands_on_it() {
 #[test]
 fn a_bolted_vise_keeps_its_place_on_the_plate() {
     for sides in [false, true] {
-        let (mut j, vise, plate) = on_a("770MX table 28 x 15 in", sides, -2.0);
+        let (mut j, vise, plate) = on_a(20.0 * 25.4, sides, -2.0);
         bolt(&mut j, &vise, &plate, Point3::new(0.0, 26.86, -2.0));
         let was = pose(&j.0, &plate);
         let moved = seat_it(&mut j, &vise);

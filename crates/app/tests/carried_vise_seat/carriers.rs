@@ -149,7 +149,7 @@ fn the_word_for_a_height_covers_a_plate_too_and_ends_with_a_move() {
 
 #[test]
 fn a_gap_between_fixtures_that_stand_on_each_other_is_said() {
-    // "Seat again" takes the vise 2 mm up; the plate under it stays behind.
+    // The vise goes 2 mm up with its plate (#8387); the plate is then put back by hand.
     let (world, mut h) = job(false, Some(AlignPreset::FlipX));
     let vise = vise_on_raw(&world, &mut h, 12.0);
     let base = low_vise(12.0).base_height;
@@ -157,6 +157,7 @@ fn a_gap_between_fixtures_that_stand_on_each_other_is_said() {
     op(&world, &mut h, "Outline", part(), contour(27.0, 13.0));
     let cmd = SeatFixture::new(&world, &vise).expect("seats");
     h.execute(&world, cmd);
+    h.execute(&world, MoveFixture::new(&world, &low, at(-150.0, -150.0, -2.0 - base)).expect("down"));
     let says = |w: &str| w.contains("CamCraft does not check them yet") && w.contains("2.000 mm over") && w.contains(&low);
     let gate = posting::verification_report(&world);
     // #8329: the gap is a problem now, held by name until the user's word.
