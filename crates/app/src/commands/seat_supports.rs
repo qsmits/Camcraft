@@ -74,11 +74,8 @@ pub(super) fn of(world: &World, setup: Option<&str>, finding: &Finding) -> Along
     let moves: Vec<(&str, Location)> = finding.steps.iter().filter_map(|s| if let Step::Move(n, at) = s { Some((n.as_str(), *at)) } else { None }).collect();
     let Some((from, to)) = pose(world, name).zip(moves.iter().find(|m| m.0 == name).map(|m| m.1)) else { return Along::Nothing };
     // Bolts keep their hole: the plate goes the whole way of its vise, not only up.
-    let whole = (bolted_to(world, name).is_some() || std::env::var("MUT").as_deref() == Ok("slide")) && std::env::var("MUT").as_deref() != Ok("bolt_way") && from.rot == to.rot;
+    let whole = bolted_to(world, name).is_some() && from.rot == to.rot;
     let by = Point3::new(if whole { to.pos.x - from.pos.x } else { 0.0 }, if whole { to.pos.y - from.pos.y } else { 0.0 }, to.pos.z - from.pos.z);
-    if std::env::var("MUT").as_deref() == Ok("bolt_close") && by.z.abs() <= TOL {
-        return Along::Nothing;
-    }
     if [by.x, by.y, by.z].iter().all(|d| d.abs() <= TOL) {
         return Along::Nothing;
     }
