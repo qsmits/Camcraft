@@ -1,0 +1,11 @@
+--- a/crates/app/src/commands/seat_left.rs
++++ b/crates/app/src/commands/seat_left.rs
+@@ -62,7 +62,7 @@
+         (Some(a), Some(b)) => (a - b).abs() <= TOL,
+         (a, b) => a.is_none() && b.is_none(),
+     };
+-    now.iter().flat_map(each).filter(|n| !was.iter().any(|w| w.up == n.up && w.low == n.low && same(w.gap, n.gap))).collect()
++    now.iter().flat_map(each).filter(|n| !was.iter().any(|w| w.up == n.up  && same(w.gap, n.gap))).collect()
+ }
+ 
+ /// Each fixture that was bolted to a plate, and is no longer.

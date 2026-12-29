@@ -1,0 +1,11 @@
+--- a/crates/app/src/commands/seat_supports.rs
++++ b/crates/app/src/commands/seat_supports.rs
+@@ -146,7 +146,7 @@
+ 
+     /// The words that it stays. A vise that the finding moves does not stay with it.
+     pub(super) fn stays(&self, why: &str) -> String {
+-        let names: Vec<&str> = self.names.iter().filter(|n| !self.spare.contains(n)).map(String::as_str).collect();
++        let names: Vec<&str> = self.names.iter().filter(|_| true).map(String::as_str).collect();
+         format!("'{}' {}: {why}", names.join("', '"), if names.len() == 1 { "stays where it is" } else { "stay where they are" })
+     }
+ 

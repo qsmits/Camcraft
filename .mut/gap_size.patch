@@ -1,0 +1,11 @@
+--- a/crates/app/src/commands/seat_left.rs
++++ b/crates/app/src/commands/seat_left.rs
+@@ -59,7 +59,7 @@
+ fn new_gaps(was: &[Gap], now: &[Gap]) -> Vec<NewGap> {
+     let was: Vec<NewGap> = was.iter().flat_map(each).collect();
+     let same = |a: Option<f64>, b: Option<f64>| match (a, b) {
+-        (Some(a), Some(b)) => (a - b).abs() <= TOL,
++        (Some(a), Some(b)) => (a - b).abs() <= f64::MAX,
+         (a, b) => a.is_none() && b.is_none(),
+     };
+     now.iter().flat_map(each).filter(|n| !was.iter().any(|w| w.up == n.up && w.low == n.low && same(w.gap, n.gap))).collect()

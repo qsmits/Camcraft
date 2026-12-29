@@ -85,9 +85,14 @@ fn mounted(world: &World, name: &str) -> Option<String> {
 
 /// A machine whose table has its top at `z`.
 fn table_at(world: &World, z: f64) {
+    table_from(world, -2000.0, z);
+}
+
+/// The same table, from `x` on.
+fn table_from(world: &World, x: f64, z: f64) {
     use camcraft_app::machine::{self, AxisLimits, Machine};
     let axis = |n: &str, low: f64| AxisLimits { name: n.into(), travel: Some((low, 2000.0)), ..Default::default() };
-    let m = Machine { model: "Bench".into(), axes: vec![axis("X", -2000.0), axis("Y", -2000.0), axis("Z", z)], ..Default::default() };
+    let m = Machine { model: "Bench".into(), axes: vec![axis("X", x), axis("Y", -2000.0), axis("Z", z)], ..Default::default() };
     machine::set(world, "bench.mch", Some(&m));
 }
 

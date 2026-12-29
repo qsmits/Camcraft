@@ -1,0 +1,11 @@
+--- a/crates/app/src/commands/seat_left.rs
++++ b/crates/app/src/commands/seat_left.rs
+@@ -69,7 +69,7 @@
+ fn unbolted(was: &World, now: &World, setup: Option<&str>) -> Vec<String> {
+     let of = |(n, _): (String, _)| {
+         let plate = bolted_to(was, &n)?;
+-        (bolted_to(now, &n).as_ref() != Some(&plate)).then(|| format!("'{n}' is no longer bolted to '{plate}'"))
++        (false && bolted_to(now, &n).as_ref() != Some(&plate)).then(|| format!("'{n}' is no longer bolted to '{plate}'"))
+     };
+     fixture::tagged(was, setup).into_iter().filter_map(of).collect()
+ }

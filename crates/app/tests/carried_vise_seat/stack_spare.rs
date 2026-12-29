@@ -142,13 +142,24 @@ fn each_vise_that_leaves_its_hole_or_its_plate_is_named() {
 #[test]
 fn a_spare_vise_at_the_stock_keeps_a_plate_that_goes_sideways() {
     let (mut j, vise, plate) = wide(true);
-    // Its box reaches the stock, and the stock is not between its jaws.
+    // Its box touches the milled stock (60 long), and the stock is not between its jaws.
     let jaw = low_vise(12.0).width;
-    let spare = spare_at(&mut j, 32.0 + 0.5 * jaw);
+    let spare = spare_at(&mut j, 30.0 + 0.5 * jaw);
     let cmd = SeatFixture::new(&j.0, &vise).expect("seats");
     let said = cmd.left().unwrap_or_default().to_owned();
     assert!(said.contains(&format!("'{spare}' stands at the stock")), "{said}");
     let was = pose(&j.0, &plate);
     let _ = seat_it(&mut j, &vise);
     assert!(is(way(was, pose(&j.0, &plate)), 0.0, 0.0));
+}
+
+#[test]
+fn a_spare_vise_at_the_stock_goes_up_with_its_plate() {
+    // Straight up the finding moves it also without the plate.
+    let (mut j, vise, plate) = wide(false);
+    let spare = spare_at(&mut j, 32.0 + 0.5 * low_vise(12.0).width);
+    let was = pose(&j.0, &plate);
+    assert_eq!(SeatFixture::new(&j.0, &vise).expect("seats").left(), None);
+    assert_eq!(seat_it(&mut j, &vise), names(&[&vise, &plate, &spare]));
+    assert!(is(way(was, pose(&j.0, &plate)), 0.0, 2.0));
 }
