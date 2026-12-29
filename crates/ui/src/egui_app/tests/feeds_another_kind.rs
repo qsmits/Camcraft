@@ -101,6 +101,9 @@ fn both(pages: &mut [Page; 2], what: &str, want: Option<(f64, f64)>, step: impl 
 
 fn posted(h: &mut Page) -> String {
     let st = h.state_mut();
+    // There is no model: the heights of a pocket are from the stock.
+    let from_stock = |offset: f64| json!({ "reference": "top_of_stock", "offset": offset });
+    mcp(st, "edit_operation", json!({ "name": "F", "params": { "top_z": from_stock(0.0), "bottom_z": from_stock(-1.0) } }));
     st.generate_operation("F");
     st.settle();
     camcraft_app::posting::post_setup_unwritten(&st.world).unwrap_or_else(|e| panic!("{e}")).program

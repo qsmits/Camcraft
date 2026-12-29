@@ -27,7 +27,7 @@ fn face() -> State {
     let tool = Tool { feed: 400.0, cutting: Vec::new(), ..model::tool_of(&st.world, &e).expect("tool") };
     st.execute_edit(camcraft_app::commands::ChangeTool::new(&st.world, "EM-0600-4FL", tool.clone()).expect("edit"));
     st.execute_edit(AddTool::new(&st.world, "OTHER", Tool { feed: 240.0, ..tool }).expect("tool"));
-    let spec = FaceToSizeSpec::new(Some("Face".into()), "EM-0600-4FL".into(), None, 0.0, -1.0, 0.5, 4.0, true, None, None);
+    let spec = FaceToSizeSpec::new(Some("Face".into()), "EM-0600-4FL".into(), None, 5.0, 4.0, 0.5, 4.0, true, None, None);
     st.execute_edit(FaceToSize::new(&st.world, &spec).expect("face"));
     st.doc_version += 1;
     open(&mut st, "Face");

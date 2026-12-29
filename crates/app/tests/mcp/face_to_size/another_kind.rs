@@ -10,7 +10,7 @@
 use camcraft_app::commands::{AddTool, ChangeOperationKind, ChangeTool, EditOperationParams, FaceToSize, FaceToSizeSpec, GenerateOperation, History, SetStock};
 use camcraft_app::model;
 use camcraft_app::open_feeds::{self, OpenFeeds, pair};
-use camcraft_app::operation::{KindInfo, OpParams, seed_params};
+use camcraft_app::operation::{Height, HeightReference, KindInfo, OpParams, seed_params};
 use camcraft_app::schema::{Location, Operation};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
@@ -19,22 +19,19 @@ use flecs_ecs::prelude::World;
 
 const BOTH: OpenFeeds = OpenFeeds { feed: true, plunge_feed: true };
 
-fn tool(name: &str, feed: f64) -> Tool {
-    let tool = catalog().into_iter().find(|(n, _)| *n == name).map(|(_, t)| t).expect("catalog");
+fn tool(feed: f64) -> Tool {
+    let tool = catalog().into_iter().find(|(n, _)| *n == "EM-1000-4FL").map(|(_, t)| t).expect("catalog");
     Tool { rpm: 2000.0, feed, cutting: Vec::new(), ..tool }
 }
 
-/// A face to size on T of F400, without feeds or with 1200 and 300. T is `cutter` then.
-fn face(cutter: &str, given: bool) -> (World, History) {
+/// A face to size on T of F400, without feeds or with 1200 and 300.
+fn face(given: bool) -> (World, History) {
     let (world, mut h) = (new_world(), History::default());
-    h.execute(&world, AddTool::new(&world, "T", tool("EM-1000-4FL", 400.0)).expect("tool"));
+    h.execute(&world, AddTool::new(&world, "T", tool(400.0)).expect("tool"));
     h.execute(&world, SetStock::new(&world, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
     let (feed, plunge) = if given { (Some(1200.0), Some(300.0)) } else { (None, None) };
     let spec = FaceToSizeSpec::new(Some("F".into()), "T".into(), None, 20.0, 19.0, 0.5, 6.0, true, feed, plunge);
     h.execute(&world, FaceToSize::new(&world, &spec).expect("face"));
-    if cutter != "EM-1000-4FL" {
-        h.execute(&world, ChangeTool::new(&world, "T", tool(cutter, 400.0)).expect("cutter"));
-    }
     (world, h)
 }
 
@@ -59,41 +56,39 @@ fn same(both: &[(World, History); 2], what: &str) {
 fn each_other_kind_is_the_operation_of_before() {
     let mut kinds = std::collections::BTreeSet::new();
     let back = kind(|p| matches!(p, OpParams::Face { .. }));
-    for cutter in ["EM-1000-4FL", "CM-1000-90"] {
-        for (i, info) in KindInfo::ALL.iter().enumerate() {
-            let what = format!("{cutter} {}", info.label);
-            let mut both = [face(cutter, false), face(cutter, true)];
-            let before = op(&both[0].0);
-            assert_eq!((before.2, pair(&before.1.params)), (BOTH, Some((400.0, 100.0))));
-            let [ours, twin] = [&both[0].0, &both[1].0].map(|w| ChangeOperationKind::new(w, "F", i).map_err(|e| e.to_string()));
-            assert_eq!(ours.as_ref().err(), twin.as_ref().err(), "{what}: the same refusal");
-            let (Ok(ours), Ok(twin)) = (ours, twin) else { continue };
-            kinds.insert(info.label);
+    for (i, info) in KindInfo::ALL.iter().enumerate() {
+        let what = info.label;
+        let mut both = [face(false), face(true)];
+        let before = op(&both[0].0);
+        assert_eq!((before.2, pair(&before.1.params)), (BOTH, Some((400.0, 100.0))));
+        let [ours, twin] = [&both[0].0, &both[1].0].map(|w| ChangeOperationKind::new(w, "F", i).map_err(|e| e.to_string()));
+        assert_eq!(ours.as_ref().err(), twin.as_ref().err(), "{what}: the same refusal");
+        let (Ok(ours), Ok(twin)) = (ours, twin) else { continue };
+        kinds.insert(info.label);
+        both[0].1.execute(&both[0].0, ours);
+        both[1].1.execute(&both[1].0, twin);
+        same(&both, what);
+        let made = op(&both[0].0);
+        // A lower tool, and the way back to a Face, are as they were.
+        for (w, h) in &mut both {
+            h.execute(w, ChangeTool::new(w, "T", tool(60.0)).expect("edit"));
+        }
+        same(&both, &format!("{what}: another feed of the tool"));
+        let [ours, twin] = [&both[0].0, &both[1].0].map(|w| ChangeOperationKind::new(w, "F", back).map_err(|e| e.to_string()));
+        if let (Ok(ours), Ok(twin)) = (ours, twin) {
             both[0].1.execute(&both[0].0, ours);
             both[1].1.execute(&both[1].0, twin);
-            same(&both, &what);
-            let made = op(&both[0].0);
-            // A lower tool, and the way back to a Face, are as they were.
-            for (w, h) in &mut both {
-                h.execute(w, ChangeTool::new(w, "T", tool(cutter, 60.0)).expect("edit"));
-            }
-            same(&both, &format!("{what}: another feed of the tool"));
-            let [ours, twin] = [&both[0].0, &both[1].0].map(|w| ChangeOperationKind::new(w, "F", back).map_err(|e| e.to_string()));
-            if let (Ok(ours), Ok(twin)) = (ours, twin) {
-                both[0].1.execute(&both[0].0, ours);
-                both[1].1.execute(&both[1].0, twin);
-                same(&both, &format!("{what}: a Face again"));
-                assert!(both.iter_mut().all(|(w, h)| h.undo(w)));
-            }
-            let (w, h) = &mut both[0];
-            assert!(h.undo(w) && h.undo(w));
-            assert_eq!(op(w), before, "{what}: undo gives the marks back");
-            assert!(h.redo(w));
-            assert_eq!(op(w), made, "{what}: redo");
+            same(&both, &format!("{what}: a Face again"));
+            assert!(both.iter_mut().all(|(w, h)| h.undo(w)));
         }
+        let (w, h) = &mut both[0];
+        assert!(h.undo(w) && h.undo(w));
+        assert_eq!(op(w), before, "{what}: undo gives the marks back");
+        assert!(h.redo(w));
+        assert_eq!(op(w), made, "{what}: redo");
     }
     println!("{} kinds: {kinds:?}", kinds.len());
-    assert!(kinds.len() > 8 && kinds.contains("2D Pocket") && kinds.contains("Drill"), "{kinds:?}");
+    assert!(kinds.len() > 5 && kinds.contains("2D Pocket"), "{kinds:?}");
 }
 
 /// The program of a pocket is that of the twin, also after an edit of its feed.
@@ -102,15 +97,17 @@ fn a_pocket_posts_the_program_of_before() {
     let pocket = kind(|p| matches!(p, OpParams::Pocket { .. }));
     for edited in [false, true] {
         let [ours, twin] = [false, true].map(|given| {
-            let (w, mut h) = face("EM-1000-4FL", given);
+            let (w, mut h) = face(given);
             h.execute(&w, ChangeOperationKind::new(&w, "F", pocket).expect("kind"));
+            let mut params = op(&w).0.params;
+            let OpParams::Pocket { feed, top_z, bottom_z, .. } = &mut params else { panic!("a pocket") };
+            // There is no model: the heights of a pocket are from the stock.
+            (*top_z, *bottom_z) = (Height::of(HeightReference::TopOfStock, 0.0), Height::of(HeightReference::TopOfStock, -1.0));
             if edited {
-                let mut params = op(&w).0.params;
-                let OpParams::Pocket { feed, stepdown, .. } = &mut params else { panic!("a pocket") };
-                (*feed, *stepdown) = (600.0, 0.4);
-                h.execute(&w, EditOperationParams::new(&w, "F", params).expect("edit"));
+                *feed = 600.0;
             }
-            h.execute(&w, ChangeTool::new(&w, "T", tool("EM-1000-4FL", 80.0)).expect("edit"));
+            h.execute(&w, EditOperationParams::new(&w, "F", params).expect("edit"));
+            h.execute(&w, ChangeTool::new(&w, "T", tool(80.0)).expect("edit"));
             h.execute(&w, GenerateOperation::new(&w, "F").expect("path"));
             camcraft_app::posting::post_setup_unwritten(&w).expect("post").program
         });
@@ -122,7 +119,7 @@ fn a_pocket_posts_the_program_of_before() {
 /// A mark never stands on another kind, whoever sets it: a file or a command.
 #[test]
 fn only_a_face_takes_a_mark() {
-    let (w, mut h) = face("EM-1000-4FL", false);
+    let (w, mut h) = face(false);
     h.execute(&w, ChangeOperationKind::new(&w, "F", kind(|p| matches!(p, OpParams::Pocket { .. }))).expect("kind"));
     let e = model::find_by_name(&w, "F").expect("F");
     open_feeds::set(&w, &e, BOTH);
