@@ -111,7 +111,7 @@ fn edges(st: &State, name: &str) -> SrcRef {
         .map(|c| GeoSel { entity: name.into(), feature: FeatureSel::Chain(c.id) }).collect())
 }
 
-fn agent(st: &mut State, name: &str, args: serde_json::Value) -> bool {
+pub(super) fn agent(st: &mut State, name: &str, args: serde_json::Value) -> bool {
     let line = serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } }).to_string();
     let (tx, inbox) = mcp::Inbox::channel();
     st.mcp = Some(inbox);

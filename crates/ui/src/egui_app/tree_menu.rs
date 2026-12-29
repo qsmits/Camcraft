@@ -24,7 +24,7 @@ use super::{browser_menu, sim_steps, tree_entry};
 const MENU_EDIT: usize = usize::MAX - 32;
 const MENU_GENERATE: usize = usize::MAX - 33;
 const MENU_SIMULATE: usize = usize::MAX - 34;
-const MENU_DUPLICATE: usize = usize::MAX - 35;
+pub(super) const MENU_DUPLICATE: usize = usize::MAX - 35;
 const MENU_UP: usize = usize::MAX - 36;
 const MENU_DOWN: usize = usize::MAX - 37;
 const MENU_CLEAR: usize = usize::MAX;

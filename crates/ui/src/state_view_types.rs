@@ -221,7 +221,9 @@ pub struct OperationClipboard {
     pub places: camcraft_app::commands::turn_places::Places,
     pub needs_review: Vec<String>,
     pub label: String,
+    /// As the document stores it, with the feeds that nobody gave (#9636).
     pub operation: OperationDef,
+    pub open: camcraft_app::open_feeds::OpenFeeds,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

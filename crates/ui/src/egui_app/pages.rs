@@ -123,6 +123,7 @@ fn properties_body(ui: &mut Ui, state: &mut State, pal: &Tokens) {
     }
     if let UiTarget::Operation(n) = &t {
         super::op_page::operation_page(ui, state, n.as_str(), pal);
+        super::feeds_page::take_typed_feed(ui, state);
         return;
     }
     if let UiTarget::Tool(n) = &t {

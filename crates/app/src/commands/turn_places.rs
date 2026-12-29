@@ -71,6 +71,8 @@ pub struct Places {
     block: Location,
     holes: holes::Recognised,
     shapes: shapes::Shapes,
+    /// The speed that it ran there (#9632).
+    stood: Option<super::block_material::Stood>,
 }
 
 impl Places {
@@ -78,13 +80,16 @@ impl Places {
     pub fn copy(world: &World, op: &Operation) -> Self {
         let part = bodies::part_of(world, op, op.setup.as_deref());
         let pose = pose(world, op, &part);
-        Self { pose, part, lay: bodies::Lay::of(world, op), block: block::turn_in(world, op.setup.as_deref(), &Next::default()), holes: holes::Recognised::of(world, op), shapes: shapes::Shapes::of(world, op) }
+        Self { pose, part, lay: bodies::Lay::of(world, op), block: block::turn_in(world, op.setup.as_deref(), &Next::default()), holes: holes::Recognised::of(world, op), shapes: shapes::Shapes::of(world, op), stood: super::block_material::Stood::of(world, op) }
     }
 
     /// Re-express a copy before validating it in the target setup.
     pub fn place(&self, world: &World, name: &str, op: &mut Operation, notes: &mut Vec<String>) -> Result<(), CommandError> {
         let part = bodies::part_now(world, op, &self.part);
-        // First: a return below must not skip it.
+        // First: a return below must not skip these.
+        if let Some(stood) = self.stood {
+            stood.land(world, op);
+        }
         self.shapes.check(world, op, (&self.part, &part), notes);
         // A body moved since the copy, or the operation goes to another one
         // that nothing names: no list of fields says what went along.
@@ -194,7 +199,7 @@ impl Changes {
     fn collect(world: &World, folders: Folders, change: impl Fn(&Operation) -> Result<Option<Location>, &'static str>, asks: impl Fn(&Operation) -> bool, single_move: bool) -> Result<Self, CommandError> {
         let mut edits = Vec::new();
         for (name, e) in setup::operation_order(world) {
-            let Some(op) = model::operation_of(world, &e) else { continue };
+            let Some(op) = model::stored_operation_of(world, &e) else { continue };
             let delta = change(&op).map_err(|why| CommandError::Invalid(format!("{name}: {why}")))?;
             let asks = asks(&op);
             if delta.is_none() && !asks {

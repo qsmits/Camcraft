@@ -92,6 +92,7 @@ pub struct DeleteEntity {
     /// #7729: the imported probe measurements come back with their operation,
     /// as they do in `DeleteOperation`.
     probe_results: Option<crate::operation::ProbeResults>,
+    open_feeds: crate::open_feeds::OpenFeeds,
     /// #819: a plate deleted from the tree lets go of its riders, the
     /// way `DeleteFixture` does.
     riders: crate::plate::mount::Unmounts,
@@ -140,7 +141,8 @@ impl DeleteEntity {
             wcs_flip: crate::setup_wcs_flip::of_entity(world, &entity),
             wcs_anchor: crate::wcs_stock_anchor::of_entity(world, &entity),
             tool: ToolRecords::for_delete(world, &entity, name)?,
-            operation: model::operation_of(world, &entity),
+            operation: model::stored_operation_of(world, &entity),
+            open_feeds: crate::open_feeds::of(world, &entity),
             operation_meta: crate::program_entry::is_sequenced(world, &entity)
                 .then(|| model::operation_meta_of(world, &entity)),
             entry: crate::program_entry::entry_of(world, &entity),
@@ -230,6 +232,7 @@ impl Command for DeleteEntity {
         }
         if let Some(operation) = &self.operation {
             entity.entity_view(world).set(operation.clone());
+            crate::open_feeds::set(world, &entity, self.open_feeds);
         }
         if let Some(entry) = &self.entry {
             entity.entity_view(world).set(entry.clone());

@@ -190,7 +190,7 @@ pub fn take(state: &mut State, at: [f64; 2], reach: f64) {
         return;
     };
     let label = op.params.kind().info().label;
-    if !state.page_is_stored(&op) {
+    if !state.page_is_stored() {
         state.refuse_drop(format!("{label}: the page has edits that are not applied - Apply them, or Discard edits in the page's menu, before you pick tabs"));
         return;
     }

@@ -51,6 +51,11 @@ pub fn posted_rpm_in(world: &flecs_ecs::prelude::World, op: &crate::schema::Oper
     }
 }
 
+/// [`posted_rpm_in`] for a material in force.
+pub(crate) fn posted_rpm_at(op: &crate::schema::Operation, tool: &crate::tools::Tool, material: Option<crate::tools::WorkMaterial>) -> f64 {
+    if spins_spindle(tool.kind) { op.spindle_rpm.unwrap_or_else(|| crate::cutting_rows::rpm_for(tool, material)) } else { 0.0 }
+}
+
 /// True when `op` with `tool` posts constant RPM (`G97`) rather than
 /// constant surface speed (`G96`): an explicit `op.spindle_rpm` override
 /// always runs constant RPM (#5172).

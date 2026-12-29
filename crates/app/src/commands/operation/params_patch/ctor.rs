@@ -90,9 +90,11 @@ impl EditOperationParams {
             return Self::with_spindle_rpm(world, key, next_rpm);
         }
         let next = read_patch(&op.params, &rest, tool_diameter(world, &op.tool))?;
-        match rpm {
+        let cmd = match rpm {
             Some(next_rpm) => Self::with_params_and_spindle_rpm(world, key, next, next_rpm, names_entry(&rest)),
             None => Self::with_named_entry(world, key, next, names_entry(&rest)),
-        }
+        }?;
+        // #9636: a feed that the patch names is given, also with the number that runs.
+        Ok(cmd.giving(crate::open_feeds::named(&rest)))
     }
 }

@@ -247,7 +247,7 @@ pub struct SetupDto {
     /// `"from_previous"`). Absent - every older file, and a setup never
     /// picked - is #317's implicit rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stock_source: Option<String>,
+    pub stock_source: Option<String>, #[serde(default, skip_serializing_if = "Option::is_none")] pub block_material: Option<bool>, // `block_material_version`
     /// #389: the setup's own post options, additive (no version step).
     /// Absent follows the document's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -452,10 +452,10 @@ pub struct OperationDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<super::FailureDto>,
     /// #7729: the probe measurement results imported from a controller
-    /// log; absent - no import, so no version bump (the `area` and
-    /// `failure` precedent).
+    /// log; absent - no import, so no version bump (as `area`, `failure`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe_results: Option<super::ProbeResultsDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub open_feeds: Option<crate::open_feeds::OpenFeeds>, // #9636, as `failure`
 }
 
 impl MoveDto {
