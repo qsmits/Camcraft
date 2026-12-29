@@ -347,7 +347,7 @@ fn a_catalog_add_holds_the_speed_to_the_machine_and_says_so() {
     assert!(
         state.status.starts_with("tool EM-0300-2FL added (T1) - ")
             && state.status.contains("catalog speed 15000 rpm held to the")
-            && state.status.contains("feed 900 -> 600")
+            && state.status.contains("feed 750 -> 500")
             && !state.status.contains("will be held"),
         "{}",
         state.status

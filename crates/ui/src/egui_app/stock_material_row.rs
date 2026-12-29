@@ -2,7 +2,8 @@
 //! setup's stock is, which picks the tools' cutting-data rows its
 //! operations are seeded from (the stock's, else the document's, else
 //! each tool's Unknown row). A pick is one undoable `SetStockMaterial`,
-//! queued like every page edit.
+//! queued like every page edit. The list has the materials only: where the
+//! stock states none, the field shows the one of the document by its name.
 //! Provenance: our own page law.
 
 use egui::Ui;
@@ -11,10 +12,7 @@ use camcraft_app::tools::WorkMaterial;
 
 use crate::state::{CommandKind, State};
 
-use super::fields::combo;
-
-/// The picker's first entry: the stock states none.
-pub(super) const DOCUMENT: &str = "As the document";
+use super::fields::combo_with_missing;
 
 /// Draw the row; a hint while the setup has no stock to state it on.
 pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
@@ -25,19 +23,19 @@ pub(super) fn stock_material_row(ui: &mut Ui, state: &mut State) {
         return;
     }
     let now = camcraft_app::stock_material::of_setup(&state.world, active.as_deref());
-    let mut names: Vec<&str> = vec![DOCUMENT];
-    names.extend(WorkMaterial::ALL.iter().map(|m| m.label()));
-    let mut idx = now.and_then(|m| WorkMaterial::ALL.iter().position(|x| *x == m)).map_or(0, |i| i + 1);
+    let names: Vec<&str> = WorkMaterial::ALL.iter().map(|m| m.label()).collect();
+    // "Mild steel (document)" or "Not stated": what is in force is no entry of the list.
+    let other = now.is_none().then(|| camcraft_app::stock_material::in_force_line(&state.world, active.as_deref()));
+    let mut idx = now.and_then(|m| WorkMaterial::ALL.iter().position(|x| *x == m)).unwrap_or(names.len());
     super::layout::prop_row_hint(
         ui,
         "Workpiece material",
         "Picks each tool's cutting-data row for this setup's operations: the stock's material, else the document's, else the tool's Unknown row",
-        |ui| combo(ui, "stock.material", &mut idx, &names),
+        |ui| combo_with_missing(ui, "stock.material", &mut idx, &names, other.as_deref()),
     );
     two_materials(ui, state, active.as_deref());
-    let picked = idx.checked_sub(1).and_then(|i| WorkMaterial::ALL.get(i).copied());
-    if picked != now {
-        state.pending.push_back(CommandKind::SetStockMaterial(picked));
+    if let Some(picked) = WorkMaterial::ALL.get(idx).copied().filter(|m| Some(*m) != now) {
+        state.pending.push_back(CommandKind::SetStockMaterial(Some(picked)));
     }
 }
 

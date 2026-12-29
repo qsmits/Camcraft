@@ -45,8 +45,9 @@ fn a_row_that_goes_above_1200_and_back_gives_its_feed_again() {
     let depth = json!({ "bottom_z": { "reference": "top_of_stock", "offset": -3.0 }, "top_z": { "reference": "top_of_stock", "offset": 0.0 } });
     let cut = json!({ "cut_z": { "reference": "top_of_stock", "offset": -1.0 } });
     for door in DOORS {
-        // The other operations have no mark: they are as before.
-        for (kind, params, slip, plunge) in [("", json!({}), 1200.0, 37.0), ("Face", cut.clone(), 150.0, 300.0), ("2D Contour", depth.clone(), 150.0, 300.0), ("2D Pocket", depth.clone(), 150.0, 300.0)] {
+        // The other operations store the feed of the row, as before, and run at most a quarter of it
+        // to plunge.
+        for (kind, params, slip, plunge) in [("", json!({}), 1200.0, 37.0), ("Face", cut.clone(), 150.0, 37.0), ("2D Contour", depth.clone(), 150.0, 37.0), ("2D Pocket", depth.clone(), 150.0, 37.0)] {
             let mut right_words = vec![plunge, 150.0];
             right_words.sort_by(f64::total_cmp);
             let mut c = in_mild_steel();

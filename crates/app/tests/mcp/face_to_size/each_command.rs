@@ -1,7 +1,7 @@
 //! #9636: each command that writes an operation back keeps its stored feeds. A command that reads
 //! the feeds that run and writes them back would put 150 in the place of 1200. The document has a
-//! face to size without feeds; the twin has the same one with 1200 and 300 given, which is the
-//! operation of before.
+//! face to size and a new pocket without feeds; the twin has the same two with the stored numbers
+//! given, which are the operations of before.
 //!
 //! Provenance: our own fixture; no vendor material consulted.
 //!
@@ -32,7 +32,9 @@ fn job(given: bool) -> Client {
     let _ = std::fs::remove_dir_all(&dir);
     let feeds = if given { json!({ "name": "F", "feed": 1200.0, "plunge_feed": 300.0 }) } else { json!({ "name": "F" }) };
     face(&mut c, feeds);
-    c.ok("add_operation", json!({ "kind": "Face", "tool": CUTTER, "source": "stock", "name": "G" }));
+    // The numbers that a new pocket stores there are 150 and 300; the twin has them given.
+    let feeds = if given { json!({ "feed": 150.0, "plunge_feed": 300.0 }) } else { json!({}) };
+    c.ok("add_operation", json!({ "kind": "2D Pocket", "tool": CUTTER, "source": "stock", "name": "G", "params": feeds }));
     c
 }
 
@@ -110,7 +112,11 @@ fn commands(lib: &str) -> Vec<(&'static str, Vec<(&'static str, Value)>)> {
 fn each_command_that_writes_an_operation_keeps_its_stored_feeds() {
     let dir = tmp_dir("each-lib");
     let mut wrong = Vec::new();
-    for (at, (what, calls)) in commands("LIB").into_iter().enumerate() {
+    // Each command on the face to size, and then on the new pocket (#9696).
+    let both_ways = |calls: Vec<(&'static str, Value)>| calls.into_iter().map(|(n, a)| (n, a.to_string().replace("\"F\"", "\"#\"").replace("\"G\"", "\"F\"").replace("\"#\"", "\"G\"").parse().expect("json"))).collect::<Vec<(_, Value)>>();
+    // It is the last one already, so nothing puts it there.
+    let on_the_pocket = commands("LIB").into_iter().filter(|(what, _)| *what != "reorder_operation").map(|(what, calls)| (what, both_ways(calls)));
+    for (at, (what, calls)) in commands("LIB").into_iter().chain(on_the_pocket).enumerate() {
         let mut both = [job(false), job(true)];
         for (i, c) in both.iter_mut().enumerate() {
             assert_eq!(stored(c).iter().find(|o| o.0 == "F").map(|o| (o.1, o.2)), Some((1200.0, 300.0)), "the job");
@@ -128,9 +134,9 @@ fn each_command_that_writes_an_operation_keeps_its_stored_feeds() {
         let (a, b) = (stored(ours), stored(before));
         let marks = file(ours, "each-marks").matches("\"open_feeds\"").count();
         let want = match what {
-            "a given feed" => 1, // the plunge feed keeps its mark
-            "apply_cut_recipe" => 2,
-            _ => 1,
+            "a given feed" => 2, // the plunge feed keeps its mark
+            "apply_cut_recipe" => 3,
+            _ => 2,
         };
         if a != b || marks != want {
             wrong.push(format!("{what}: {a:?}, before {b:?}, {marks} operations with a mark"));

@@ -158,20 +158,21 @@ fn two_rows_on_the_two_sides_of_a_posted_digit() {
     assert_eq!(now[0].0.to_bits(), 80.499_500_000_2_f64.to_bits());
 }
 
-/// The other commands that make an operation set no mark, with a feed that is given or without.
+/// A given feed has no mark, and a new Face without feeds has them as a face to size has (#9696).
 #[test]
-fn only_a_face_to_size_has_the_mark() {
+fn only_a_feed_that_nobody_gave_has_the_mark() {
     let mut c = Client::new();
     for (catalog, name) in [("EM-0400-2FL", "SMALL"), (CUTTER, "MILL")] {
         c.ok("add_tool", json!({ "catalog": catalog, "name": name }));
         c.ok("edit_tool", json!({ "name": name, "patch": { "rpm": 4000.0, "feed": 400.0 } }));
     }
     c.ok("set_stock", block());
-    c.ok("add_operation", json!({ "kind": "Face", "tool": "MILL", "source": "stock", "name": "A" }));
     c.ok("add_operation", json!({ "kind": "Face", "tool": "MILL", "source": "stock", "name": "B", "params": { "feed": 400.0, "plunge_feed": 100.0 } }));
     assert!(!file(&mut c, "marks-none").contains("open_feeds"));
     c.ok("face_to_size", face(json!({ "tool": "MILL", "feed": 200.0, "plunge_feed": 50.0 })));
     assert!(!file(&mut c, "marks-given").contains("open_feeds"));
+    c.ok("add_operation", json!({ "kind": "Face", "tool": "MILL", "source": "stock", "name": "A" }));
+    assert_eq!(file(&mut c, "marks-new").matches("open_feeds").count(), 1);
 }
 
 /// A mark that a file has beside given feeds can lower them and never raise them.

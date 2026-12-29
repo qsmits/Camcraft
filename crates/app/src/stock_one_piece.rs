@@ -57,6 +57,24 @@ fn takes_away(world: &World, op: &crate::schema::Operation) -> bool {
 /// The pieces that hold the post ([`Piece::is_held`]), and those with a warning.
 #[must_use]
 pub fn pieces(world: &World) -> Vec<Piece> {
+    every(world).into_iter().filter(|p| p.is_held() || !p.silent().is_empty()).collect()
+}
+
+/// The piece of `setup`, where that one states no material and another setup of the piece does, also
+/// while nothing cuts there yet.
+#[must_use]
+pub fn beside(world: &World, setup: Option<&str>) -> Option<Piece> {
+    // Most documents end here, before the walk.
+    let its = setup::effective(world, setup).filter(|_| stock_material::in_force(world, setup).is_none())?;
+    if !setup::names(world).iter().any(|n| stock_material::of_setup(world, Some(n)).is_some()) {
+        return None;
+    }
+    let here = |p: &Piece| p.0.iter().any(|s| s.setup == its && s.material.is_none()) && reference(&p.0).is_some();
+    every(world).into_iter().find(here)
+}
+
+/// Each block that a setup works on, with those that take it over.
+fn every(world: &World) -> Vec<Piece> {
     let names = setup::names(world);
     let mut cuts: Vec<Vec<String>> = vec![Vec::new(); names.len()];
     for (name, e) in setup::operation_order(world) {
@@ -103,7 +121,7 @@ pub fn pieces(world: &World) -> Vec<Piece> {
         let first = said.iter().position(|s| s.block.is_some())?;
         Some(Piece(said.into_iter().skip(first).collect()))
     };
-    all.into_iter().filter_map(from_the_block).filter(|p| p.is_held() || !p.silent().is_empty()).collect()
+    all.into_iter().filter_map(from_the_block).collect()
 }
 
 /// What the gate says of the pieces, read one time for a post.
@@ -221,7 +239,7 @@ impl Piece {
     }
 
     /// "Setup1 says Mild steel, Setup2 and Setup3 say Brass (document)"
-    fn says(&self) -> String {
+    pub(crate) fn says(&self) -> String {
         let mut groups: Vec<(WorkMaterial, bool, Vec<&Said>)> = Vec::new();
         for said in &self.0 {
             let Some(m) = said.material else { continue };

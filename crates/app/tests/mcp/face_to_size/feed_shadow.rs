@@ -1,7 +1,7 @@
 //! #9636: 300 random chains through the doors that move a feed. The same commands run a second
 //! time on a twin whose feeds are given, 1200 and 300: that operation has no mark, so it is the
 //! one of before. The stored numbers of the face to size are those of the twin after each step,
-//! and it runs the lower one of them and the feed of the tool.
+//! and it runs the lower one of them and the feed of the tool. So does each new operation (#9696).
 //!
 //! Provenance: our own fixture; no vendor material consulted.
 //!
@@ -144,7 +144,18 @@ fn step(dice: &mut Dice, on: &mut &'static str, setup: &mut &'static str) -> (St
 
 #[test]
 fn the_stored_feeds_are_those_of_before_and_the_lower_one_runs() {
-    let mut dice = Dice(9696);
+    chains(9696, None);
+}
+
+/// #9696: the same for a new operation of another kind, made as the window makes it.
+#[test]
+fn the_same_for_a_new_pocket_and_a_new_contour() {
+    chains(9497, Some("2D Pocket"));
+    chains(4979, Some("2D Contour"));
+}
+
+fn chains(seed: u64, kind: Option<&str>) {
+    let mut dice = Dice(seed);
     let (mut steps, mut lower) = (0, 0);
     // Slips: the feed that the tool gives went above 1200 and came back, on an open feed.
     let mut slips = 0;
@@ -152,7 +163,7 @@ fn the_stored_feeds_are_those_of_before_and_the_lower_one_runs() {
     for chain in 0..300 {
         let (world, twin) = (new_world(), new_world());
         let (mut h, mut before_h) = (History::default(), History::default());
-        let given = (dice.of(4) == 0).then(|| (2 * (20 + dice.of(300)) + 1) as f64);
+        let given = (dice.of(4) == 0 && kind.is_none()).then(|| (2 * (20 + dice.of(300)) + 1) as f64);
         let spec = |feed, plunge| FaceToSizeSpec::new(Some("F".into()), "A".into(), Some([80.0, 60.0, 20.0]), 0.0, -1.0, 0.5, 6.0, true, feed, plunge);
         let (ours, before) = (spec(given, None), spec(Some(given.unwrap_or(1200.0)), Some(300.0)));
         let tools = [random_tool(&mut dice), random_tool(&mut dice)];
@@ -172,7 +183,10 @@ fn the_stored_feeds_are_those_of_before_and_the_lower_one_runs() {
             assert!(both(&|w, _| boxed(ActivateSetup::new(w, Some(name)))));
             assert!(both(&|w, _| boxed(SetStock::new(w, block(), Location::default()))));
         }
-        assert!(both(&|w, ours_| boxed(FaceToSize::new(w, if ours_ { &ours } else { &before }))));
+        assert!(both(&|w, ours_| match kind {
+            None => boxed(FaceToSize::new(w, if ours_ { &ours } else { &before })),
+            Some(kind) => super::new_operations::by_the_window(w, kind, if ours_ { OpenFeeds::BOTH } else { OpenFeeds::default() }),
+        }));
         let mut said = format!("chain {chain}, given {given:?}");
         let (mut on, mut setup) = ("A", "ONE");
         let mut above = false;

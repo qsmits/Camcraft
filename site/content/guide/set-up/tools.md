@@ -168,12 +168,12 @@ Slant-PRO, so a first Facing operation on that machine posts.
 
 ## Cutting data for wood and plastics
 
-On an operation's **Feeds** tab, open **Cutting data** and select
-**Workpiece material**. The choices include **Softwood**, **Hardwood**,
+On the **Stock** page select **Workpiece material**. The choices include **Softwood**, **Hardwood**,
 **MDF**, **Plywood**, **Acrylic (PMMA)** and **HDPE**. The list also has
 the metal **Copper (C11000)**, with its own cutting data rows. State the tool's
-**Tool material** and **Flutes** too. The suggestion shows cutting speed,
-chip load, spindle rpm and feed. **Apply suggestion** writes the spindle
+**Tool material** and **Flutes** too. On an operation's **Feeds** tab,
+**Cutting data** shows the suggested cutting speed, chip load, spindle rpm
+and feed. **Use suggestion** writes the spindle
 and feed as one undoable change; first apply or revert any other edits
 on the operation page.
 

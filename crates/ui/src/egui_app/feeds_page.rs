@@ -1,10 +1,10 @@
 //! The operation page's "Cutting data" group on the Feeds tab (M13.2):
-//! the material in force (read only, from the Stock page), the op tool's edge material and
-//! flute count, and the "Suggest feeds & speeds" readout with its one
-//! explicit Apply. Every write is a command -
-//! `ChangeTool`, `ApplyCuttingData` - so undo puts each back; nothing
-//! here overwrites a number on its own, and the Apply waits until the
-//! page's own draft is applied (a suggestion never clobbers typing).
+//! which values run for the material of the stock (a click shows the stock), the warning where the
+//! tool has none for it, the tool's edge material (read only) and flute count, and the suggestion
+//! with its buttons. Every write is a command - `ChangeTool`, `UseSuggestion` (this operation
+//! alone), `ApplyCuttingData` (the tool too) - so undo puts each back; nothing here overwrites a
+//! number on its own, and the buttons wait until the page's own draft is applied (a suggestion
+//! never clobbers typing).
 //!
 //! Provenance: our own UI over the handbook formulas in
 //! `camcraft_tools::cutting` (public sources named there); no vendor
@@ -14,6 +14,7 @@ use egui::Ui;
 
 use camcraft_app::cutting;
 use camcraft_app::model;
+use camcraft_app::operation::recipe;
 use camcraft_app::tools::ToolMaterial;
 use camcraft_app::units;
 
@@ -42,27 +43,15 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
     let shown = state.drafted_operation(name, op.clone());
     let op = &shown;
     let u = state.units();
-    // #8143: the material is the setup's, read only. The Stock page states it
-    // (the document's material speaks where the stock states none).
-    let line = camcraft_app::stock_material::in_force_line(&state.world, op.setup.as_deref());
-    prop_row_hint(ui, "Material", "the material in force for this operation's setup: its stock's, else the document's", |ui| {
-        list_row_wrapped(ui, line)
-    });
-    if button_enabled(ui, true, "Open Stock page").on_hover_text("state the workpiece material on this setup's stock").clicked() {
-        let of = camcraft_app::setup::effective(&state.world, op.setup.as_deref()).unwrap_or_default();
-        state.show_in(&of, crate::state::UiTarget::Stock);
-    }
+    recipe_rows(ui, state, name, op);
 
     // The op's tool: edge material and flutes, edited through ChangeTool
     // (the tool is shared by every op that names it - the hover says so).
     let tool_name = op.tool.clone();
     if let Some(tool) = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t)) {
-        let tm_names = ["Not stated", ToolMaterial::Hss.label(), ToolMaterial::Carbide.label()];
-        let mut tm_idx = tool.tool_material.map_or(0, |m| m as usize + 1);
-        prop_row_hint(ui, "Tool material", &format!("edits tool '{tool_name}' - every operation using it"), |ui| {
-            combo(ui, "cut.tool_material", &mut tm_idx, &tm_names)
+        prop_row_hint(ui, "Tool material", "a fact of the tool: it is set in the tool library", |ui| {
+            list_row_wrapped(ui, tool.tool_material.map_or("Not stated", ToolMaterial::label))
         });
-        let tm = tm_idx.checked_sub(1).and_then(|i| ToolMaterial::ALL.get(i).copied());
         // A combo, not a drag: one discrete pick is one command.
         let mut z_idx = tool.flutes.and_then(|z| FLUTES.iter().position(|f| *f == z)).map_or(0, |i| i + 1);
         let z_names: Vec<String> = std::iter::once("Not stated".to_owned())
@@ -78,10 +67,10 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             0 => None,
             i => z_names.get(i).and_then(|n| n.parse::<u32>().ok()),
         };
-        if tm != tool.tool_material || flutes != tool.flutes {
+        if flutes != tool.flutes {
             state.pending.push_back(CommandKind::ChangeTool {
                 name: tool_name.clone(),
-                tool: camcraft_app::tools::Tool { tool_material: tm, flutes, ..tool.clone() },
+                tool: camcraft_app::tools::Tool { flutes, ..tool.clone() },
             });
         } else {
             // #225: the spindle speed, editable as rpm or surface speed.
@@ -136,23 +125,7 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
                 &format!("{} ({}){thin}", s.material.label(), s.tool_material.label()),
                 |ui| list_row_wrapped(ui, readout),
             );
-            // #897: a Drill op's feed is read by reference first, so no frame clones its hole list.
-            let feed_now = camcraft_app::cutting_hole::hole_feed(&op.params)
-                .or_else(|| cutting::feed_of(&op.params))
-                .or_else(|| {
-                    let mut q = op.params.clone();
-                    camcraft_app::cutting_turn::turn_feeds_mut(&mut q).map(|(f, _)| *f)
-                })
-                .unwrap_or(0.0);
-            let tool_now = model::find_by_name(&state.world, &tool_name).and_then(|t| model::tool_of(&state.world, &t));
-            let rpm_now = op.spindle_rpm.unwrap_or_else(|| tool_now.as_ref().map_or(0.0, |t| camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), t)));
-            // #5172: an operation that states its own spindle speed does not
-            // write the shared tool, so a tool whose Vc still differs is not
-            // a reason to offer Apply again. The feed and the rpm still have
-            // to match.
-            let data_same = op.spindle_rpm.is_some()
-                || s.turning.is_none()
-                || tool_now.and_then(|t| t.turning).is_some_and(|d| d.vc == s.vc && d.feed_per_rev == s.fz);
+            let (feed_now, rpm_now, _) = runs_now(state, op, &s);
             // #7529: a suggestion row says what it is. "Spindle" and "Feed"
             // here repeated the group's own "Spindle speed" and "Feed" rows,
             // so two rows of one group carried one label; a reader of the
@@ -162,25 +135,88 @@ fn body(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::O
             for n in &s.notes {
                 hint(ui, n);
             }
-            // #9636: a feed that nobody gave can be the suggested one now; to take it gives it.
-            let open = model::find_by_name(&state.world, name).is_some_and(|e| camcraft_app::open_feeds::of(&state.world, &e).feed);
-            let same = !open && data_same && (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9;
-            let why = if dirty {
-                Some("apply or revert the page's own edits first - a suggestion never overwrites typing")
-            } else if same {
-                Some("the operation already runs the suggestion")
-            } else {
-                None
-            };
-            let mut ok = button_enabled(ui, !dirty && !same, "Apply suggestion")
-                .on_hover_text("write the suggested spindle and feed (one undoable command)");
-            if let Some(w) = why {
-                ok = ok.on_disabled_hover_text(w);
-            }
-            if ok.clicked() {
-                state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
+            // In the warning the buttons stand beside the words.
+            if missing(state, name, op).is_none() {
+                suggestion_buttons(ui, state, name, op, dirty);
             }
         }
+    }
+}
+
+fn missing(state: &State, name: &str, op: &camcraft_app::schema::Operation) -> Option<recipe::Missing> {
+    let tool = model::find_by_name(&state.world, &op.tool).and_then(|t| model::tool_of(&state.world, &t))?;
+    recipe::missing(&state.world, name, op, &tool)
+}
+
+/// Which values run for the material of the stock (a click shows the stock, the one place that
+/// states it), and the warning where the tool has none, with its buttons.
+fn recipe_rows(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::Operation) {
+    let Some(tool) = model::find_by_name(&state.world, &op.tool).and_then(|t| model::tool_of(&state.world, &t)) else { return };
+    let line = recipe::line(&state.world, op, state.op_ui.to_store().1, &tool);
+    let source = camcraft_app::stock_material::in_force_line(&state.world, op.setup.as_deref());
+    if super::layout::quiet_link(ui, line).on_hover_text(format!("{source}: show the stock of this setup, which states it")).clicked() {
+        let of = camcraft_app::setup::effective(&state.world, op.setup.as_deref()).unwrap_or_default();
+        state.show_in(&of, crate::state::UiTarget::Stock);
+    }
+    let Some(missing) = recipe::missing(&state.world, name, op, &tool) else { return };
+    // The warning ink for text: it reads on a light ground too (#655).
+    let ink = super::colorvision::text_inks(ui, &state.session_prefs).warn;
+    list_row_wrapped(ui, egui::RichText::new(format!("\u{26a0} {}", missing.text())).color(ink));
+    if missing.remedy == recipe::Remedy::OpenTool {
+        if super::layout::button(ui, "Open the tool").clicked() {
+            state.open_tool_in_library(&op.tool);
+        }
+    } else {
+        let dirty = state.has_page_edits();
+        suggestion_buttons(ui, state, name, op, dirty);
+    }
+}
+
+/// The feed and the speed that `op` runs, and are they those of the suggestion `s`?
+fn runs_now(state: &State, op: &camcraft_app::schema::Operation, s: &cutting::Suggestion) -> (f64, f64, bool) {
+    // #897: a Drill op's feed is read by reference first, so no frame clones its hole list.
+    let feed_now = camcraft_app::cutting_hole::hole_feed(&op.params)
+        .or_else(|| cutting::feed_of(&op.params))
+        .or_else(|| {
+            let mut q = op.params.clone();
+            camcraft_app::cutting_turn::turn_feeds_mut(&mut q).map(|(f, _)| *f)
+        })
+        .unwrap_or(0.0);
+    let tool_now = model::find_by_name(&state.world, &op.tool).and_then(|t| model::tool_of(&state.world, &t));
+    let rpm_now = op.spindle_rpm.unwrap_or_else(|| tool_now.as_ref().map_or(0.0, |t| camcraft_app::cutting_rows::rpm_in(&state.world, op.setup.as_deref(), t)));
+    // #5172: an operation that states its own spindle speed does not
+    // write the shared tool, so a tool whose Vc still differs is not
+    // a reason to offer the suggestion again. The feed and the rpm still
+    // have to match.
+    let data_same = op.spindle_rpm.is_some() || s.turning.is_none() || tool_now.and_then(|t| t.turning).is_some_and(|d| d.vc == s.vc && d.feed_per_rev == s.fz);
+    (feed_now, rpm_now, data_same && (feed_now - s.feed).abs() < 1e-9 && (rpm_now - s.rpm).abs() < 1e-9)
+}
+
+/// "Use suggestion" for this operation alone, and "Save in the tool". A kind that takes its speed
+/// or its feed from the tool has the second one only; with a speed of its own it writes nothing to
+/// the tool (#5172), and has the first one.
+fn suggestion_buttons(ui: &mut Ui, state: &mut State, name: &str, op: &camcraft_app::schema::Operation, dirty: bool) {
+    let same = cutting::suggest(&state.world, name).is_ok_and(|s| runs_now(state, op, &s).2);
+    // #9636: a feed that nobody gave can be the suggested one now; to take it gives it.
+    let same = same && !state.op_ui.to_store().1.feed;
+    let why = if dirty { "apply or revert the page's own edits first - a suggestion never overwrites typing" } else { "the operation already runs the suggestion" };
+    let (alone, own_speed) = (camcraft_app::open_feeds::takes(&op.params), op.spindle_rpm.is_some());
+    if (alone || own_speed)
+        && button_enabled(ui, !dirty && !same, "Use suggestion")
+            .on_hover_text("the suggested speed and feed for this operation only, one undo step: the tool and its other operations keep theirs")
+            .on_disabled_hover_text(why)
+            .clicked()
+    {
+        let name = name.to_owned();
+        state.pending.push_back(if alone { CommandKind::UseSuggestion(name) } else { CommandKind::ApplyCuttingData(name) });
+    }
+    if !own_speed
+        && button_enabled(ui, !dirty && !same, "Save in the tool")
+            .on_hover_text(format!("write the suggested speed and feed in {}: each operation on it runs the speed", op.tool))
+            .on_disabled_hover_text(why)
+            .clicked()
+    {
+        state.pending.push_back(CommandKind::ApplyCuttingData(name.to_owned()));
     }
 }
 

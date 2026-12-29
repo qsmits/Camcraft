@@ -86,8 +86,8 @@ a reorder, regenerate the operations after it and check the result.
 ### One piece has one material
 
 **Workpiece material** in the **Stock** group states what the stock of the
-setup is made of. **As the document** reads the material of the document. The
-material picks the speeds and feeds of the tools.
+setup is made of. Where the stock states none and the document does, the field
+shows that one with the word "(document)". The material picks the speeds and feeds of the tools.
 
 A setup that takes what the setup before it leaves behind cuts the same piece
 of metal. If the two state different materials, one of them has the speeds of

@@ -12,7 +12,7 @@ what a refusal means in general, see [Reading a refusal](@/guide/reference/refus
 
 Lengths are in mm (inches in an inch document), feeds in mm/min (in/min).
 The defaults below are what a freshly created operation starts with: feed
-1200, plunge feed 300, climb milling on, clearance 25 above the stock top,
+1200 and plunge feed 300 (or less, when the tool gives less), climb milling on, clearance 25 above the stock top,
 top at the model top, bottom at the model bottom, stepdown 5 and stepover
 3. A retyped operation keeps the numbers it already had. A new 3D Pocket
 created with a tool sizes its entry helix to 0.4 x the tool radius, rounded

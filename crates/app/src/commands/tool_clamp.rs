@@ -91,8 +91,8 @@ mod tests {
     #[test]
     fn a_speed_above_the_limit_is_held_and_the_feed_keeps_the_chip_load() {
         let (t, said) = clamped(&em(), "T", "M", 9000.0).expect("above the limit");
-        assert_eq!((t.rpm, t.feed), (9000.0, 540.0), "{said}");
-        assert!(said.contains("15000 rpm held to the M's 9000") && said.contains("900 -> 540"), "{said}");
+        assert_eq!((t.rpm, t.feed), (9000.0, 450.0), "{said}");
+        assert!(said.contains("15000 rpm held to the M's 9000") && said.contains("750 -> 450"), "{said}");
         // A fractional limit is floored: never above what the machine states.
         assert_eq!(clamped(&em(), "T", "M", 9000.7).map(|c| c.0.rpm), Some(9000.0));
     }

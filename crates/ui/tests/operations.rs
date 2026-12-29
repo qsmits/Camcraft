@@ -30,8 +30,8 @@ fn face_params() -> OpParams {
         cut_z: Height::fixed(19.5),
         top_z: None,
         stepdown: None,
-        feed: 1200.0,
-        plunge_feed: 300.0,
+        feed: 800.0, // of the tool: a new operation runs no more
+        plunge_feed: 200.0,
         climb: true,
         picks: Default::default(),
     }

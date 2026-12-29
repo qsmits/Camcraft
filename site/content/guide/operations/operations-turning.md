@@ -43,7 +43,7 @@ operation commands, so the program has the feed that the insert states. A
 cutting-data row for the material can lower it. The feed is never more than
 1200 mm/min, and the plunge feed never more than 300 mm/min, until you type
 a higher one. When you choose another insert or another material, a feed that
-you did not type can go down. It does not go up: click **Apply suggestion**, or
+you did not type can go down. It does not go up: click **Save in the tool**, or
 type the feed. An operation that feeds more for one turn than its insert
 states gets a warning. The warning does not stop the post.
 A groove, a part-off, a form and the infeed of a thread run at the plunge

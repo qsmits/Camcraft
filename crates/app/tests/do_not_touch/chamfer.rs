@@ -66,7 +66,7 @@ pub(super) fn move_guard(c: &mut Client, gap: f64) {
 /// A 1 mm x 45 degree chamfer of the plate's top outline (Z10).
 pub(super) fn chamfer_params() -> Value {
     json!({
-        "width": 1.0,
+        "width": 1.0, "feed": 1200.0, "plunge_feed": 300.0,
         "top_z": { "reference": "fixed", "offset": 10.0 },
         "clearance_z": { "reference": "fixed", "offset": 50.0 },
         "retract_z": { "reference": "fixed", "offset": 45.0 }

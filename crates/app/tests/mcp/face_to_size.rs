@@ -31,6 +31,8 @@ mod held_speed;
 mod another_kind;
 #[path = "face_to_size/sequences.rs"]
 mod sequences;
+#[path = "face_to_size/new_operations.rs"]
+mod new_operations;
 
 use camcraft_app::mcp::Server;
 

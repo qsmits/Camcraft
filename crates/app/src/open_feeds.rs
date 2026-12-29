@@ -9,8 +9,10 @@
 //! row, a tool or a material that changes needs no word here, and what runs is never
 //! above the stored number, also where a mark is lost or old.
 //!
-//! Only a Face has the marks. A face to size that becomes another kind runs its stored
-//! numbers, by the rules of that kind.
+//! A face to size has the marks, and so has each new milling operation for which nobody gave a
+//! feed ([`takes`]; the window, `add_operation` and their like say so). Its stored numbers are the
+//! ones that a new operation always had, so nothing makes it faster than before. An operation that
+//! becomes another kind runs its stored numbers, by the rules of that kind.
 //!
 //! A command that writes an operation back reads the stored one
 //! (`model::stored_operation_of`). A door that hands parameters to `EditOperationParams`
@@ -37,7 +39,7 @@ pub const MOST: f64 = 1200.0;
 /// The plunge feed as a share of the cutting feed.
 const PLUNGE_SHARE: f64 = 0.25;
 
-/// Which of the two feeds of a Face nobody gave.
+/// Which of the two feeds of an operation nobody gave.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OpenFeeds {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -47,6 +49,9 @@ pub struct OpenFeeds {
 }
 
 impl OpenFeeds {
+    /// Nobody gave a feed.
+    pub const BOTH: Self = Self { feed: true, plunge_feed: true };
+
     #[must_use]
     pub fn any(self) -> bool {
         self.feed || self.plunge_feed
@@ -65,11 +70,20 @@ pub fn of(world: &World, entity: &Entity) -> OpenFeeds {
     entity.entity_view(world).try_get::<&OpenFeeds>(|o| *o).unwrap_or_default()
 }
 
-/// Set the marks of the operation `entity`; without a mark it has no component, and only a
-/// Face takes one.
+/// Can an operation with the parameters `p` have the marks? Each mill kind with a cutting and a
+/// plunge feed can. Not a Drill and a Thread: the post refuses more than their tool states, and they
+/// have a rule of their own (`operation::feed_rating`). Not a Slot Undercut: its cutter states no
+/// feed for the undercut, and both of its feeds are start values that the user sets.
+#[must_use]
+pub fn takes(p: &OpParams) -> bool {
+    pair(p).is_some()
+}
+
+/// Set the marks of the operation `entity`; without a mark it has no component, and only a kind
+/// that can have them does ([`takes`]).
 pub fn set(world: &World, entity: &Entity, open: OpenFeeds) {
     let view = entity.entity_view(world);
-    if open.any() && view.try_get::<&Operation>(|o| matches!(o.params, OpParams::Face { .. })).unwrap_or_default() {
+    if open.any() && view.try_get::<&Operation>(|o| takes(&o.params)).unwrap_or_default() {
         view.set(open);
     } else {
         view.remove(world.component::<OpenFeeds>());
@@ -95,16 +109,43 @@ pub fn cap(tool: &Tool, material: Option<WorkMaterial>) -> Option<f64> {
     row_in(tool, material).and_then(|r| usable(r.feed)).or_else(|| usable(tool.feed)).map(|f| f.max(1.0))
 }
 
-/// The cutting and the plunge feed of a Face, the one kind that has marks: a face to size
-/// makes a Face, and a change of kind drops them (`ChangeOperationKind`).
+/// The cutting and the plunge feed of a kind that can have the marks. A change of kind drops them
+/// (`ChangeOperationKind`).
 fn feeds_mut(p: &mut OpParams) -> Option<(&mut f64, &mut f64)> {
     match p {
-        OpParams::Face { feed, plunge_feed, .. } => Some((feed, plunge_feed)),
+        OpParams::Face { feed, plunge_feed, .. }
+        | OpParams::Contour { feed, plunge_feed, .. }
+        | OpParams::Pocket { feed, plunge_feed, .. }
+        | OpParams::Adaptive2D { feed, plunge_feed, .. }
+        | OpParams::Offset2D { feed, plunge_feed, .. }
+        | OpParams::VCarve { feed, plunge_feed, .. }
+        | OpParams::Engrave { feed, plunge_feed, .. }
+        | OpParams::Chamfer2D { feed, plunge_feed, .. }
+        | OpParams::Circular { feed, plunge_feed, .. }
+        | OpParams::Slot { feed, plunge_feed, .. }
+        | OpParams::TrochoidalSlot { feed, plunge_feed, .. }
+        | OpParams::Trace { feed, plunge_feed, .. }
+        | OpParams::Pocket3D { feed, plunge_feed, .. }
+        | OpParams::Finish3D { feed, plunge_feed, .. }
+        | OpParams::Deburr { feed, plunge_feed, .. }
+        | OpParams::MultiAxisDeburr { feed, plunge_feed, .. }
+        | OpParams::Contour5D { feed, plunge_feed, .. }
+        | OpParams::Parallel5D { feed, plunge_feed, .. }
+        | OpParams::Swarf { feed, plunge_feed, .. }
+        | OpParams::AdvancedSwarf { feed, plunge_feed, .. }
+        | OpParams::RotaryContour { feed, plunge_feed, .. }
+        | OpParams::RotaryParallel { feed, plunge_feed, .. }
+        | OpParams::RotaryOffset { feed, plunge_feed, .. }
+        | OpParams::MultiAxisRough { feed, plunge_feed, .. }
+        | OpParams::Flow5D { feed, plunge_feed, .. }
+        | OpParams::MultiAxisContour { feed, plunge_feed, .. }
+        | OpParams::RotaryFlow { feed, plunge_feed, .. }
+        | OpParams::Bore { feed, plunge_feed, .. } => Some((feed, plunge_feed)),
         _ => None,
     }
 }
 
-/// The cutting and the plunge feed of a Face.
+/// The cutting and the plunge feed of a kind that can have the marks.
 #[must_use]
 pub fn pair(p: &OpParams) -> Option<(f64, f64)> {
     feeds_mut(&mut p.clone()).map(|(f, d)| (*f, *d))
@@ -209,4 +250,11 @@ pub fn feed_at(p: &mut OpParams, at: usize) -> OpenFeeds {
 pub fn named(patch: &serde_json::Value) -> OpenFeeds {
     let has = |key: &str| patch.get(key).is_some_and(|v| !v.is_null());
     OpenFeeds { feed: has("feed"), plunge_feed: has("plunge_feed") }
+}
+
+/// The feeds that differ between `from` and `to`, of one kind: the ones that an edit gives which
+/// hands over all parameters.
+#[must_use]
+pub fn differing(from: &OpParams, to: &OpParams) -> OpenFeeds {
+    pair(from).zip(pair(to)).map_or_else(OpenFeeds::default, |(a, b)| OpenFeeds { feed: a.0 != b.0, plunge_feed: a.1 != b.1 })
 }

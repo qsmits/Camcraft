@@ -42,7 +42,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 15000.0,
-        "feed": 900.0,
+        "feed": 750.0,
         "tool_material": "carbide",
         "flutes": 2
       }
@@ -64,7 +64,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 12000.0,
-        "feed": 1200.0,
+        "feed": 800.0,
         "tool_material": "carbide",
         "flutes": 2
       }
@@ -108,7 +108,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 7200.0,
-        "feed": 2400.0,
+        "feed": 2160.0,
         "tool_material": "carbide",
         "flutes": 4
       }
@@ -130,7 +130,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 5800.0,
-        "feed": 3000.0,
+        "feed": 2320.0,
         "tool_material": "carbide",
         "flutes": 4
       }
@@ -152,7 +152,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 4800.0,
-        "feed": 3600.0,
+        "feed": 960.0,
         "tool_material": "carbide",
         "flutes": 2
       }
@@ -636,7 +636,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 9000.0,
-        "feed": 1500.0,
+        "feed": 900.0,
         "tool_material": "carbide",
         "flutes": 2
       }
@@ -658,7 +658,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 6000.0,
-        "feed": 2000.0,
+        "feed": 1200.0,
         "tool_material": "carbide",
         "flutes": 2
       }
@@ -680,7 +680,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 9500.0,
-        "feed": 1500.0,
+        "feed": 950.0,
         "tool_material": "carbide",
         "flutes": 2
       }
@@ -702,7 +702,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 6500.0,
-        "feed": 2200.0,
+        "feed": 1300.0,
         "tool_material": "carbide",
         "flutes": 2
       }
@@ -1444,7 +1444,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 12000.0,
-        "feed": 1500.0,
+        "feed": 400.0,
         "tool_material": "carbide",
         "flutes": 1
       }
@@ -1466,7 +1466,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 10000.0,
-        "feed": 2000.0,
+        "feed": 500.0,
         "tool_material": "carbide",
         "flutes": 1
       }
@@ -1488,7 +1488,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 6000.0,
-        "feed": 3000.0,
+        "feed": 600.0,
         "tool_material": "carbide",
         "flutes": 1
       }
@@ -1512,7 +1512,7 @@
         "holder_len": 35.0,
         "material_group": "aluminum",
         "rpm": 10000.0,
-        "feed": 1500.0,
+        "feed": 1000.0,
         "tool_material": "carbide",
         "flutes": 2
       }

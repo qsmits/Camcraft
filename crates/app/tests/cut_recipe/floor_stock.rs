@@ -72,9 +72,9 @@ fn recipe_reader_refuses_an_unknown_version_by_name() {
     let row = recipe(OpType::Face, "Face", 0.0);
     let text = cut_recipe::to_text(&[row]).expect("library");
     let mut doc: Value = serde_json::from_str(&text).expect("recipe JSON");
-    doc["version"] = 4.into();
+    doc["version"] = 5.into();
     let refusal = cut_recipe::parse(&doc.to_string()).expect_err("unknown version");
-    assert_eq!(refusal, "cut recipe library version Some(4) is not 1, 2 or 3");
+    assert_eq!(refusal, "cut recipe library version Some(5) is not 1, 2, 3 or 4");
 }
 
 #[test]

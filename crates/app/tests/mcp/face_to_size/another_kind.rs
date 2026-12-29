@@ -7,10 +7,10 @@
 //! Gate map: in the `mcp` suite, under face_to_size (crates/app/tests/mcp.rs);
 //! covers app::open_feeds, app::commands (ChangeOperationKind).
 
-use camcraft_app::commands::{AddTool, ChangeOperationKind, ChangeTool, EditOperationParams, FaceToSize, FaceToSizeSpec, GenerateOperation, History, SetStock};
+use camcraft_app::commands::{AddTool, ChangeOperationKind, ChangeTool, CreateOperation, EditOperationParams, FaceToSize, FaceToSizeSpec, GenerateOperation, History, SetStock};
 use camcraft_app::model;
 use camcraft_app::open_feeds::{self, OpenFeeds, pair};
-use camcraft_app::operation::{Height, HeightReference, KindInfo, OpParams, seed_params};
+use camcraft_app::operation::{Height, HeightReference, KindInfo, OpParams, SrcRef, seed_params};
 use camcraft_app::schema::{Location, Operation};
 use camcraft_app::stock::StockShape;
 use camcraft_app::tools::{Tool, catalog};
@@ -116,14 +116,17 @@ fn a_pocket_posts_the_program_of_before() {
     }
 }
 
-/// A mark never stands on another kind, whoever sets it: a file or a command.
+/// A mark never stands on a kind whose feed is the one that its tool states, whoever sets it: a file
+/// or a command.
 #[test]
-fn only_a_face_takes_a_mark() {
-    let (w, mut h) = face(false);
-    h.execute(&w, ChangeOperationKind::new(&w, "F", kind(|p| matches!(p, OpParams::Pocket { .. }))).expect("kind"));
+fn a_drill_takes_no_mark() {
+    let (w, mut h) = (new_world(), History::default());
+    let drill = catalog().into_iter().find(|(n, _)| *n == "DR-0600").map(|(_, t)| t).expect("catalog");
+    h.execute(&w, AddTool::new(&w, "D", drill).expect("tool"));
+    h.execute(&w, SetStock::new(&w, StockShape::Box { dx: 80.0, dy: 60.0, dz: 20.0 }, Location::default()).expect("stock"));
+    let params = seed_params(kind(|p| matches!(p, OpParams::Drill { .. })));
+    h.execute(&w, CreateOperation::new(&w, "F", "D", SrcRef::Stock, params).expect("drill"));
     let e = model::find_by_name(&w, "F").expect("F");
     open_feeds::set(&w, &e, BOTH);
     assert_eq!(op(&w).2, OpenFeeds::default());
-    assert!(h.undo(&w));
-    assert_eq!(op(&w).2, BOTH);
 }

@@ -56,13 +56,21 @@ On an operation's **Feeds** tab:
   through the tool's diameter: m/min in a millimetre document, surface
   feet per minute (SFM) in an inch one. The speed lives on the tool.
 - **Feed** and **Plunge feed** are separate numbers on the operation.
+- A new milling operation runs the feed of its tool for the material of the
+  stock, at most 1200 mm/min, and a quarter of it as the plunge feed, at most
+  300 mm/min. When the tool or the material changes, the feed changes too. A
+  feed that you type stays. One line in **Cutting data** says where the values
+  come from; click it to see the stock, which states the material.
+- When a tool has no values for the material, the operation page and
+  **Issues** say it.
 - **Climb milling** is a check box (see
   [Toolpath strategy](@/guide/fundamentals/toolpath-strategy.md)).
-- The **Cutting data** group holds the document's workpiece material, the
-  tool's edge material (HSS or carbide) and flute count. With all three
-  stated, **Suggested** shows a starting rpm and feed from
-  the formulas above. Nothing changes until you click **Apply
-  suggestion**, and the apply is one undoable step.
+- The **Cutting data** group shows the tool's edge material (HSS or carbide)
+  and flute count. With these and the material of the stock stated,
+  **Suggested** shows a starting rpm and feed from the formulas above.
+  **Use suggestion** gives them to this operation only. **Save in the tool**
+  writes them in the tool too, so each operation on it runs the speed. Each
+  click is one undoable step.
 - `camcraft-tools speeds` refuses a tool diameter that is zero, negative,
   not finite or above 1000 mm, and a diameter so small that the spindle
   speed or the feed overflows. It prints no figure then. The refusal names

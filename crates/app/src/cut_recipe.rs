@@ -35,6 +35,9 @@ pub const VERSION: u64 = 1;
 const FLOOR_STOCK_VERSION: u64 = 2;
 /// #7206: some recipe keeps the operation's spindle speed override.
 const SPINDLE_RPM_VERSION: u64 = 3;
+/// A recipe of another kind than a Face says that nobody gave its feeds. A build that reads the mark
+/// on a Face only would run the stored numbers.
+const OPEN_FEEDS_VERSION: u64 = 4;
 
 /// One saved recipe.
 #[derive(Clone, Debug, PartialEq)]
@@ -104,6 +107,9 @@ fn entry_to_json(r: &CutRecipe) -> Result<(Value, u64), String> {
         }
         version = SPINDLE_RPM_VERSION;
     }
+    if r.open_feeds.any() && !matches!(r.params, OpParams::Face { .. }) {
+        version = OPEN_FEEDS_VERSION;
+    }
     Ok((entry, version))
 }
 
@@ -168,10 +174,10 @@ pub fn parse(text: &str) -> Result<Vec<CutRecipe>, String> {
         return Err(format!("not a cut recipe library (format is not '{FORMAT}')"));
     }
     match doc.get("version").and_then(Value::as_u64) {
-        Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION) => {}
+        Some(VERSION | FLOOR_STOCK_VERSION | SPINDLE_RPM_VERSION | OPEN_FEEDS_VERSION) => {}
         other => {
             return Err(format!(
-                "cut recipe library version {other:?} is not {VERSION}, {FLOOR_STOCK_VERSION} or {SPINDLE_RPM_VERSION}"
+                "cut recipe library version {other:?} is not {VERSION}, {FLOOR_STOCK_VERSION}, {SPINDLE_RPM_VERSION} or {OPEN_FEEDS_VERSION}"
             ));
         }
     }

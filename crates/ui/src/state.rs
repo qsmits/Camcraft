@@ -17,7 +17,7 @@ use std::time::Duration;
 use crate::shortcut_keys::chord;
 
 use camcraft_app::commands::{
-    ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ApplyCuttingData, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
+    ActivateSetup, SetSetupRelative, SetSetupStockSource, AddTool, HolderPick, ChangeOperationKind, ChangeTool, CommandError, CreateOperation,
     ClearToolpath, DeleteFixture, DeleteOperation, DeleteTool,
     EditOperationLinks, EditOperationParams, History,
     MoveModel, PasteOperation, MarkOperationReviewed, RenameOperation, ReorderOperation, RepairModel,
@@ -584,8 +584,10 @@ pub enum CommandKind {
     SetComponentMesh(Box<MeshJob>),
     /// The document's workpiece material (M13.2); `None` states none.
     SetWorkMaterial(Option<camcraft_app::tools::WorkMaterial>),
-    /// The op page's "Apply suggestion" (M13.2): feed + spindle speed
-    /// from the cutting-data table, one undo unit.
+    /// The op page's "Use suggestion": feed and spindle speed from the
+    /// cutting-data table for this operation alone, one undo unit.
+    UseSuggestion(String),
+    /// "Save in the tool" (M13.2): the same in the tool, one undo unit.
     ApplyCuttingData(String),
     /// New operation entity; deliberately never generated until
     /// [`CommandKind::GenerateOperation`] runs.
@@ -2249,21 +2251,8 @@ impl State {
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("material not set: {err}")),
             },
-            CommandKind::ApplyCuttingData(name) => match ApplyCuttingData::new(&self.world, &name) {
-                Ok(command) => {
-                    let s = command.suggestion();
-                    let u = self.units();
-                    *self.status = format!(
-                        "{name}: suggestion applied - {:.0} rpm, {} {}",
-                        s.rpm,
-                        units::feed(s.feed, u),
-                        u.feed_suffix()
-                    );
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
-                }
-                Err(err) => self.refuse(ErrorScope::Operation, format!("suggestion not applied: {err}")),
-            },
+            CommandKind::UseSuggestion(name) => self.run_suggestion(&name, false),
+            CommandKind::ApplyCuttingData(name) => self.run_suggestion(&name, true),
             CommandKind::DeleteTool(name) => match DeleteTool::new(&self.world, &name) {
                 Ok(command) => {
                     self.history.execute(&self.world, command);
@@ -2282,8 +2271,7 @@ impl State {
                 params,
             } => match CreateOperation::new(&self.world, &name, &tool, src, params) {
                 Ok(command) => {
-                    self.history.execute(&self.world, command);
-                    self.doc_version += 1;
+                    self.execute_edit(camcraft_app::commands::WithOpenFeeds::new(command, &name, camcraft_app::open_feeds::OpenFeeds::BOTH)); // nobody gave its feeds
                     *self.status = format!("operation {name} created");
                 }
                 Err(err) => self.refuse(ErrorScope::Operation, format!("operation not created: {err}")),
@@ -2307,7 +2295,7 @@ impl State {
             CommandKind::EditOperationParams { name, params } => {
                 match EditOperationParams::new(&self.world, &name, params) {
                     Ok(command) => {
-                        self.execute_edit(command);
+                        self.execute_edit(command.giving_what_differs(&self.world));
                         *self.status = format!("parameters updated for {name}");
                     }
                     Err(err) => {
@@ -2323,8 +2311,7 @@ impl State {
             CommandKind::EditOperationBoundary { name, params, area } => {
                 match EditOperationParams::with_area(&self.world, &name, params, area) {
                     Ok(command) => {
-                        self.history.execute(&self.world, command);
-                        self.doc_version += 1;
+                        self.execute_edit(command.giving_what_differs(&self.world));
                         *self.status = format!("parameters and boundary updated for {name}");
                     }
                     Err(err) => {

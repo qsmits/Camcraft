@@ -26,6 +26,39 @@ their surface speeds (about 310-465 SFM) are above the same page's
 200-300 SFM for high-speed-steel drills in aluminium. Lower the rpm for a
 high-speed-steel drill; the feed per revolution stays the same.
 
+## Milling cutters for metal, feed per tooth
+
+Source: our own chip table (`crates/tools/src/cutting.rs`), the same table
+that the check of the post reads. No catalogue of a tool maker was used.
+
+The rows of end mills, ball nose, bull nose and tapered cutters with the
+material group `aluminum` state at most the top of the table for aluminium
+at their diameter: `top feed per tooth at 10 mm x scale of the diameter x
+flutes x rpm`, rounded down to 10 mm/min. The table stops a program at two
+times its limit, and its limit for the hardest material (stainless steel)
+is 0.6 of that for aluminium. Thus a new operation with one of these tools
+is not refused for its feed in any material of the table.
+
+Thirteen rows were above the top and state it now. The rpm did not change.
+
+| Tool | Flutes | rpm | Feed before | mm per tooth before | Top of the table | Feed now |
+|---|---|---|---|---|---|---|
+| `EM-0300-2FL` | 2 | 15000 | 900 | 0.030 | 0.025 | 750 |
+| `EM-0400-2FL` | 2 | 12000 | 1200 | 0.050 | 0.033 | 800 |
+| `EM-0800-4FL` | 4 | 7200 | 2400 | 0.083 | 0.075 | 2160 |
+| `EM-1000-4FL` | 4 | 5800 | 3000 | 0.129 | 0.100 | 2320 |
+| `EM-1200-2FL` | 2 | 4800 | 3600 | 0.375 | 0.100 | 960 |
+| `BN-0600` | 2 | 9000 | 1500 | 0.083 | 0.050 | 900 |
+| `BN-1000` | 2 | 6000 | 2000 | 0.167 | 0.100 | 1200 |
+| `BB-0600-R1` | 2 | 9500 | 1500 | 0.079 | 0.050 | 950 |
+| `BB-1000-R1` | 2 | 6500 | 2200 | 0.169 | 0.100 | 1300 |
+| `CM-0400-90` | 1 | 12000 | 1500 | 0.125 | 0.033 | 400 |
+| `CM-0600-90` | 1 | 10000 | 2000 | 0.200 | 0.050 | 500 |
+| `CM-1000-90` | 1 | 6000 | 3000 | 0.500 | 0.100 | 600 |
+| `CM-0600-90-F10` | 2 | 10000 | 1500 | 0.075 | 0.050 | 1000 |
+
+A tool in a saved project keeps the feed that the project has.
+
 ## Jobber drills (`DRJ-` rows), length outside the holder (#8504)
 
 Source: DIN 338, the full length and the flute length of a jobber drill

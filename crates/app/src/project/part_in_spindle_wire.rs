@@ -116,7 +116,9 @@ pub(super) fn written_version(entities: &[EntityDto]) -> u32 {
         threaded
     };
     // A stock that is only proposed steps above every other step.
-    super::proposed_stock_version::written(probed, entities.iter().any(|entity| entity.stock_proposed))
+    let proposed = super::proposed_stock_version::written(probed, entities.iter().any(|entity| entity.stock_proposed));
+    // A feed that nobody gave, on another kind than a Face, steps above it.
+    super::open_feeds_version::written(proposed, entities)
 }
 
 /// #1449: the operation's saved approach says "pre-drilled only", on any

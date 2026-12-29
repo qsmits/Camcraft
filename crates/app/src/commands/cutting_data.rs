@@ -110,6 +110,24 @@ pub struct ApplyCuttingData {
 }
 
 impl ApplyCuttingData {
+    /// "Use suggestion": the speed and the cutting feed of the suggestion in the operation `name`
+    /// alone. The tool and its other operations keep theirs, and nothing follows it later. Not for a
+    /// kind whose speed or feed is the one that its tool states (turning, a Drill, a Thread).
+    pub fn own(world: &World, name: &str) -> Result<Self, CommandError> {
+        let s = cutting::suggest(world, name).map_err(CommandError::Invalid)?;
+        let op = model::find_by_name(world, name).and_then(|e| model::stored_operation_of(world, &e)).ok_or_else(|| CommandError::NotFound(name.to_owned()))?;
+        let mut params = op.params;
+        if !crate::open_feeds::takes(&params) {
+            return Err(CommandError::Invalid(format!("a {} operation takes its speed and feed from its tool: save the suggestion in the tool", params.kind())));
+        }
+        if let Some((_, plunge)) = crate::open_feeds::pair(&params) {
+            // A plunge feed over the cutting feed would be a new fault.
+            crate::open_feeds::put(&mut params, (s.feed, plunge.min(s.feed)));
+        }
+        let edit = EditOperationParams::with_params_and_spindle_rpm(world, name, params, Some(s.rpm), false)?;
+        Ok(Self { edit: Some(edit.giving(crate::open_feeds::OpenFeeds { feed: true, plunge_feed: false })), tool: None, suggestion: s })
+    }
+
     pub fn new(world: &World, name: &str) -> Result<Self, CommandError> {
         let s = cutting::suggest(world, name).map_err(CommandError::Invalid)?;
         let op = model::find_by_name(world, name)

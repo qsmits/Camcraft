@@ -134,7 +134,7 @@ fn a_suggestion_that_runs_already_can_be_taken() {
     let runs = |st: &State| pair(&model::operation_of(&st.world, &f).expect("F").params).expect("a Face").0;
     assert_eq!(runs(&st), s.feed, "it runs");
     let mut h = feeds_group(st);
-    h.get_by_label("Apply suggestion").click();
+    h.get_by_label("Use suggestion").click();
     h.run_steps(2);
     h.state_mut().drain_actions();
     h.state_mut().sync_ops_ui();
@@ -143,7 +143,7 @@ fn a_suggestion_that_runs_already_can_be_taken() {
     assert_eq!(runs(h.state()), s.feed, "it is given");
     set(h.state_mut(), s.feed);
     h.run_steps(2);
-    h.get_by_label("Apply suggestion").click();
+    h.get_by_label("Use suggestion").click();
     h.run_steps(2);
     assert!(h.state().pending.is_empty(), "a given feed that is the suggested one: nothing to apply");
 }
